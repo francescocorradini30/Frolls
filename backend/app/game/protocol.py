@@ -752,6 +752,14 @@ class CombatRollRest(_Msg):
     card_id: Annotated[int, Field(ge=1)]
 
 
+class CombatLegendaryResistance(_Msg):
+    """GM: a monster that failed its save on a card succeeds instead."""
+
+    type: Literal["combat.legendary_resistance"]
+    card_id: Annotated[int, Field(ge=1)]
+    target_id: Id
+
+
 class CombatAddDamage(_Msg):
     """Extra damage on a hit of a card (Sneak Attack, Smite, Hex...): doubled on a critical."""
 
@@ -780,6 +788,7 @@ ClientMessage = Annotated[
     | CombatAddDamage
     | CombatRoll
     | CombatRollRest
+    | CombatLegendaryResistance
     | PageView
     | PageCreate
     | PageUpdate

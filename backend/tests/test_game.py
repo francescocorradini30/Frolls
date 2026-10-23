@@ -18,6 +18,9 @@ def recv(ws: WebSocketTestSession, type_: str) -> dict[str, Any]:
         msg = ws.receive_json()
         if msg["type"] == type_:
             return msg
+        if msg["type"] == "error":
+            # Fail now instead of waiting forever for a message that will never come.
+            raise AssertionError(f"server error while waiting for {type_}: {msg['detail']}")
     raise AssertionError(f"no {type_} message")
 
 

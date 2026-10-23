@@ -33,6 +33,9 @@ def visible_props(player: Player, obj: MapObject, hp: str = "full") -> dict[str,
     if player.is_gm:
         return obj.props
     props = {k: v for k, v in obj.props.items() if k != "gm_notes"}
+    if not controls(player, obj):
+        # Per-token monster state (recharge, uses, legendary actions) stays behind the screen.
+        props.pop("npc", None)
     if props.get("card") and props.get("side") == 1 and not controls(player, obj):
         # A face-down card: only its back, so its face can't be read from the page data.
         back = (props.get("sides") or [None, None])[1]

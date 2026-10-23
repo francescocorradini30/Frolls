@@ -27,6 +27,9 @@ def redact(roll: dict[str, Any], npc_hp: str, show_ac: bool, hide_rolls: bool) -
     hide_actor_dice = hide_rolls and card.get("actor_monster")
     for row in card.get("rows", []):
         row = dict(row)
+        # GM-only bookkeeping of the row (Legendary Resistance).
+        row.pop("before", None)
+        row.pop("lr", None)
         if row.get("monster"):
             if not show_ac:
                 row.pop("ac", None)

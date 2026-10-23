@@ -22,6 +22,35 @@
     return [...byCard.values()]
   })
 
+  /** GM: creatures with legendary actions left, between other creatures' turns. */
+  const legendary = $derived.by(() => {
+    const g = store.game
+    if (!store.isGm || !g || (g.settings.round ?? 0) < 1) return []
+    const current = g.turn_order[0]?.object_id
+    const out = []
+    for (const e of g.turn_order) {
+      const o = e.object_id ? store.objects.get(e.object_id) : undefined
+      const sheet = o ? store.character(o.props.represents)?.sheet : null
+      if (!o || !sheet?.legendary_uses || o.id === current) continue
+      const npc = (o.props.npc ?? {}) as { legendary_used?: number; lair?: boolean }
+      const left = sheet.legendary_uses + (npc.lair ? 1 : 0) - (npc.legendary_used ?? 0)
+      const actions = sheet.attacks.filter((a) => a.cost === 'legendary' && (a.legendary_cost ?? 1) <= left)
+      if (left > 0 && actions.length) out.push({ token: o, left, max: sheet.legendary_uses + (npc.lair ? 1 : 0), actions })
+    }
+    return out
+  })
+
+  function legendaryAction(tokenId: string, a: (typeof legendary)[number]['actions'][number]) {
+    store.setSelection([tokenId])
+    store.startTargeting({
+      actorId: tokenId,
+      action: { kind: 'attack', id: a.id },
+      label: a.name,
+      multi: a.kind === 'save',
+      range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
+    })
+  }
+
   function onKey(e: KeyboardEvent) {
     const el = e.target as HTMLElement
     if (el.closest('input, textarea, select, [contenteditable="true"]') || store.targeting) return
@@ -36,7 +65,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if mine.length || waitingCards.length}
+{#if mine.length || waitingCards.length || legendary.length}
   <div class="tray" aria-live="polite">
     {#each mine as { msg, row } (`${msg.id}:${row.token_id}`)}
       <div class="prompt panel">
@@ -48,6 +77,19 @@
           <button class="btn small" title="Disadvantage (Shift+D)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'disadvantage')}>Dis</button>
           <button class="btn small primary" title="Roll (Enter)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id)}>🎲 Roll</button>
           <button class="btn small" title="Advantage (Shift+A)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'advantage')}>Adv</button>
+        </div>
+      </div>
+    {/each}
+    {#each legendary as l (l.token.id)}
+      <div class="prompt panel gm">
+        <div class="what">
+          <strong>{l.token.props.name || 'Token'} {'◆'.repeat(l.left)}{'◇'.repeat(Math.max(0, l.max - l.left))}</strong>
+          <span class="muted">Legendary actions, after another creature's turn</span>
+        </div>
+        <div class="buttons wrap">
+          {#each l.actions as a (a.id)}
+            <button class="btn small" onclick={() => legendaryAction(l.token.id, a)}>{a.name}{(a.legendary_cost ?? 1) > 1 ? ` ×${a.legendary_cost}` : ''}</button>
+          {/each}
         </div>
       </div>
     {/each}
@@ -98,6 +140,9 @@
   .buttons {
     display: flex;
     gap: 6px;
+  }
+  .buttons.wrap {
+    flex-wrap: wrap;
   }
   .buttons .primary {
     flex: 1;

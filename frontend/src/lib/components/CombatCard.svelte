@@ -111,6 +111,7 @@
   {#each rows as r, i (i)}
     <div class="row">
       {#if r.token_id}<span class="name">{r.name}</span>{/if}
+      {#if r.attack}<span class="hp">{r.attack}</span>{/if}
       {#if r.outcome === 'pending'}
         {#if canRoll(r) && !undone}
           <button class="rollbtn" title="Roll the saving throw (Shift: advantage, Ctrl: disadvantage)"
@@ -122,6 +123,12 @@
         {/if}
       {:else if r.outcome && OUTCOME[r.outcome] && (targets.length > 1 || card.save)}
         <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
+      {/if}
+      {#if store.isGm && !undone && r.outcome === 'failed' && r.lr}
+        <button class="lr" title="Legendary Resistance: the creature succeeds instead"
+          onclick={() => r.token_id && store.send({ type: 'combat.legendary_resistance', card_id: msg.id, target_id: r.token_id })}
+          >◆ Resist ({r.lr} left)</button
+        >
       {/if}
       {#if r.healed}<span class="heal">+{r.healed}{r.heal_kind === 'temp' ? ' temp' : ''}</span>{/if}
       {#if r.effect}<span class="effect">{r.effect}</span>{/if}
@@ -269,6 +276,15 @@
     padding: 1px 9px;
     font-size: 0.74rem;
     font-weight: 700;
+    cursor: pointer;
+  }
+  .lr {
+    border: 1px solid var(--highlight);
+    background: color-mix(in srgb, var(--highlight) 15%, transparent);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 0 8px;
+    font-size: 0.72rem;
     cursor: pointer;
   }
   .heal {

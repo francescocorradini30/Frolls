@@ -31,6 +31,26 @@
     return n == null ? '' : n >= 0 ? `+${n}` : String(n)
   }
 
+  /** Per-token monster state: recharge, X/Day uses, legendary actions spent (GM only). */
+  const npc = $derived(
+    (token.props.npc ?? {}) as { charged?: Record<string, boolean>; uses?: Record<string, number>; legendary_used?: number; lair?: boolean },
+  )
+  const legendaryLeft = $derived(Math.max(0, (sheet?.legendary_uses ?? 0) + (npc.lair ? 1 : 0) - (npc.legendary_used ?? 0)))
+
+  function spent(a: SheetAttack): boolean {
+    if (a.recharge && npc.charged?.[a.id] === false) return true
+    if (a.uses && (npc.uses?.[a.id] ?? 0) >= a.uses.max) return true
+    return a.cost === 'legendary' && legendaryLeft < (a.legendary_cost ?? 1)
+  }
+
+  function limits(a: SheetAttack): string {
+    const out: string[] = []
+    if (a.recharge) out.push(npc.charged?.[a.id] === false ? `Recharge ${a.recharge}–6 (spent)` : `Recharge ${a.recharge}–6`)
+    if (a.uses) out.push(`${a.uses.max - (npc.uses?.[a.id] ?? 0)}/${a.uses.max} per ${a.uses.reset}`)
+    if (a.cost === 'legendary') out.push(`legendary ×${a.legendary_cost ?? 1}`)
+    return out.join(' · ')
+  }
+
   function attackSlot(a: SheetAttack): Slot {
     const d = character?.derived?.attacks[a.id]
     const ranged = a.range_normal != null && a.reach == null
@@ -40,8 +60,8 @@
       key: `a:${a.id}`,
       glyph: a.kind === 'save' ? '✷' : ranged ? '🏹' : '⚔',
       name: a.name,
-      info: [hit, dmg, a.cost && a.cost !== 'action' ? a.cost : ''].filter(Boolean).join(' · '),
-      dim: false,
+      info: [hit, dmg, a.cost && a.cost !== 'action' && a.cost !== 'legendary' ? a.cost : '', limits(a)].filter(Boolean).join(' · '),
+      dim: spent(a),
       run: () => startAttack(a),
     }
   }
@@ -66,8 +86,32 @@
     const spells = sheet.spells.filter((sp) => sp.prepared && (sp.damage || sp.effect))
     const leveled = spells.filter((sp) => sp.level > 0).sort((a, b) => a.level - b.level)
     const cantrips = spells.filter((sp) => sp.level === 0)
-    return [...sheet.attacks.map(attackSlot), ...leveled.map(spellSlot), ...cantrips.map(spellSlot)].slice(0, 9)
+    const multi: Slot[] = sheet.multiattack?.length
+      ? [{
+          key: 'multi',
+          glyph: '⚔⚔',
+          name: 'Multiattack',
+          info: sheet.multiattack.map((st) => `${st.count}× ${sheet.attacks.find((a) => a.id === st.attack_id)?.name ?? '?'}`).join(', '),
+          dim: false,
+          run: startMultiattack,
+        }]
+      : []
+    const attacks = sheet.attacks.filter((a) => a.cost !== 'legendary').map(attackSlot)
+    return [...multi, ...attacks, ...leveled.map(spellSlot), ...cantrips.map(spellSlot)].slice(0, 9)
   })
+  const legendary = $derived((sheet?.attacks ?? []).filter((a) => a.cost === 'legendary'))
+  let legendaryOpen = $state(false)
+
+  function startMultiattack() {
+    const first = sheet?.attacks.find((a) => a.id === sheet?.multiattack?.[0]?.attack_id)
+    store.startTargeting({
+      actorId: token.id,
+      action: { kind: 'multiattack', id: '' },
+      label: 'Multiattack: click the target, or Shift-click several to spread the attacks',
+      multi: false,
+      range: { reach: first?.range_normal == null ? (first?.reach ?? 5) : (first?.reach ?? null), normal: first?.range_normal ?? null, long: first?.range_long ?? null },
+    })
+  }
 
   const allSpells = $derived(
     (sheet?.spells ?? []).filter((sp) => sp.prepared || sp.level === 0).sort((a, b) => a.level - b.level),
@@ -186,6 +230,25 @@
               <button class="spell" class:dim={s.dim} onclick={s.run} title={sp.description}>
                 <span class="glyph">{s.glyph}</span>
                 <span class="name">{sp.name}</span>
+                <small class="muted">{s.info}</small>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if legendary.length}
+      <div class="pop-wrap">
+        <button class="btn small" onclick={() => (legendaryOpen = !legendaryOpen)} aria-expanded={legendaryOpen}
+          title="Legendary actions left this round">◆ {legendaryLeft}/{(sheet.legendary_uses ?? 0) + (npc.lair ? 1 : 0)} ▾</button>
+        {#if legendaryOpen}
+          <div class="pop panel">
+            {#each legendary as a (a.id)}
+              {@const s = attackSlot(a)}
+              <button class="spell" class:dim={s.dim} onclick={() => ((legendaryOpen = false), startAttack(a))} title={a.notes}>
+                <span class="glyph">◆</span>
+                <span class="name">{a.name}</span>
                 <small class="muted">{s.info}</small>
               </button>
             {/each}

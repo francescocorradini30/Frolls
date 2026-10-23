@@ -221,6 +221,10 @@ export interface CardRow {
   save?: AbilityKey
   dc?: number
   effect?: string
+  /** Legendary Resistance uses left (GM only, on a failed save). */
+  lr?: number
+  /** Multiattack: which attack this row is. */
+  attack?: string
   /** Healing rows. */
   healed?: number
   heal_kind?: 'healing' | 'temp'
@@ -606,6 +610,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
+  | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
   | { type: 'page.view'; page_id: string }
   | { type: 'page.create'; page?: Partial<Page> }
   | { type: 'page.update'; id: string; patch: Partial<Page> }
