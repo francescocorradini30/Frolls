@@ -1119,7 +1119,7 @@ await pl.screenshot({ path: `${OUT}/pl-save-prompt.png` })
 await prompt.first().getByRole('button', { name: '🎲 Roll' }).click()
 await gm.waitForFunction(() => window.__store.character('ar-pc')?.sheet?.hp.current < 60, null, { timeout: 4000 }).catch(() => {})
 check('rolling the prompt applies the result to the character', await gm.evaluate(() => window.__store.character('ar-pc')?.sheet?.hp.current < 60))
-check('…and the prompt goes away', (await pl.locator('.tray .prompt').count()) === 0)
+check('…and the prompt goes away', await pl.waitForFunction(() => !document.querySelector('.tray .prompt'), null, { timeout: 3000 }).then(() => true, () => false))
 await gm.evaluate(() => window.__store.deleteObjects(['ar-m', 'ar-g1', 'ar-g2', 'ar-p']))
 
 } catch (e) {
