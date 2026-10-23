@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AbilityKey, Character, Sheet, SheetAttack, SheetRollKind, SheetSpell } from '../net/protocol'
+  import type { AbilityKey, ActionCost, Area, Character, DamagePart, Sheet, SheetAttack, SheetRollKind, SheetSpell } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { EFFECT_PRESETS } from '../util/effects'
   import { uid } from '../util/ids'
@@ -87,6 +87,24 @@
     const next = structuredClone($state.snapshot(sheet)) as Sheet
     change(next)
     store.updateCharacter(character.id, { sheet: next })
+  }
+
+  const AREAS: Area['shape'][] = ['sphere', 'cylinder', 'emanation', 'cone', 'cube', 'line']
+
+  /** Empty = none; otherwise a whole number of feet. */
+  function feet(value: string): number | null {
+    if (value.trim() === '') return null
+    const n = Math.round(Number(value))
+    return Number.isFinite(n) ? Math.min(5000, Math.max(0, n)) : null
+  }
+
+  function extraPart(formula: string, type: string): DamagePart[] {
+    return formula.trim() ? [{ formula: formula.trim(), type }] : []
+  }
+
+  function areaOf(shape: string, size: number): Area | null {
+    if (!shape || !Number.isFinite(size)) return null
+    return { shape: shape as Area['shape'], size_ft: Math.min(500, Math.max(5, Math.round(size / 5) * 5)) }
   }
 
   function int(value: string, min: number, max: number, fallback: number): number {
@@ -293,7 +311,38 @@
           <label>Type <select value={a.damage_type} onchange={(e) => setAttack(a.id, (x) => (x.damage_type = e.currentTarget.value))}>
             {#each DAMAGE_TYPES as t (t)}<option value={t}>{t}</option>{/each}</select></label>
           <label class="check"><input type="checkbox" checked={a.add_modifier} onchange={(e) => setAttack(a.id, (x) => (x.add_modifier = e.currentTarget.checked))} /> add modifier to damage</label>
-          <label>Range <input value={a.range} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.range = e.currentTarget.value))} /></label>
+          <label title="Melee reach in feet (5 ft = 1.5 m)">Reach ft <input type="number" min="0" value={a.reach ?? ''} placeholder="5"
+            onchange={(e) => setAttack(a.id, (x) => (x.reach = feet(e.currentTarget.value)))} /></label>
+          <label title="Ranged: normal / long range in feet">Range ft
+            <span class="pair">
+              <input type="number" min="0" value={a.range_normal ?? ''} aria-label="Normal range"
+                onchange={(e) => setAttack(a.id, (x) => (x.range_normal = feet(e.currentTarget.value)))} />
+              <input type="number" min="0" value={a.range_long ?? ''} aria-label="Long range"
+                onchange={(e) => setAttack(a.id, (x) => (x.range_long = feet(e.currentTarget.value)))} />
+            </span></label>
+          <label>Uses <select value={a.cost ?? 'action'} onchange={(e) => setAttack(a.id, (x) => (x.cost = e.currentTarget.value as ActionCost))}>
+            <option value="action">Action</option><option value="bonus">Bonus action</option>
+            <option value="reaction">Reaction</option><option value="legendary">Legendary action</option></select></label>
+          <label title="Recharge on a d6 at the start of the creature's turn">Recharge <select value={a.recharge ?? ''}
+            onchange={(e) => setAttack(a.id, (x) => (x.recharge = e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
+            <option value="">—</option>{#each [6, 5, 4, 3, 2] as r (r)}<option value={r}>{r === 6 ? '6' : `${r}–6`}</option>{/each}</select></label>
+          <label title="Extra damage part with its own type (plus 4 (1d8) acid)">Extra damage
+            <span class="pair">
+              <input value={a.extra_damage?.[0]?.formula ?? ''} maxlength="80" placeholder="1d8" aria-label="Extra damage dice"
+                onchange={(e) => setAttack(a.id, (x) => (x.extra_damage = extraPart(e.currentTarget.value, x.extra_damage?.[0]?.type ?? 'acid')))} />
+              <select value={a.extra_damage?.[0]?.type ?? ''} aria-label="Extra damage type"
+                onchange={(e) => setAttack(a.id, (x) => (x.extra_damage = extraPart(x.extra_damage?.[0]?.formula ?? '', e.currentTarget.value)))}>
+                <option value="">—</option>{#each DAMAGE_TYPES as t (t)}<option value={t}>{t}</option>{/each}</select>
+            </span></label>
+          <label title="Area of a saving throw action (breath weapons…)">Area
+            <span class="pair">
+              <select value={a.area?.shape ?? ''} aria-label="Area shape"
+                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(e.currentTarget.value, x.area?.size_ft ?? 15)))}>
+                <option value="">—</option>{#each AREAS as sh (sh)}<option value={sh}>{sh}</option>{/each}</select>
+              <input type="number" min="5" step="5" value={a.area?.size_ft ?? ''} aria-label="Area size in feet"
+                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value))))} />
+            </span></label>
+          <label>Range text <input value={a.range} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.range = e.currentTarget.value))} /></label>
           <label class="wide">Notes <input value={a.notes} maxlength="2000" onchange={(e) => setAttack(a.id, (x) => (x.notes = e.currentTarget.value))} /></label>
           <button class="btn small danger" onclick={() => patch((s) => (s.attacks = s.attacks.filter((x) => x.id !== a.id)))}>Remove</button>
         </div>
@@ -374,6 +423,19 @@
           <label>Effect <select value={s.effect ?? ''} onchange={(e) => setSpell(s.id, (x) => (x.effect = e.currentTarget.value || null))}>
             <option value="">—</option>{#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}</select></label>
           <label>Duration <input value={s.duration} maxlength="120" placeholder="1 minute" onchange={(e) => setSpell(s.id, (x) => (x.duration = e.currentTarget.value))} /></label>
+          <label>Casting time <select value={s.casting_time ?? 'action'} onchange={(e) => setSpell(s.id, (x) => (x.casting_time = e.currentTarget.value as SheetSpell['casting_time']))}>
+            <option value="action">Action</option><option value="bonus">Bonus action</option><option value="reaction">Reaction</option>
+            <option value="long">1 minute or more</option></select></label>
+          <label title="Feet: 0 = self, 5 = touch">Range ft <input type="number" min="0" value={s.range_ft ?? ''}
+            onchange={(e) => setSpell(s.id, (x) => (x.range_ft = feet(e.currentTarget.value)))} /></label>
+          <label>Area
+            <span class="pair">
+              <select value={s.area?.shape ?? ''} aria-label="Spell area shape"
+                onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf(e.currentTarget.value, x.area?.size_ft ?? 20)))}>
+                <option value="">—</option>{#each AREAS as sh (sh)}<option value={sh}>{sh}</option>{/each}</select>
+              <input type="number" min="5" step="5" value={s.area?.size_ft ?? ''} aria-label="Spell area size in feet"
+                onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value))))} />
+            </span></label>
           <label class="wide">Description <textarea rows="2" maxlength="4000" value={s.description}
             onchange={(e) => setSpell(s.id, (x) => (x.description = e.currentTarget.value))}></textarea></label>
           <button class="btn small danger" onclick={() => patch((sh) => (sh.spells = sh.spells.filter((x) => x.id !== s.id)))}>Remove</button>
@@ -680,6 +742,14 @@
     border-radius: 8px;
     background: var(--surface-2);
     font-size: 0.75rem;
+  }
+  .attack-edit .pair {
+    display: flex;
+    gap: 4px;
+  }
+  .attack-edit .pair > * {
+    min-width: 0;
+    flex: 1;
   }
   .attack-edit label {
     display: flex;

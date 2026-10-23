@@ -39,3 +39,6 @@ CLAUDE.local.md
 
 # Logs
 *.log
+
+# Open5e download cache (scripts/open5e_cache.py)
+backend/scripts/.open5e-cache/

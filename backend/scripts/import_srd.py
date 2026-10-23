@@ -1,19 +1,21 @@
-"""Download the SRD 5.2 monsters and spells and convert them to Frolls sheets.
+"""Convert the SRD 5.2 monsters and spells to Frolls sheets.
 
 Source: the Open5e API (document "srd-2024"), which structures the System Reference
-Document 5.2 by Wizards of the Coast, licensed CC-BY-4.0. Run it once; the result is saved
-in app/compendium/data and committed.
+Document 5.2 by Wizards of the Coast, licensed CC-BY-4.0. The pages are downloaded once into
+a local cache by scripts/open5e_cache.py; the result is saved in app/compendium/data and
+committed.
 
     .venv/Scripts/python scripts/import_srd.py
 """
 
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-API = "https://api.open5e.com/v2"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from open5e_cache import load  # noqa: E402
+
 OUT = Path(__file__).resolve().parent.parent / "app" / "compendium" / "data"
 ABILITY = {
     "strength": "str",
@@ -37,23 +39,58 @@ SPELL_EFFECTS = {
     "Invisibility": "invisibility",
     "Shield": "shield",
 }
+NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+COST = {"BONUS_ACTION": "bonus", "REACTION": "reaction", "LEGENDARY_ACTION": "legendary"}
+AREA_RE = re.compile(
+    r"(\d+)-foot(?:-radius|-long)?(?:,? \d+-foot-wide)? (Sphere|Cone|Line|Cube|Emanation|Cylinder)",
+    re.IGNORECASE,
+)
 SAVE_RE = re.compile(
     r"(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC (\d+)"
 )
 DAMAGE_RE = re.compile(r"\d+ \((\d+d\d+(?: ?[+−-] ?\d+)?)\) (\w+) damage", re.IGNORECASE)
 
 
-def fetch_all(path: str) -> list[dict]:
-    url = f"{API}/{path}/?document__key=srd-2024&limit=100"
-    items: list[dict] = []
-    while url:
-        # curl: it uses the system certificates, which Python's bundle may lack.
-        raw = subprocess.run(["curl", "-sSf", "-m", "60", url], capture_output=True, check=True)
-        page = json.loads(raw.stdout)
-        items += page["results"]
-        url = page.get("next")
-        print(f"{path}: {len(items)}/{page['count']}", file=sys.stderr)
-    return items
+def area(desc: str) -> dict | None:
+    """Shape of a save action or spell from its text ("60-foot Cone")."""
+    m = AREA_RE.search(desc)
+    return {"shape": m.group(2).lower(), "size_ft": int(m.group(1))} if m else None
+
+
+def limits(action: dict) -> dict:
+    """Recharge (5 = Recharge 5-6), X/Day uses and the action economy cost."""
+    out: dict = {}
+    cost = COST.get(action["action_type"])
+    if cost:
+        out["cost"] = cost
+        if cost == "legendary":
+            out["legendary_cost"] = max(1, min(3, action.get("legendary_action_cost") or 1))
+    usage = action.get("usage_limits") or {}
+    if usage.get("type") in ("RECHARGE_ON_ROLL", "RECHARGE") and usage.get("param"):
+        out["recharge"] = max(2, min(6, int(usage["param"])))
+    elif usage.get("type") == "PER_DAY" and usage.get("param"):
+        out["uses"] = {"max": max(1, min(9, int(usage["param"]))), "reset": "day"}
+    return out
+
+
+def multiattack(desc: str, names: list[str]) -> list[dict]:
+    """Steps of a Multiattack ("makes one Bite attack and two Claw attacks"): the main
+    option only; anything else stays in the text for the GM."""
+    by_name = {n.lower(): n for n in names}
+    clause = re.split(r", or |\. | or uses ", desc)[0]
+    steps: list[dict] = []
+    for m in re.finditer(r"\b(one|two|three|four|five|six) ([A-Z][\w' -]*?) attacks?\b", clause):
+        name = by_name.get(m.group(2).lower())
+        if name:
+            steps.append({"name": name, "count": NUMBERS[m.group(1)]})
+    m = re.search(
+        r"\b(one|two|three|four|five|six) (?:other )?attacks?, "
+        r"using ([A-Z][\w' -]*?)(?: or |, | in )",
+        clause,
+    )
+    if m and m.group(2).lower() in by_name:
+        steps.append({"name": by_name[m.group(2).lower()], "count": NUMBERS[m.group(1)]})
+    return steps[:6]
 
 
 def cr_text(value: float) -> str:
@@ -97,48 +134,104 @@ def monster(m: dict) -> dict:
     ):
         kind = action["action_type"].replace("_", " ").title()
         text.append(f"{kind} — {action['name']}. {action['desc']}")
+        extra = limits(action)
         for i, att in enumerate(action.get("attacks") or []):
             dtype = att.get("damage_type") or att.get("extra_damage_type") or {}
             reach = f"reach {att['reach']} ft" if att.get("reach") else ""
             rng = f"range {att['range']}/{att['long_range']} ft" if att.get("range") else ""
-            attacks.append(
-                {
-                    "id": f"{action['name']}-{i}"[:36],
-                    "name": action["name"],
-                    "kind": "attack",
-                    "ability": "none",
-                    "to_hit": att.get("to_hit_mod"),
-                    "damage": formula(
-                        att.get("damage_die_count"),
-                        att.get("damage_die_type"),
-                        att.get("damage_bonus"),
-                    ),
-                    "damage_type": (dtype.get("key") or "")[:120],
-                    "add_modifier": False,
-                    "range": " · ".join(x for x in (reach, rng) if x),
-                    "notes": action["desc"][:2000],
-                }
-            )
+            data = {
+                "id": f"{action['name']}-{i}"[:36],
+                "name": action["name"],
+                "kind": "attack",
+                "ability": "none",
+                "to_hit": att.get("to_hit_mod"),
+                "damage": formula(
+                    att.get("damage_die_count"),
+                    att.get("damage_die_type"),
+                    att.get("damage_bonus"),
+                ),
+                "damage_type": (dtype.get("key") or "")[:120],
+                "add_modifier": False,
+                "range": " · ".join(x for x in (reach, rng) if x),
+                "reach": att.get("reach") or None,
+                "range_normal": att.get("range") or None,
+                "range_long": att.get("long_range") or None,
+                "notes": action["desc"][:2000],
+                **extra,
+            }
+            if att.get("extra_damage_die_count") and att.get("damage_type"):
+                data["extra_damage"] = [
+                    {
+                        "formula": formula(
+                            att["extra_damage_die_count"],
+                            att.get("extra_damage_die_type"),
+                            att.get("extra_damage_bonus"),
+                        ),
+                        "type": ((att.get("extra_damage_type") or {}).get("key") or "")[:120],
+                    }
+                ]
+            attacks.append(data)
         if not action.get("attacks"):
             save = SAVE_RE.search(action["desc"])
             damage = DAMAGE_RE.search(action["desc"])
             if save and damage:
-                attacks.append(
-                    {
-                        "id": f"{action['name']}-save"[:36],
-                        "name": action["name"],
-                        "kind": "save",
-                        "ability": "none",
-                        "save": ABILITY[save.group(1).lower()],
-                        "dc": int(save.group(2)),
-                        "damage": damage.group(1).replace(" ", "").replace("−", "-"),
-                        "damage_type": damage.group(2).lower(),
-                        "add_modifier": False,
-                        "half_on_save": "Success: Half damage" in action["desc"],
-                        "notes": action["desc"][:2000],
-                    }
-                )
+                data = {
+                    "id": f"{action['name']}-save"[:36],
+                    "name": action["name"],
+                    "kind": "save",
+                    "ability": "none",
+                    "save": ABILITY[save.group(1).lower()],
+                    "dc": int(save.group(2)),
+                    "damage": damage.group(1).replace(" ", "").replace("−", "-"),
+                    "damage_type": damage.group(2).lower(),
+                    "add_modifier": False,
+                    "half_on_save": "Success: Half damage" in action["desc"],
+                    "notes": action["desc"][:2000],
+                    **extra,
+                }
+                if shape := area(action["desc"]):
+                    data["area"] = shape
+                attacks.append(data)
+    # Legendary actions that make one of the creature's attacks ("makes one Rend attack").
+    for action in m.get("actions") or []:
+        if action["action_type"] != "LEGENDARY_ACTION" or action.get("attacks"):
+            continue
+        found = re.search(r"makes one ([A-Z][\w' -]*?) attack", action["desc"])
+        base = next(
+            (a for a in attacks if found and a["name"].lower() == found.group(1).lower()), None
+        )
+        if base:
+            attacks.append(
+                {
+                    **base,
+                    "id": f"L-{action['name']}"[:36],
+                    "name": f"{action['name']} ({base['name']})",
+                    "cost": "legendary",
+                    "legendary_cost": max(1, min(3, action.get("legendary_action_cost") or 1)),
+                    "recharge": None,
+                    "uses": None,
+                    "notes": action["desc"][:2000],
+                }
+            )
+    names = list(dict.fromkeys(a["name"] for a in attacks))
+    multi_desc = next((a["desc"] for a in m.get("actions") or [] if a["name"] == "Multiattack"), "")
+    steps = []
+    for step in multiattack(multi_desc, names):
+        first = next(a for a in attacks if a["name"] == step["name"])
+        steps.append({"attack_id": first["id"], "count": step["count"]})
+    legendary = any(a["action_type"] == "LEGENDARY_ACTION" for a in m.get("actions") or [])
+    resistance = next(
+        (
+            int(r.group(1))
+            for t in m.get("traits") or []
+            if (r := re.match(r"Legendary Resistance \((\d+)/Day", t["name"]))
+        ),
+        0,
+    )
     traits = [f"{t['name']}. {t['desc']}" for t in m.get("traits") or []]
+    # Actions that became buttons keep their text in the attack notes only.
+    done = {a["name"] for a in attacks} | {a["name"].split(" (")[0] for a in attacks}
+    text = [t for t in text if t.split(" — ", 1)[1].split(". ", 1)[0] not in done]
     ri = m.get("resistances_and_immunities") or {}
     keys = lambda items: [i["key"] if isinstance(i, dict) else str(i) for i in items or []][:20]  # noqa: E731
     header = f"{m['size']['name']} {m['type']['name']}, {m.get('alignment') or ''}".strip(", ")
@@ -164,6 +257,10 @@ def monster(m: dict) -> dict:
         "initiative_bonus": (m.get("initiative_bonus") or mods["dex"]) - mods["dex"],
         "hp": {"current": m["hit_points"], "max": m["hit_points"], "temp": 0},
         "attacks": attacks[:50],
+        "multiattack": steps,
+        "multiattack_note": multi_desc[:120],
+        "legendary_uses": 3 if legendary else 0,
+        "legendary_resistance": min(5, resistance),
         "resistances": keys(ri.get("damage_resistances")),
         "immunities": keys(ri.get("damage_immunities")),
         "vulnerabilities": keys(ri.get("damage_vulnerabilities")),
@@ -201,6 +298,18 @@ def heal_kind(desc: str) -> str:
     return "healing" if "regains" in desc and "Hit Points" in desc else ""
 
 
+CASTING = {"action": "action", "bonus-action": "bonus", "reaction": "reaction"}
+
+
+def spell_range(s: dict) -> int | None:
+    text = (s.get("range_text") or "").lower()
+    if text == "self":
+        return 0
+    if text == "touch":
+        return 5
+    return int(s["range"]) if s.get("range") and s.get("range_unit") == "feet" else None
+
+
 def spell(s: dict) -> dict:
     desc = s["desc"] + (
         f"\n\nAt higher levels: {s['higher_level']}" if s.get("higher_level") else ""
@@ -224,6 +333,11 @@ def spell(s: dict) -> dict:
         "effect": SPELL_EFFECTS.get(s["name"]),
         "heal": heal_kind(s["desc"]),
         "add_modifier": "plus your spellcasting ability modifier" in s["desc"],
+        "casting_time": CASTING.get(s.get("casting_time") or "", "long"),
+        "range_ft": spell_range(s),
+        "area": {"shape": s["shape_type"], "size_ft": int(s["shape_size"])}
+        if s.get("shape_type") and s.get("shape_size")
+        else area(s["desc"]),
     }
     return {
         "key": s["key"],
@@ -237,8 +351,8 @@ def spell(s: dict) -> dict:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    monsters = sorted((monster(m) for m in fetch_all("creatures")), key=lambda x: x["name"])
-    spells = sorted((spell(s) for s in fetch_all("spells")), key=lambda x: (x["level"], x["name"]))
+    monsters = sorted((monster(m) for m in load("creatures")), key=lambda x: x["name"])
+    spells = sorted((spell(s) for s in load("spells")), key=lambda x: (x["level"], x["name"]))
     for name, items in (("monsters", monsters), ("spells", spells)):
         path = OUT / f"{name}.json"
         path.write_text(
