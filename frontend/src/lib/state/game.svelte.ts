@@ -35,6 +35,7 @@ import type {
   SheetRollKind,
   TurnEntry,
   ActAction,
+  CardRow,
 } from '../net/protocol'
 import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
@@ -77,10 +78,20 @@ export interface Targeting {
   cover: Record<string, 0 | 2 | 5>
   /** Feet. Melee: reach; ranged: normal / long range. */
   range: { reach: number | null; normal: number | null; long: number | null }
-  /** Spells are cast through the sheet path (character, spell, slot level). */
-  spell?: { characterId: string; spellId: string; slot: number | null }
   /** Enter with nothing picked still acts (spells with no target, self). */
   allowNone?: boolean
+  /** Area spell: a circle of `cells` around a cell centre (or the caster, emanation). */
+  area?: { cells: number; emanation: boolean }
+  /** Where the area was placed. */
+  point?: { x: number; y: number }
+}
+
+/** An area flashed on the map for a moment (instantaneous area spell). */
+export interface Flash {
+  x: number
+  y: number
+  radius: number
+  color: string
 }
 
 /** Another player's live measurement; segment null = they stopped measuring. */
@@ -112,6 +123,7 @@ export interface EngineEvents {
   focus: (x: number, y: number) => void
   /** Target mode started, changed or ended. */
   targeting: () => void
+  flash: (f: Flash) => void
 }
 
 type Listeners = { [K in keyof EngineEvents]: Set<EngineEvents[K]> }
@@ -208,6 +220,7 @@ export class GameStore {
     selection: new Set(),
     focus: new Set(),
     targeting: new Set(),
+    flash: new Set(),
   }
 
   get isGm(): boolean {
@@ -417,6 +430,9 @@ export class GameStore {
         break
       case 'measure':
         if (msg.page_id === this.page?.id) this.emit('measure', msg)
+        break
+      case 'combat.flash':
+        if (msg.page_id === this.page?.id) this.emit('flash', msg)
         break
       case 'ping':
         if (msg.page_id === this.page?.id) this.emit('ping', msg)
@@ -840,9 +856,40 @@ export class GameStore {
     }
     this.targeting = null
     this.emit('targeting')
-    if (targets.length) this.lastTargets.set(t.actorId, targets)
-    if (t.spell) this.cast(t.spell.characterId, t.spell.spellId, t.spell.slot, false, targets)
-    else this.act(t.actorId, t.action, targets, { mode: t.mode, cover: t.cover })
+    if (targets.length && !t.area) this.lastTargets.set(t.actorId, targets)
+    this.act(t.actorId, t.action, targets, { mode: t.mode, cover: t.cover, point: t.point })
+  }
+
+  /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
+  placeArea(point: { x: number; y: number }, covered: string[]): void {
+    const t = this.targeting
+    if (!t) return
+    t.point = point
+    t.targets = covered
+    this.emit('targeting')
+  }
+
+  /** My tokens with a saving throw waiting on a combat card: [card message, row]. */
+  get pendingSaves(): { msg: ChatMessage; row: CardRow }[] {
+    const out: { msg: ChatMessage; row: CardRow }[] = []
+    for (const msg of this.chat) {
+      const card = msg.roll?.card
+      if (!card || card.undone_by) continue
+      for (const row of card.rows) {
+        if (row.outcome !== 'pending' || !row.token_id) continue
+        const o = this.objects.get(row.token_id)
+        if (o && (this.isGm || this.controls(o))) out.push({ msg, row })
+      }
+    }
+    return out
+  }
+
+  rollPending(cardId: number, tokenId: string, mode: RollMode = 'normal'): void {
+    this.send({ type: 'combat.roll', card_id: cardId, token_id: tokenId, mode })
+  }
+
+  rollRest(cardId: number): void {
+    this.send({ type: 'combat.roll_rest', card_id: cardId })
   }
 
   cancelTargeting(): void {

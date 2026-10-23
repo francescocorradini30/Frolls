@@ -77,6 +77,16 @@ def card(gm) -> dict:
     }
 
 
+def combat_card(ws, starts: str, kind: str = "chat") -> dict:
+    """The next combat card whose action starts with `starts`."""
+    for _ in range(30):
+        msg = recv(ws, kind)["message"]
+        card = (msg.get("roll") or {}).get("card")
+        if card and card["action"].startswith(starts):
+            return {**card, "_msg": msg}
+    raise AssertionError(f"no card {starts}")
+
+
 def card_titled(gm, title: str) -> dict:
     """The next chat card with this title (other cards may come first)."""
     for _ in range(20):
@@ -107,9 +117,8 @@ def test_bless_from_a_spell_concentrates_and_adds_a_d4(client: TestClient, dice:
                 "target_ids": ["c", "a"],
             }
         )
-        cast = card(gm)
-        while not cast["title"].startswith("Cleric casts"):
-            cast = card(gm)
+        cast = combat_card(gm, "Bless")
+        assert [r["outcome"] for r in cast["rows"]] == ["affected", "affected"]
         assert effects("a") == ["Bless"] and effects("c") == ["Bless"]
         assert "concentrating" in statuses("c")
         assert server.characters["cleric"].sheet["spellcasting"]["slots"]["1"]["used"] == 1
@@ -190,9 +199,10 @@ def test_hold_person_on_a_failed_save_then_repeated_saves(
         gm.send_json({"type": "combat.initiative", "token_ids": ["o", "c"]})
         recv(gm, "chat")
         dice.face = 3
+        server.characters["cleric"].sheet["spellcasting"]["slots"]["2"] = {"max": 1, "used": 0}
         gm.send_json(
             {
-                "type": "spell.saves",
+                "type": "sheet.cast",
                 "character_id": "cleric",
                 "spell_id": "hold",
                 "slot": 2,
@@ -200,10 +210,9 @@ def test_hold_person_on_a_failed_save_then_repeated_saves(
                 "target_ids": ["o"],
             }
         )
-        saves = card(gm)
-        while saves["title"] != "Hold Person: saving throws":
-            saves = card(gm)
-        assert saves["Ogre"].startswith("Wisdom DC 14: 3 ✗ failure")
+        row = combat_card(gm, "Hold Person")["rows"][0]
+        assert row["outcome"] == "failed" and row["total"] == 3 and row["dc"] == 14
+        assert row["effect"] == "Hold Person"
         assert effects("o") == ["Hold Person"] and "paralyzed" in statuses("o")
         # The Ogre's turn ends: it repeats the save and shakes it off.
         dice.face = 20
@@ -223,6 +232,7 @@ def test_fireball_uses_a_slot_and_halves_on_a_success(client: TestClient, dice: 
     with client.websocket_connect(WS) as gm:
         page = join(gm, "gm", "Master", gm=True)["page_id"]
         setup(gm, page)
+        dice.face = 14
         gm.send_json(
             {
                 "type": "sheet.cast",
@@ -232,29 +242,16 @@ def test_fireball_uses_a_slot_and_halves_on_a_success(client: TestClient, dice: 
                 "target_ids": ["o", "a"],
             }
         )
-        cast = card(gm)
-        assert cast["Save"] == "DC 14 Dexterity" and "!saves cleric ball 3 c o,a" in cast["Targets"]
+        cast = combat_card(gm, "Fireball")
+        assert cast["save"]["dc"] == 14 and cast["save"]["ability"] == "dex"
+        rows = {r["name"]: r for r in cast["rows"]}
+        # Damage rolled once (d6s show 6: 48); the Ogre saves on 14 and takes half.
+        assert rows["Ogre"]["outcome"] == "saved" and rows["Ogre"]["taken"] == 24
+        assert server.objects["o"].props["bar1"]["value"] == 76
         gm.send_json(
             {"type": "sheet.cast", "character_id": "cleric", "spell_id": "ball", "token_id": "c"}
         )
         assert recv(gm, "error")["detail"] == "no level 3 spell slots left"
-
-        dice.face = 14  # d6s show 6 (48 damage); saves: 14 + 0 = 14 succeeds
-        gm.send_json(
-            {
-                "type": "spell.saves",
-                "character_id": "cleric",
-                "spell_id": "ball",
-                "slot": 3,
-                "token_id": "c",
-                "target_ids": ["o"],
-            }
-        )
-        saves = card(gm)
-        while saves["title"] != "Fireball: saving throws":
-            saves = card(gm)
-        assert "success → 24 damage" in saves["Ogre"]
-        assert server.objects["o"].props["bar1"]["value"] == 76
 
 
 def test_cantrips_grow_with_level(client: TestClient, dice: FixedDice) -> None:
@@ -271,6 +268,44 @@ def test_cantrips_grow_with_level(client: TestClient, dice: FixedDice) -> None:
                 "target_ids": ["o"],
             }
         )
-        cast = card(gm)
-        # Level 5: two d10; with every die on 10 → 20 fire damage.
+        cast = combat_card(gm, "Fire Bolt")
+        # Level 5: two d10.
         assert cast["_msg"]["roll"]["inline"][1]["expression"] == "2d10"
+
+
+def test_players_roll_their_own_saves(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        join(pl, "p1", "Aria")
+        setup(gm, page)
+        gm.send_json(
+            {"type": "obj.update", "patches": [{"id": "a", "props": {"controlled_by": ["p1"]}}]}
+        )
+        recv(gm, "obj.upsert")
+        dice.face = 5  # Ogre fails; 8d6 = 40
+        gm.send_json(
+            {
+                "type": "sheet.cast",
+                "character_id": "cleric",
+                "spell_id": "ball",
+                "token_id": "c",
+                "target_ids": ["o", "a"],
+            }
+        )
+        cast = combat_card(pl, "Fireball")
+        rows = {r["name"]: r for r in cast["rows"]}
+        assert rows["Ogre"]["outcome"] == "failed" and rows["Ally"]["outcome"] == "pending"
+        assert server.characters["ally"].sheet["hp"]["current"] == 20
+
+        dice.face = 18  # the player's save succeeds: half damage (40 // 2 = 20)
+        pl.send_json({"type": "combat.roll", "card_id": cast["_msg"]["id"], "token_id": "a"})
+        updated = combat_card(pl, "Fireball", "chat.update")
+        ally = next(r for r in updated["rows"] if r["name"] == "Ally")
+        assert ally["outcome"] == "saved" and ally["taken"] == 20
+        assert server.characters["ally"].sheet["hp"]["current"] == 0
+        # Undo of the card takes back both the Ogre's damage and the player's.
+        gm.send_json({"type": "combat.undo", "card_id": cast["_msg"]["id"]})
+        while not combat_card(gm, "Fireball", "chat.update").get("undone_by"):
+            pass
+        assert server.characters["ally"].sheet["hp"]["current"] == 20
+        assert server.objects["o"].props["bar1"]["value"] == 100

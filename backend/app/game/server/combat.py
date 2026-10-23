@@ -14,7 +14,6 @@ from app.game.server.base import (
     Connection,
     GameError,
     ServerBase,
-    _apply_buttons,
     _round_head,
     _turn_value,
 )
@@ -184,7 +183,7 @@ class CombatMixin(ServerBase):
         return effects5e.load(obj.props.get("effects")) if obj else []
 
     def _roll_save(
-        self, obj: MapObject, ability: str, dc: int
+        self, obj: MapObject, ability: str, dc: int, mode: str = "normal"
     ) -> tuple[bool, str, dict[str, Any] | None]:
         """A saving throw of a token: its sheet, conditions and effects. (success, text, roll)."""
         sheet = self._sheet_for_token(obj)
@@ -192,7 +191,14 @@ class CombatMixin(ServerBase):
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
         adv, dis, dice, flat = effects5e.roll_changes(self._effects(obj), "save", ability)
         conditions = frozenset(obj.props.get("statuses") or [])
-        test = rolls5e.d20_test("save", "normal", ability, conditions, extra_adv=adv, extra_dis=dis)
+        test = rolls5e.d20_test(
+            "save",
+            mode,
+            ability,
+            conditions,
+            extra_adv=adv,
+            extra_dis=dis,  # type: ignore[arg-type]
+        )
         if test.auto_fail:
             return False, test.auto_fail, None
         result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty, dice)))
@@ -225,7 +231,10 @@ class CombatMixin(ServerBase):
         await self._set_props(changes, "effect.end", summary)
 
     async def _start_concentration(self, caster: MapObject, name: str) -> None:
-        if caster.props.get("concentrating"):
+        current = caster.props.get("concentrating")
+        if current and current.get("name") == name:
+            return  # the same spell, landing on another target
+        if current:
             await self._end_concentration(caster, f"started concentrating on {name}")
         statuses = sorted(set(caster.props.get("statuses") or []) | {"concentrating"})
         await self._set_props(
@@ -442,115 +451,17 @@ class CombatMixin(ServerBase):
 
     @captured("sheet.cast", "cast a spell", undoable=True)
     async def on_sheet_cast(self, conn: Connection, msg: p.SheetCast) -> None:
+        """Cast from the sheet: the same pipeline as a combat action (actions.py `_cast`)."""
         player = conn.player
         assert player is not None
         character, sheet = self._sheet_of(player, msg.character_id)
         spell = next((s for s in sheet.spells if s.id == msg.spell_id), None)
         if spell is None:
             raise GameError("this spell is not on the sheet")
-        slot = spell.level if msg.slot is None else msg.slot
-        data = sheet.model_dump()
-        if spell.level > 0 and not (msg.ritual and spell.ritual):
-            if slot < spell.level:
-                raise GameError(f"{spell.name} needs a level {spell.level} slot or higher")
-            slots = data["spellcasting"]["slots"].get(str(slot))
-            if not slots or slots["used"] >= slots["max"]:
-                raise GameError(f"no level {slot} spell slots left")
-            slots["used"] += 1
-            await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
         caster = self._token_for_roll(player, msg.token_id)
         targets = [t for t in (self._token_for_roll(player, i) for i in msg.target_ids) if t]
-
-        fields: list[list[str]] = []
-        rolls: list[dict[str, Any]] = []
-        level = "cantrip" if spell.level == 0 else f"level {slot}"
-        damage = self._spell_damage(sheet, spell, slot)
-        dc = sheet5e.spell_dc(sheet)
-        # A spell with an effect starts concentrating when the effect lands (_add_effect).
-        if spell.concentration and caster and not spell.effect:
-            await self._start_concentration(caster, spell.name)
-        if spell.attack and targets:
-            # One spell attack roll per target, against its AC.
-            for t in targets:
-                target_sheet = self._sheet_for_token(t)
-                conditions = (
-                    frozenset(caster.props.get("statuses") or []) if caster else frozenset()
-                )
-                t_conditions = frozenset(t.props.get("statuses") or [])
-                adv, dis, dice, flat = effects5e.roll_changes(self._effects(caster), "attack", None)
-                t_adv, t_dis = effects5e.attacked_with(self._effects(t))
-                near = self._within_5ft(caster, t) if caster else True
-                test = rolls5e.d20_test(
-                    "attack",
-                    "normal",
-                    None,
-                    conditions,
-                    t_conditions,
-                    near,
-                    adv + t_adv,
-                    dis + t_dis,
-                )
-                bonus = (sheet5e.spell_attack(sheet) or 0) + flat
-                result = chat.roll_to_dict(dice_roll(test.formula(bonus, dice)))
-                rolls.append(result)
-                ac = (
-                    target_sheet.ac + effects5e.ac_bonus(self._effects(t)) if target_sheet else None
-                )
-                outcome = rolls5e.attack_outcome(
-                    rolls5e.natural(result), int(result["total"]), ac, False
-                )
-                name = t.props.get("name") or "Token"
-                vs = f" vs AC {ac}" if ac is not None else ""
-                fields.append([f"{name}{vs}", f"[[#{len(rolls) - 1}]] {outcome}".strip()])
-                if damage and outcome in ("hit", "critical hit"):
-                    formula = rolls5e.critical(damage) if outcome == "critical hit" else damage
-                    dmg = chat.roll_to_dict(dice_roll(formula))
-                    rolls.append(dmg)
-                    total = int(dmg["total"])
-                    kind = spell.damage_type or "-"
-                    fields.append(
-                        [
-                            f"{spell.damage_type or 'Damage'}",
-                            f"[[#{len(rolls) - 1}]] [Apply](!apply damage {total} {kind} {t.id})",
-                        ]
-                    )
-        elif spell.save:
-            save = ABILITY_NAMES[spell.save]
-            fields.append(["Save", f"DC {dc} {save}" if dc else save])
-            if targets:
-                ids = ",".join(t.id for t in targets)
-                args = f"{character.id} {spell.id} {slot} {caster.id if caster else '-'} {ids}"
-                fields.append(["Targets", f"[Roll saves and apply](!saves {args})"])
-        elif damage:
-            dmg = chat.roll_to_dict(dice_roll(damage))
-            rolls.append(dmg)
-            kind = spell.heal or "damage"
-            label = {"healing": "Healing", "temp": "Temporary hit points"}.get(
-                spell.heal, spell.damage_type.capitalize() or "Damage"
-            )
-            fields.append([label, f"[[#{len(rolls) - 1}]]"])
-            target = targets[0].id if len(targets) == 1 else None
-            fields.append(
-                ["Apply", _apply_buttons(int(dmg["total"]), spell.damage_type, target, kind)]
-            )
-        if spell.effect and not spell.save and targets:
-            preset = effects5e.from_preset(
-                spell.effect, caster.id if caster else None, spell.concentration, dc
-            )
-            await self._add_effect(preset, targets, caster)
-        if spell.duration:
-            fields.append(
-                ["Duration", spell.duration + (" (concentration)" if spell.concentration else "")]
-            )
-        if spell.description:
-            fields.append(["Description", spell.description])
-        template = {
-            "name": "default",
-            "title": f"{character.name} casts {spell.name} ({level})",
-            "fields": fields,
-        }
-        await self._post_chat(
-            player, character.name, "", {"main": None, "inline": rolls, "template": template}
+        await self._cast(
+            player, caster, character, sheet, spell, msg.slot, msg.ritual, targets, None
         )
 
     @captured("spell.saves", "spell saving throws", undoable=True)

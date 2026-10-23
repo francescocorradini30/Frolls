@@ -217,6 +217,13 @@ export interface CardRow {
   added?: string[]
   conc?: 'kept' | 'lost'
   distance?: number
+  /** Saving throw rows. */
+  save?: AbilityKey
+  dc?: number
+  effect?: string
+  /** Healing rows. */
+  healed?: number
+  heal_kind?: 'healing' | 'temp'
 }
 
 /** Structured chat card of a combat action (backend/app/game/cards.py). */
@@ -238,6 +245,9 @@ export interface CombatCard {
   warnings?: string[]
   notes?: string[]
   text?: string
+  duration?: string
+  /** Save actions: what every target rolls against, and the damage rolled once. */
+  save?: { ability: AbilityKey; dc: number; half: boolean; effect: string | null; name: string; damage?: CardDamage[] }
 }
 
 export interface ChatMessage {
@@ -594,6 +604,8 @@ export type ClientMessage = { rid?: string } & (
       reaction?: boolean
     }
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
+  | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
+  | { type: 'combat.roll_rest'; card_id: number }
   | { type: 'page.view'; page_id: string }
   | { type: 'page.create'; page?: Partial<Page> }
   | { type: 'page.update'; id: string; patch: Partial<Page> }
@@ -780,6 +792,8 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'chat'; message: ChatMessage }
   /** A combat card changed (undone, extra damage): replace it by id. */
   | { type: 'chat.update'; message: ChatMessage }
+  /** An area spell flashed on the page for a moment. */
+  | { type: 'combat.flash'; page_id: string; x: number; y: number; radius: number; color: string }
   | {
       type: 'ping'
       page_id: string

@@ -77,6 +77,34 @@ CATALOG: tuple[Option, ...] = (
         "as behind a GM screen.",
         True,
     ),
+    Option(
+        "players_roll",
+        "Automation",
+        "Players roll their own saving throws",
+        "On: a player whose character must save gets a Roll prompt, and the result applies "
+        "when they click (the GM can roll the rest). Off, or when the player is offline: "
+        "rolled for them like the monsters'. Monsters always roll at once.",
+        True,
+    ),
+    Option(
+        "flanking",
+        "House rules",
+        "Flanking",
+        "Optional rule: a melee attacker and an ally on opposite sides of an enemy flank it.",
+        "off",
+        "choice",
+        (("off", "Off"), ("advantage", "Advantage"), ("bonus", "+2 to hit")),
+    ),
+    Option(
+        "crit_rule",
+        "House rules",
+        "Critical hit damage",
+        "Rules as written: roll the damage dice twice. Max + roll: one set of dice at their "
+        "maximum plus one rolled set.",
+        "double",
+        "choice",
+        (("double", "Roll the dice twice (rules)"), ("max", "Max dice + roll")),
+    ),
 )
 
 # Drafted switches, moved into CATALOG as their features are built.
@@ -96,37 +124,6 @@ PLANNED: tuple[Option, ...] = (
             ("confirm", "After the GM confirms"),
             ("manual", "By hand"),
         ),
-    ),
-    Option(
-        "auto_monster_saves",
-        "Automation",
-        "Roll saving throws for monsters",
-        "Monsters and other GM creatures roll their own saves against spells and effects.",
-        True,
-    ),
-    Option(
-        "auto_player_saves",
-        "Automation",
-        "Roll saving throws for player characters",
-        "Off: each player gets a button to roll their own save, the result applies when they "
-        "click. On: their saves are rolled for them like monsters'.",
-        False,
-    ),
-    Option(
-        "auto_concentration",
-        "Automation",
-        "Concentration saves",
-        "A concentrating creature that takes damage rolls its Constitution save at once; on a "
-        "failure the spell and its effects end.",
-        True,
-    ),
-    Option(
-        "auto_death_saves",
-        "Automation",
-        "Death saves at the start of the turn",
-        "A dying player character rolls its death save automatically when its turn starts. "
-        "Off: the player gets a button.",
-        False,
     ),
     # --- Combat -------------------------------------------------------------
     Option(
@@ -163,25 +160,6 @@ PLANNED: tuple[Option, ...] = (
         True,
     ),
     # --- House rules ----------------------------------------------------------
-    Option(
-        "flanking",
-        "House rules",
-        "Flanking",
-        "Optional rule: a melee attacker and an ally on opposite sides of an enemy flank it.",
-        "off",
-        "choice",
-        (("off", "Off"), ("advantage", "Advantage"), ("bonus", "+2 to hit")),
-    ),
-    Option(
-        "crit_rule",
-        "House rules",
-        "Critical hit damage",
-        "Rules as written: roll the damage dice twice. Max + roll: one set of dice at their "
-        "maximum plus one rolled set.",
-        "double",
-        "choice",
-        (("double", "Roll the dice twice (rules)"), ("max", "Max dice + roll")),
-    ),
     Option(
         "potion_bonus_action",
         "House rules",

@@ -24,14 +24,36 @@
     miss: { label: 'MISS', cls: 'miss' },
     'critical miss': { label: 'MISS', cls: 'miss' },
     rolled: { label: 'ROLLED', cls: 'rolled' },
+    saved: { label: 'SAVED', cls: 'miss' },
+    failed: { label: 'FAILED', cls: 'hit' },
+    pending: { label: 'ROLL', cls: 'pending' },
+    healed: { label: 'HEALED', cls: 'hit' },
+    affected: { label: 'ON', cls: 'rolled' },
   }
 
-  /** Outcome badge of the whole card: the best result among its targets. */
+  const ABILITY: Record<string, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' }
+
+  /** Outcome badge of the whole card: the best result among its targets, or the save counts. */
   const badge = $derived.by(() => {
-    const order = ['critical hit', 'hit', 'rolled', 'miss', 'critical miss']
+    if (card.save) {
+      const failed = card.rows.filter((r) => r.outcome === 'failed').length
+      const saved = card.rows.filter((r) => r.outcome === 'saved').length
+      const waiting = card.rows.some((r) => r.outcome === 'pending')
+      return {
+        label: `${ABILITY[card.save.ability]} ${card.save.dc} · ${failed}✗ ${saved}✓`,
+        cls: waiting ? 'pending' : 'rolled',
+      }
+    }
+    const order = ['critical hit', 'hit', 'healed', 'affected', 'rolled', 'miss', 'critical miss']
     const best = order.find((o) => card.rows.some((r) => r.outcome === o))
     return best ? OUTCOME[best] : null
   })
+  const waiting = $derived(card.rows.filter((r) => r.outcome === 'pending'))
+
+  function canRoll(r: CardRow): boolean {
+    const o = r.token_id ? store.objects.get(r.token_id) : undefined
+    return !!o && (store.isGm || store.controls(o))
+  }
 
   const heading = $derived.by(() => {
     if (!targets.length) return card.actor_name
@@ -89,9 +111,20 @@
   {#each rows as r, i (i)}
     <div class="row">
       {#if r.token_id}<span class="name">{r.name}</span>{/if}
-      {#if r.outcome && OUTCOME[r.outcome] && targets.length > 1}
-        <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}</span>
+      {#if r.outcome === 'pending'}
+        {#if canRoll(r) && !undone}
+          <button class="rollbtn" title="Roll the saving throw (Shift: advantage, Ctrl: disadvantage)"
+            onclick={(e) => r.token_id && store.rollPending(msg.id, r.token_id, e.shiftKey ? 'advantage' : e.ctrlKey ? 'disadvantage' : 'normal')}
+            >🎲 {ABILITY[r.save ?? ''] ?? ''} save</button
+          >
+        {:else}
+          <span class="mini pending">⏳ {ABILITY[r.save ?? ''] ?? ''} save</span>
+        {/if}
+      {:else if r.outcome && OUTCOME[r.outcome] && (targets.length > 1 || card.save)}
+        <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
       {/if}
+      {#if r.healed}<span class="heal">+{r.healed}{r.heal_kind === 'temp' ? ' temp' : ''}</span>{/if}
+      {#if r.effect}<span class="effect">{r.effect}</span>{/if}
       {#if r.total != null && !r.token_id}<span class="num">{r.total}</span>{/if}
       {#if damageText(r)}<span class="dmg" class:applied={r.taken != null}>{damageText(r)}</span>{/if}
       {#if health(r)}<span class="hp">{health(r)}</span>{/if}
@@ -115,6 +148,10 @@
   {/if}
   {#if card.notes?.length}<div class="sub">{card.notes.join(' · ')}</div>{/if}
   {#if card.warnings?.length}<div class="warn">{card.warnings.join(' · ')}</div>{/if}
+  {#if store.isGm && waiting.length && !undone}
+    <button class="more" onclick={() => store.rollRest(msg.id)}>Roll the rest ({waiting.length})</button>
+  {/if}
+  {#if card.duration}<div class="sub">Duration: {card.duration}</div>{/if}
   {#if undone}<div class="sub">Undone by {card.undone_by}</div>{/if}
 
   {#if open}
@@ -123,7 +160,7 @@
         {@const d20 = roll(r.d20)}
         {#if d20}
           <div class="label">
-            Attack{r.token_id ? ` vs ${r.name}` : ''}{r.ac != null ? ` · AC ${r.ac}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
+            {card.save ? `${ABILITY[card.save.ability]} save` : 'Attack'}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · DC ${r.dc}` : ''}{r.ac != null ? ` · AC ${r.ac}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
           </div>
           <RollView roll={d20} />
         {/if}
@@ -220,6 +257,30 @@
   }
   .rolled {
     color: var(--accent-3);
+  }
+  .pending {
+    color: var(--connecting);
+  }
+  .rollbtn {
+    border: 1px solid var(--connecting);
+    background: color-mix(in srgb, var(--connecting) 16%, transparent);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .heal {
+    font-weight: 700;
+    color: var(--success);
+  }
+  .effect {
+    font-size: 0.74rem;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-2);
+    color: var(--accent-2);
   }
   .icon {
     flex: none;

@@ -19,6 +19,7 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import damage as damage5e
+from app.rules5e import effects as effects5e
 from app.rules5e import geometry, resolve
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -118,7 +119,20 @@ class ActionsMixin(ServerBase):
             attack = next((a for a in sheet.attacks if a.id == msg.action.id), None)
             if attack is None:
                 raise GameError("this attack is not on the sheet")
-            await self._act_attack(player, actor, sheet, attack, msg)
+            if attack.kind == "save":
+                await self._act_save_attack(player, actor, sheet, attack, msg)
+            else:
+                await self._act_attack(player, actor, sheet, attack, msg)
+        elif msg.action.kind == "spell":
+            character = self._represented(actor)
+            assert character is not None
+            spell = next((x for x in sheet.spells if x.id == msg.action.id), None)
+            if spell is None:
+                raise GameError("this spell is not on the sheet")
+            targets = [t for t, _ in self._targets(player, msg)]
+            await self._cast(
+                player, actor, character, sheet, spell, msg.action.slot, False, targets, msg
+            )
         else:
             raise GameError(f"{msg.action.kind} actions are not supported yet")
 
@@ -174,6 +188,378 @@ class ActionsMixin(ServerBase):
         if attack.notes:
             card["text"] = attack.notes
         await self._post_card(player, name, card, inline, msg.hidden)
+
+    # --- Saving throws ---------------------------------------------------------------
+
+    def _rolls_own_save(self, target: MapObject) -> bool:
+        """A player character whose player is online rolls their own save (option)."""
+        if not self.option_or("players_roll", True) or self._is_monster(target):
+            return False
+        online = self._online_ids()
+        return any(pid in online for pid in target.props.get("controlled_by") or [])
+
+    async def _act_save_attack(
+        self, player: Player, actor: MapObject, sheet: Sheet, attack: Attack, msg: p.CombatAct
+    ) -> None:
+        """A monster's breath, a poison spray: every target makes a saving throw."""
+        assert self.capture is not None
+        name = actor.props.get("name") or "Token"
+        self.capture.summary = f"{name}: {attack.name}"
+        targets = [t for t, _ in self._targets(player, msg)]
+        inline: list[dict[str, Any]] = []
+        save = {
+            "ability": attack.save or "dex",
+            "dc": sheet5e.save_dc(sheet, attack),
+            "half": attack.half_on_save,
+            "effect": None,
+            "source_id": actor.id,
+            "concentrate": False,
+            "name": attack.name,
+        }
+        await self._spend(actor, "reaction" if msg.reaction else attack.cost, sheet)
+        card = self._new_card(player, actor, "save", attack.name, [], msg.hidden)
+        await self._save_rows(card, inline, save, sheet5e.damage_parts(sheet, attack), targets)
+        self._flash(actor, msg)
+        if attack.notes:
+            card["text"] = attack.notes
+        await self._post_card(player, name, card, inline, msg.hidden)
+
+    async def _save_rows(
+        self,
+        card: dict[str, Any],
+        inline: list[dict[str, Any]],
+        save: dict[str, Any],
+        parts: list[tuple[str, str]],
+        targets: list[MapObject],
+    ) -> None:
+        """Roll the damage once, then each target's save: monsters (and players who don't
+        roll their own) at once, the others as pending rows the player resolves."""
+        assert self.capture is not None
+        damage = []
+        for formula, damage_type in parts:
+            result = _roll(formula)
+            inline.append(result)
+            damage.append(
+                {"roll": len(inline) - 1, "formula": formula, "type": damage_type,
+                 "total": int(result["total"])}
+            )  # fmt: skip
+        save["damage"] = damage
+        card["save"] = save
+        self.capture.fold = []
+        for target in targets:
+            row: dict[str, Any] = {
+                "token_id": target.id,
+                "name": target.props.get("name") or "Token",
+                "monster": self._is_monster(target),
+                "save": save["ability"],
+                "dc": save["dc"],
+            }
+            if self._rolls_own_save(target):
+                row["outcome"] = "pending"
+            else:
+                await self._resolve_save_row(card, inline, row, target, "normal")
+            card["rows"].append(row)
+        card["notes"] = [*card.get("notes", []), *self.capture.fold]
+        self.capture.fold = None
+        if not targets and damage:
+            card["rows"].append(
+                {"token_id": None, "name": "", "monster": False, "outcome": "rolled",
+                 "damage": damage}
+            )  # fmt: skip
+
+    async def _resolve_save_row(
+        self,
+        card: dict[str, Any],
+        inline: list[dict[str, Any]],
+        row: dict[str, Any],
+        target: MapObject,
+        mode: str,
+    ) -> None:
+        """Roll one target's save and apply the result: damage (half on a success, if the
+        action says so) and the effect on a failure."""
+        save = card["save"]
+        success, text, result = self._roll_save(target, save["ability"], save["dc"], mode)
+        if result is not None:
+            inline.append(result)
+            row["d20"] = len(inline) - 1
+            row["total"] = int(result["total"])
+        else:
+            row["notes"] = [text]
+        row["outcome"] = "saved" if success else "failed"
+        parts = [
+            (d["total"], d["type"]) for d in save.get("damage", []) if not success or save["half"]
+        ]
+        if parts:
+            row["damage"] = save["damage"]
+            await self._hurt(target, row, parts, success, False)
+        if not success and save.get("effect"):
+            source = self.objects.get(save.get("source_id") or "")
+            preset = effects5e.from_preset(
+                save["effect"], source.id if source else None, save["concentrate"], save["dc"]
+            )
+            await self._add_effect(preset, [self.objects[target.id]], source)
+            row["added"] = sorted(set(row.get("added", [])) | effects5e.conditions([preset]))
+            row["effect"] = preset.name
+
+    async def on_combat_roll(self, conn: Connection, msg: p.CombatRoll) -> None:
+        """A player rolls the pending save of their token on a card."""
+        player = conn.player
+        assert player is not None
+        target = self._get_object(msg.token_id)
+        if not permissions.controls(player, target):
+            raise GameError("roll for a token you control")
+        await self._roll_pending(player, msg.card_id, [target.id], msg.mode)
+
+    async def on_combat_roll_rest(self, conn: Connection, msg: p.CombatRollRest) -> None:
+        """GM: roll every save still pending on a card."""
+        player = self._require_gm(conn)
+        row = await self._load_card(msg.card_id)
+        pending = [r["token_id"] for r in row.roll["card"]["rows"] if r.get("outcome") == "pending"]
+        if not pending:
+            raise GameError("no saving throws are waiting")
+        await self._roll_pending(player, msg.card_id, pending, "normal")
+
+    async def _roll_pending(
+        self, player: Player, card_id: int, token_ids: list[str], mode: str
+    ) -> None:
+        row = await self._load_card(card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        if card.get("undone_by"):
+            raise GameError("this action was undone")
+        rows = [dict(r) for r in card["rows"]]
+        inline = list(roll.get("inline") or [])
+        todo = [r for r in rows if r.get("token_id") in token_ids and r.get("outcome") == "pending"]
+        if not todo:
+            raise GameError("this saving throw was already rolled")
+        names = ", ".join(r["name"] for r in todo)
+        async with self._action(
+            "combat.roll", f"{names}: save against {card['action']}", True
+        ) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            for r in todo:
+                target = self.objects.get(r["token_id"])
+                if target is None:
+                    r["outcome"] = "gone"
+                    continue
+                card["rows"] = rows
+                await self._resolve_save_row(card, inline, r, target, mode)
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        card["rows"] = rows
+        card["notes"] = [*card.get("notes", []), *notes]
+        if self.seq == seq:
+            card["seqs"] = [*card.get("seqs", []), seq]
+        roll["inline"], roll["card"] = inline, card
+        await self._save_card(row, roll)
+
+    # --- Spells ------------------------------------------------------------------------
+
+    async def _cast(
+        self,
+        player: Player,
+        caster: MapObject | None,
+        character: Any,
+        sheet: Sheet,
+        spell: Any,
+        slot_level: int | None,
+        ritual: bool,
+        targets: list[MapObject],
+        msg: p.CombatAct | None,
+    ) -> None:
+        """Cast a spell: spend the slot, start concentration, then attack rolls, saving
+        throws, healing or an effect, applied at once; one card."""
+        assert self.capture is not None
+        slot = spell.level if slot_level is None else slot_level
+        name = caster.props.get("name") if caster else character.name
+        self.capture.summary = f"{name} casts {spell.name}"
+        if spell.level > 0 and not (ritual and spell.ritual):
+            if slot < spell.level:
+                raise GameError(f"{spell.name} needs a level {spell.level} slot or higher")
+            data = _copy_sheet(character.sheet)
+            slots = data["spellcasting"]["slots"].get(str(slot))
+            if not slots or slots["used"] >= slots["max"]:
+                raise GameError(f"no level {slot} spell slots left")
+            slots["used"] += 1
+            await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
+            sheet = Sheet.model_validate(character.sheet)
+        if caster is not None:
+            cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
+            if spell.casting_time != "long":
+                await self._spend(caster, "reaction" if msg and msg.reaction else cost, sheet)
+            if spell.concentration:
+                await self._start_concentration(caster, spell.name)
+        level = "cantrip" if spell.level == 0 else f"level {slot}"
+        title = f"{spell.name} ({level})"
+        card = (
+            self._new_card(player, caster, "spell", title, [], bool(msg and msg.hidden))
+            if caster
+            else _bare_card(player, character.name, title)
+        )
+        inline: list[dict[str, Any]] = []
+        damage = self._spell_damage(sheet, spell, slot)
+        parts = [(damage, spell.damage_type)] if damage else []
+        parts += [(p_.formula, p_.type) for p_ in spell.extra_damage if p_.formula.strip()]
+        dc = sheet5e.spell_dc(sheet) or 10
+
+        if spell.attack:
+            await self._spell_attacks(card, inline, caster, sheet, spell, damage, targets, msg)
+        elif spell.save:
+            save = {
+                "ability": spell.save,
+                "dc": dc,
+                "half": spell.half_on_save,
+                "effect": spell.effect,
+                "source_id": caster.id if caster else None,
+                "concentrate": spell.concentration,
+                "name": spell.name,
+            }
+            await self._save_rows(card, inline, save, parts if not spell.heal else [], targets)
+        elif spell.heal and damage:
+            result = _roll(damage)
+            inline.append(result)
+            amount = int(result["total"])
+            kind = "temp" if spell.heal == "temp" else "healing"
+            for t in targets:
+                health, defenses = self._health(t)
+                out = damage5e.apply(health, kind, amount, None, defenses)
+                await self._write_health(t, out, f'{spell.name} on "{t.props.get("name")}"')
+                row = {
+                    "token_id": t.id,
+                    "name": t.props.get("name") or "Token",
+                    "monster": self._is_monster(t),
+                    "outcome": "healed",
+                    "healed": amount,
+                    "heal_kind": kind,
+                    "notes": out.notes,
+                }
+                self._row_health(t, row)
+                card["rows"].append(row)
+            if not targets:
+                card["rows"].append(
+                    {"token_id": None, "name": "", "monster": False, "outcome": "rolled",
+                     "damage": [{"roll": 0, "formula": damage, "type": kind, "total": amount}]}
+                )  # fmt: skip
+        elif damage:
+            card["rows"].append(self._rolled_row(inline, parts))
+        if spell.effect and not spell.save and targets:
+            preset = effects5e.from_preset(
+                spell.effect, caster.id if caster else None, spell.concentration, dc
+            )
+            await self._add_effect(preset, targets, caster)
+            for t in targets:
+                card["rows"].append(
+                    {"token_id": t.id, "name": t.props.get("name") or "Token",
+                     "monster": self._is_monster(t), "outcome": "affected",
+                     "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
+                )  # fmt: skip
+        if spell.duration:
+            card["duration"] = spell.duration + (" (concentration)" if spell.concentration else "")
+        if spell.description:
+            card["text"] = spell.description
+        if caster and msg:
+            self._flash(caster, msg, spell.area.size_ft if spell.area else None)
+        speaker = caster.props.get("name") if caster else character.name
+        await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
+
+    def _rolled_row(self, inline: list[dict[str, Any]], parts: list[tuple[str, str]]) -> dict:
+        damage = []
+        for formula, damage_type in parts:
+            result = _roll(formula)
+            inline.append(result)
+            damage.append(
+                {"roll": len(inline) - 1, "formula": formula, "type": damage_type,
+                 "total": int(result["total"])}
+            )  # fmt: skip
+        return {
+            "token_id": None,
+            "name": "",
+            "monster": False,
+            "outcome": "rolled",
+            "damage": damage,
+        }
+
+    async def _spell_attacks(
+        self,
+        card: dict[str, Any],
+        inline: list[dict[str, Any]],
+        caster: MapObject | None,
+        sheet: Sheet,
+        spell: Any,
+        damage: str,
+        targets: list[MapObject],
+        msg: p.CombatAct | None,
+    ) -> None:
+        """One spell attack roll per target, as an attack: range, cover, conditions."""
+        assert self.capture is not None
+        feet = spell.range_ft
+        attack = Attack(
+            id=spell.id,
+            name=spell.name,
+            ability="none",
+            to_hit=sheet5e.spell_attack(sheet) or 0,
+            damage=damage,
+            damage_type=spell.damage_type,
+            add_modifier=False,
+            extra_damage=spell.extra_damage,
+            reach=5 if feet is not None and feet <= 5 else None,
+            range_normal=feet if feet and feet > 5 else None,
+        )
+        allies, threatened = self._allies_and_threats(caster) if caster else ([], False)
+
+        def roll(formula: str) -> dict[str, Any]:
+            result = _roll(formula)
+            inline.append(result)
+            return result
+
+        self.capture.fold = []
+        reasons: list[str] = []
+        warnings: list[str] = []
+        covers = {t.id: t.cover for t in msg.targets} if msg else {}
+        for target in targets:
+            me = self._combatant(caster) if caster else self._combatant(target)
+            ctx = resolve.Context(
+                roll,
+                self._cell(target),
+                msg.mode if msg else "normal",
+                covers.get(target.id, 0),
+                self.option_or("crit_rule", "double"),
+                "off",
+                allies,
+                threatened,
+            )
+            me.sheet = sheet
+            result = resolve.attack(me, attack, self._combatant(target), ctx)
+            reasons += [r for r in result.reasons if r not in reasons]
+            warnings += [w for w in result.warnings if w not in warnings]
+            row = self._attack_row(target, result, inline)
+            if result.damage and result.outcome != "rolled":
+                await self._hurt(
+                    target, row, [(d.total, d.type) for d in result.damage], False, result.critical
+                )
+            card["rows"].append(row)
+        card["reasons"], card["warnings"] = reasons, warnings
+        card["notes"] = self.capture.fold
+        self.capture.fold = None
+
+    def _flash(self, actor: MapObject, msg: p.CombatAct, size_ft: int | None = None) -> None:
+        """Show an area spell's circle to everyone on the page for a moment (not saved)."""
+        if msg.point is None:
+            return
+        cell = self._cell(actor)
+        radius = ((size_ft or 5) / 5 + 0.5) * cell
+        for c in self._viewers(actor.page_id):
+            c.send(
+                {
+                    "type": "combat.flash",
+                    "page_id": actor.page_id,
+                    "x": msg.point.x,
+                    "y": msg.point.y,
+                    "radius": radius,
+                    "color": self.actor.color if self.actor else "#a27dff",
+                }
+            )
 
     def option_or(self, key: str, default: Any) -> Any:
         """An option that may still be in the planned list (then its default)."""
@@ -476,6 +862,30 @@ class ActionsMixin(ServerBase):
             card["seqs"] = [*card.get("seqs", []), seq]
         roll["inline"], roll["card"] = inline, card
         await self._save_card(row, roll)
+
+
+def _copy_sheet(sheet: dict[str, Any] | None) -> dict[str, Any]:
+    import json
+
+    return json.loads(json.dumps(sheet))
+
+
+def _bare_card(player: Player, name: str, action: str) -> dict[str, Any]:
+    """Card of a spell cast from a sheet with no token on the map."""
+    return {
+        "v": 1,
+        "kind": "spell",
+        "author_id": player.id,
+        "actor_id": None,
+        "actor_name": name,
+        "actor_monster": False,
+        "action": action,
+        "hidden": False,
+        "seqs": [],
+        "undone_seqs": [],
+        "turn": None,
+        "rows": [],
+    }
 
 
 def _index(inline: list[dict[str, Any]], roll: dict[str, Any]) -> int | None:

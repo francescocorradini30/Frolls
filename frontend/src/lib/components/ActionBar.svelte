@@ -81,6 +81,10 @@
       label: a.name,
       multi: a.kind === 'save' || !!a.area,
       range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
+      area:
+        a.area && ['sphere', 'cylinder', 'emanation'].includes(a.area.shape)
+          ? { cells: Math.max(1, Math.round(a.area.size_ft / 5)), emanation: a.area.shape === 'emanation' }
+          : undefined,
     })
   }
 
@@ -88,14 +92,16 @@
     spellsOpen = false
     if (!character) return
     const feet = sp.range_ft ?? null
+    // Circles (sphere, cylinder) follow the cursor; an emanation sits on the caster.
+    const round = sp.area && ['sphere', 'cylinder', 'emanation'].includes(sp.area.shape)
     store.startTargeting({
       actorId: token.id,
       action: { kind: 'spell', id: sp.id, slot: null },
-      label: sp.name,
-      multi: !sp.attack,
+      label: sp.area && !round ? `${sp.name}: ${sp.area.size_ft} ft ${sp.area.shape}, pick the targets` : sp.name,
+      multi: !sp.attack || !!sp.area,
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
-      spell: { characterId: character.id, spellId: sp.id, slot: null },
       allowNone: !sp.attack,
+      area: round && sp.area ? { cells: Math.max(1, Math.round(sp.area.size_ft / 5)), emanation: sp.area.shape === 'emanation' } : undefined,
     })
   }
 

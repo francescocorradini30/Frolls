@@ -1073,6 +1073,55 @@ check('Undo on the card gives the hit points back, for everyone', (await gobHp()
 check('…and the card shows it was undone', await pl.waitForFunction(() => !!window.__store.chat.findLast((m) => m.roll?.card?.action === 'Battleaxe')?.roll.card.undone_by, null, { timeout: 3000 }).then(() => true, () => false))
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
+
+// 57. Area spell: the GM's caster presses 1 (Fireball), clicks a point, the two goblins
+// and the player's character under the circle are picked; Enter casts. Monsters save at
+// once; the player gets a Roll prompt and the result applies when they click it.
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  const base = { abilities: { str: 10, dex: 10, con: 12, int: 16, wis: 10, cha: 10 } }
+  s.send({ type: 'char.create', id: 'ar-mage', character: { name: 'Mage', sheet: { kind: 'pc', level: 5, ...base, hp: { current: 30, max: 30, temp: 0 },
+    spellcasting: { ability: 'int', slots: { 3: { max: 2, used: 0 } } },
+    spells: [{ id: 'fball', name: 'Fireball', level: 3, save: 'dex', damage: '8d6', damage_type: 'fire', range_ft: 150, area: { shape: 'sphere', size_ft: 5 } }] } } })
+  s.send({ type: 'char.create', id: 'ar-pc', character: { name: 'Cal', player_id: ariaId, sheet: { kind: 'pc', ...base, hp: { current: 60, max: 60, temp: 0 } } } })
+  s.send({ type: 'char.create', id: 'ar-gob', character: { name: 'Area Goblin', sheet: { kind: 'npc', ...base, hp: { current: 80, max: 80, temp: 0 } } } })
+}, ariaId)
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'ar-gob'), null, { timeout: 3000 })
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  const t = (id, x, y, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([
+    t('ar-m', 1295, 1925, { name: 'Mage', represents: 'ar-mage' }),
+    t('ar-g1', 1575, 1925, { name: 'Gob A', represents: 'ar-gob' }),
+    t('ar-g2', 1645, 1925, { name: 'Gob B', represents: 'ar-gob' }),
+    t('ar-p', 1575, 1995, { name: 'Cal', represents: 'ar-pc', controlled_by: [ariaId] }),
+  ])
+  s.setSelection(['ar-m'])
+  window.__engine.centerOn(1500, 1925)
+}, ariaId)
+await pl.waitForFunction(() => window.__store.objects.has('ar-p'), null, { timeout: 4000 })
+await gm.locator('.bar .slot').first().waitFor({ timeout: 3000 }).catch(() => {})
+await gm.keyboard.press('1')
+const centre = await toClient(gm, 1610, 1960)
+await gm.mouse.move(centre.x, centre.y)
+await gm.mouse.click(centre.x, centre.y)
+const picked = await gm.evaluate(() => [...(window.__store.targeting?.targets ?? [])].sort())
+check('placing the circle picks every token under it', JSON.stringify(picked) === JSON.stringify(['ar-g1', 'ar-g2', 'ar-p']), JSON.stringify(picked))
+await gm.screenshot({ path: `${OUT}/gm-area.png` })
+await gm.keyboard.press('Enter')
+const prompt = pl.locator('.tray .prompt')
+await prompt.first().waitFor({ timeout: 4000 }).catch(() => {})
+check('the player gets a saving throw prompt', (await prompt.count()) === 1 && (await prompt.first().textContent())?.includes('DEX save'))
+const gobsHurt = await gm.evaluate(() => ['ar-g1', 'ar-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80))
+check('the goblins saved at once and took the damage', gobsHurt)
+check('the player has not been hurt yet', await gm.evaluate(() => window.__store.character('ar-pc')?.sheet?.hp.current === 60))
+await pl.screenshot({ path: `${OUT}/pl-save-prompt.png` })
+await prompt.first().getByRole('button', { name: '🎲 Roll' }).click()
+await gm.waitForFunction(() => window.__store.character('ar-pc')?.sheet?.hp.current < 60, null, { timeout: 4000 }).catch(() => {})
+check('rolling the prompt applies the result to the character', await gm.evaluate(() => window.__store.character('ar-pc')?.sheet?.hp.current < 60))
+check('…and the prompt goes away', (await pl.locator('.tray .prompt').count()) === 0)
+await gm.evaluate(() => window.__store.deleteObjects(['ar-m', 'ar-g1', 'ar-g2', 'ar-p']))
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

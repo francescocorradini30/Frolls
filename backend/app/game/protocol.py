@@ -736,6 +736,22 @@ class CombatAct(_Msg):
     reaction: bool = False
 
 
+class CombatRoll(_Msg):
+    """Roll the pending saving throw of my token on a card."""
+
+    type: Literal["combat.roll"]
+    card_id: Annotated[int, Field(ge=1)]
+    token_id: Id
+    mode: Literal["normal", "advantage", "disadvantage"] = "normal"
+
+
+class CombatRollRest(_Msg):
+    """GM: roll every saving throw still pending on a card."""
+
+    type: Literal["combat.roll_rest"]
+    card_id: Annotated[int, Field(ge=1)]
+
+
 class CombatAddDamage(_Msg):
     """Extra damage on a hit of a card (Sneak Attack, Smite, Hex...): doubled on a critical."""
 
@@ -762,6 +778,8 @@ ClientMessage = Annotated[
     | CombatRedo
     | CombatAct
     | CombatAddDamage
+    | CombatRoll
+    | CombatRollRest
     | PageView
     | PageCreate
     | PageUpdate

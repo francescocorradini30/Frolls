@@ -12,6 +12,7 @@
   import HandBar from './HandBar.svelte'
   import PinEditor from './PinEditor.svelte'
   import QuickBar from './QuickBar.svelte'
+  import PromptTray from './PromptTray.svelte'
   import SelectionHud from './SelectionHud.svelte'
   import TokenEditor from './TokenEditor.svelte'
   import TokenStamp from './TokenStamp.svelte'
@@ -349,6 +350,7 @@
   {/if}
   <QuickBar />
   <HandBar />
+  <PromptTray />
 
   {#if textInput}
     <!-- svelte-ignore a11y_autofocus -->

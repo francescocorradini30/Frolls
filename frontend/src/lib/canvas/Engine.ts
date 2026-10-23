@@ -99,6 +99,7 @@ export class Engine {
   private readonly targetLabel = new Text({ text: '', style: { ...LABEL_STYLE, fontSize: 13 } })
   private targetCursor: Point | null = null
   private targetHover: string | null = null
+  private readonly flashes = new Container({ label: 'flashes' })
   private readonly fogSprite = new Sprite()
   private fogTexture: RenderTexture | null = null
   private readonly views = new Map<string, ObjectView>()
@@ -151,7 +152,7 @@ export class Engine {
     // Fog above every layer, below rulers, pings and what I'm drawing.
     this.world.addChild(this.fogSprite)
     this.targetLabel.anchor.set(0, 1.3)
-    this.world.addChild(this.remoteLayer, this.overlay, this.overlayLabel, this.targetG, this.targetLabel, this.pings)
+    this.world.addChild(this.remoteLayer, this.flashes, this.overlay, this.overlayLabel, this.targetG, this.targetLabel, this.pings)
     this.app.stage.addChild(this.world)
 
     const canvas = this.app.canvas
@@ -178,7 +179,11 @@ export class Engine {
       s.on('ping', (p) => this.showPing(p)),
       s.on('measure', (m) => this.showRemoteMeasure(m)),
       s.on('focus', (x, y) => this.centerOn(x, y)),
-      s.on('targeting', () => this.drawTargeting()),
+      s.on('targeting', () => {
+        this.startEmanation()
+        this.drawTargeting()
+      }),
+      s.on('flash', (f) => this.showFlash(f.x, f.y, f.radius, f.color)),
     )
     if (s.page) this.loadPage(s.page, [...s.objects.values()])
   }
@@ -457,8 +462,15 @@ export class Engine {
 
     // Target mode: a click picks (or toggles, with Shift) a token, nothing else.
     if (this.store.targeting) {
+      const t = this.store.targeting
+      // An area spell: the first click places the circle, then clicks adjust the targets.
+      if (t.area && !t.area.emanation && !t.point) {
+        const centre = this.areaCentre(p)
+        this.store.placeArea(centre, this.coveredBy(centre, t.area.cells))
+        return
+      }
       const target = this.tokenAt(p)
-      if (target && target.obj.id !== this.store.targeting.actorId) this.store.clickTarget(target.obj.id, e.shiftKey)
+      if (target && (t.area || target.obj.id !== t.actorId)) this.store.clickTarget(target.obj.id, e.shiftKey || !!t.area)
       return
     }
 
@@ -1218,6 +1230,65 @@ export class Engine {
 
   // --- Target mode ----------------------------------------------------------------
 
+  /** Centre of an area: the centre of the cell under the point (whole cells, as the circle tool). */
+  private areaCentre(p: Point): Point {
+    if (!this.page || this.page.grid_type === 'none') return p
+    return cellCenter(this.page, p)
+  }
+
+  private areaRadius(cells: number): number {
+    return (cells + 0.5) * (this.page?.grid_size ?? 70)
+  }
+
+  /** Tokens with a cell centre inside the circle (mirror of geometry.covered). */
+  private coveredBy(centre: Point, cells: number): string[] {
+    const cell = this.page?.grid_size ?? 70
+    const r = this.areaRadius(cells)
+    const out: string[] = []
+    for (const o of this.store.objects.values()) {
+      if (o.kind !== 'token') continue
+      const hw = Math.max(o.width, cell * 0.5) / 2
+      const hh = Math.max(o.height, cell * 0.5) / 2
+      const x0 = Math.floor((o.x - hw + 1) / cell)
+      const x1 = Math.floor((o.x + hw - 1) / cell)
+      const y0 = Math.floor((o.y - hh + 1) / cell)
+      const y1 = Math.floor((o.y + hh - 1) / cell)
+      let hit = false
+      for (let cx = x0; cx <= x1 && !hit; cx++) {
+        for (let cy = y0; cy <= y1 && !hit; cy++) {
+          hit = Math.hypot((cx + 0.5) * cell - centre.x, (cy + 0.5) * cell - centre.y) <= r
+        }
+      }
+      if (hit) out.push(o.id)
+    }
+    return out
+  }
+
+  /** An emanation sits on the caster: placed as soon as target mode starts. */
+  private startEmanation(): void {
+    const t = this.store.targeting
+    if (!t?.area?.emanation || t.point) return
+    const actor = this.store.objects.get(t.actorId)
+    if (actor) this.store.placeArea({ x: actor.x, y: actor.y }, this.coveredBy(actor, t.area.cells).filter((id) => id !== actor.id))
+  }
+
+  /** An area spell's circle shown for a moment to everyone on the page. */
+  private showFlash(x: number, y: number, radius: number, color: string): void {
+    const g = new Graphics()
+    g.circle(x, y, radius).fill({ color, alpha: 0.28 }).stroke({ color, width: 3 / this.zoom, alpha: 0.9 })
+    this.flashes.addChild(g)
+    const start = performance.now()
+    const tick = () => {
+      const t = (performance.now() - start) / 3000
+      g.alpha = 1 - t * t
+      if (t >= 1) {
+        this.app.ticker.remove(tick)
+        g.destroy()
+      }
+    }
+    this.app.ticker.add(tick)
+  }
+
   /** Range rings around the actor, the line to the cursor, picked and hovered targets. */
   private drawTargeting(): void {
     const g = this.targetG
@@ -1253,6 +1324,15 @@ export class Engine {
     for (const id of picked) {
       const o = this.store.objects.get(id)
       if (o) ring(o, canvasColors.targetPick, t.targets.length ? 3 : 2, t.targets.length ? 1 : 0.45)
+    }
+    if (t.area) {
+      const centre = t.point ?? (t.area.emanation ? actor : this.targetCursor ? this.areaCentre(this.targetCursor) : null)
+      if (centre) {
+        const color = this.store.me?.color ?? canvasColors.accent
+        g.circle(centre.x, centre.y, this.areaRadius(t.area.cells))
+          .fill({ color, alpha: t.point ? 0.22 : 0.12 })
+          .stroke({ color, width: w, alpha: 0.85 })
+      }
     }
     const cursor = this.targetCursor
     const hover = cursor ? this.tokenAt(cursor)?.obj : undefined
