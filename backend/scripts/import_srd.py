@@ -307,7 +307,10 @@ def spell_range(s: dict) -> int | None:
         return 0
     if text == "touch":
         return 5
-    return int(s["range"]) if s.get("range") and s.get("range_unit") == "feet" else None
+    if not s.get("range") or s.get("range_unit") != "feet":
+        return None
+    # Miles away (Sending, Teleport…): no range limit for targeting.
+    return int(s["range"]) if int(s["range"]) <= 5000 else None
 
 
 def spell(s: dict) -> dict:
