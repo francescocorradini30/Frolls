@@ -191,6 +191,24 @@ class Character(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Handout(Base):
+    """Journal entry the GM shares with players: a picture and/or text (letters, maps, clues)."""
+
+    __tablename__ = "handouts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    game_id: Mapped[int] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    image: Mapped[str | None] = mapped_column(String(500))
+    # Seen by the players it is shared with.
+    text: Mapped[str] = mapped_column(Text, default="")
+    gm_notes: Mapped[str] = mapped_column(Text, default="")
+    folder_id: Mapped[str | None] = mapped_column(String(36))
+    # Player ids, or "all".
+    shared_with: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class Macro(Base):
     """A player's macro: chat text run with a click or with `#Name`."""
 

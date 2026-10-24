@@ -6,6 +6,7 @@ from app.models import (
     ChatMessage,
     Deck,
     Game,
+    Handout,
     JournalFolder,
     Macro,
     MapObject,
@@ -115,6 +116,18 @@ def character_dict(character: Character, gm: bool = True) -> dict[str, Any]:
     data["derived"] = derive(character.sheet) if character.sheet else None
     if not gm:
         del data["gm_notes"]
+    return data
+
+
+HANDOUT_FIELDS = ("id", "name", "image", "text", "gm_notes", "folder_id", "shared_with", "archived")
+
+
+def handout_dict(handout: Handout, gm: bool = True) -> dict[str, Any]:
+    data = {f: getattr(handout, f) for f in HANDOUT_FIELDS}
+    if not gm:
+        # Players see the entry flat: no notes, folders or who else has it.
+        del data["gm_notes"], data["shared_with"]
+        data["folder_id"] = None
     return data
 
 

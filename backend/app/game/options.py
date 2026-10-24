@@ -89,6 +89,14 @@ CATALOG: tuple[Option, ...] = (
         (("free", "Freely"), ("xp", "Experience points"), ("milestone", "Milestones")),
     ),
     Option(
+        "encounter_reveal_starts_combat",
+        "Automation",
+        "Revealing an encounter starts combat",
+        "On: Reveal on a prepared encounter shows its monsters and puts them in the tracker "
+        "with the player characters on the page, rolling initiative.",
+        True,
+    ),
+    Option(
         "group_check_rule",
         "Automation",
         "A group check succeeds when",

@@ -1,11 +1,33 @@
 <script lang="ts">
-  import type { Character, JournalFolder } from '../net/protocol'
+  import type { Character, Handout, JournalFolder } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { initials } from '../util/ids'
 
   /** Drag payloads: a character goes to a folder or onto the map, a folder into a folder. */
   const CHARACTER_TYPE = 'application/x-frolls-character'
   const FOLDER_TYPE = 'application/x-frolls-folder'
+  const HANDOUT_TYPE = 'application/x-frolls-handout'
+  const SEEN_KEY = 'frolls.seenHandouts'
+
+  /** Handouts this browser has opened (unread dot for players). */
+  let seen = $state<Set<string>>(loadSeen())
+  function loadSeen(): Set<string> {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'))
+    } catch {
+      return new Set()
+    }
+  }
+  function openHandout(h: Handout) {
+    store.openHandoutId = h.id
+    if (seen.has(h.id)) return
+    seen = new Set([...seen, h.id])
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]))
+    } catch {
+      /* not remembered */
+    }
+  }
 
   let query = $state('')
   let collapsed = $state<Set<string>>(new Set())
@@ -22,6 +44,17 @@
     const q = query.trim().toLowerCase()
     return q ? store.characters.filter((c) => c.name.toLowerCase().includes(q)).sort(byName) : null
   })
+  const handoutResults = $derived.by(() => {
+    const q = query.trim().toLowerCase()
+    return q ? store.handouts.filter((h) => h.name.toLowerCase().includes(q)).sort(byName) : []
+  })
+  const activeHandouts = $derived(store.handouts.filter((h) => !h.archived).sort(byName))
+  const archivedHandouts = $derived(store.handouts.filter((h) => h.archived).sort(byName))
+
+  function handoutsIn(folder: string | null): Handout[] {
+    const known = new Set(store.folders.map((f) => f.id))
+    return activeHandouts.filter((h) => (h.folder_id && known.has(h.folder_id) ? h.folder_id : null) === folder)
+  }
 
   function childFolders(parent: string | null): JournalFolder[] {
     return store.folders.filter((f) => f.parent_id === parent).sort(byName)
@@ -68,7 +101,7 @@
 
   function over(e: DragEvent, target: string) {
     const types = e.dataTransfer?.types ?? []
-    if (!store.isGm || !(types.includes(CHARACTER_TYPE) || types.includes(FOLDER_TYPE))) return
+    if (!store.isGm || !(types.includes(CHARACTER_TYPE) || types.includes(FOLDER_TYPE) || types.includes(HANDOUT_TYPE))) return
     e.preventDefault()
     e.stopPropagation()
     dropTarget = target
@@ -82,7 +115,9 @@
     const folder = target === 'root' ? null : target
     const characterId = e.dataTransfer?.getData(CHARACTER_TYPE)
     const folderId = e.dataTransfer?.getData(FOLDER_TYPE)
-    if (characterId) store.updateCharacter(characterId, { folder_id: folder })
+    const handoutId = e.dataTransfer?.getData(HANDOUT_TYPE)
+    if (handoutId) store.updateHandout(handoutId, { folder_id: folder })
+    else if (characterId) store.updateCharacter(characterId, { folder_id: folder })
     else if (folderId && folderId !== folder) store.updateFolder(folderId, { parent_id: folder })
   }
 </script>
@@ -106,6 +141,27 @@
         <span class="player" style:--dot={store.players.find((p) => p.id === c.player_id)?.color}
           >{store.playerName(c.player_id)}</span
         >
+      {/if}
+    </button>
+  </li>
+{/snippet}
+
+{#snippet handoutRow(h: Handout)}
+  <li>
+    <button
+      class="row character"
+      draggable={store.isGm}
+      ondragstart={(e) => { e.dataTransfer?.setData(HANDOUT_TYPE, h.id); e.dataTransfer!.effectAllowed = 'move' }}
+      onclick={() => openHandout(h)}
+      title="Open"
+      data-handout={h.id}
+    >
+      <span class="avatar initials">📜</span>
+      <span class="name">{h.name}</span>
+      {#if store.isGm}
+        {#if (h.shared_with ?? []).length}<span class="muted shared" title="Shared">👁 {(h.shared_with ?? []).includes('all') ? 'all' : (h.shared_with ?? []).length}</span>{/if}
+      {:else if !seen.has(h.id)}
+        <span class="unread" title="New"></span>
       {/if}
     </button>
   </li>
@@ -167,6 +223,7 @@
           {#if naming?.mode === 'new' && naming.parent === f.id}<li>{@render nameInput()}</li>{/if}
           {@render folderTree(f.id)}
           {#each charactersIn(f.id) as c (c.id)}{@render characterRow(c)}{/each}
+          {#each handoutsIn(f.id) as h (h.id)}{@render handoutRow(h)}{/each}
         </ul>
       {/if}
     </li>
@@ -180,6 +237,7 @@
       <div class="buttons">
         <button class="btn small primary" onclick={() => (store.wizardFor = '')} title="Build a character step by step">+ Character</button>
         <button class="btn small" onclick={newCharacter} title="An empty journal entry">+ Blank</button>
+        <button class="btn small" onclick={() => (store.openHandoutId = store.createHandout())} title="A picture or text to share with players">+ Handout</button>
         <button class="btn small" onclick={() => startNaming({ mode: 'new', parent: null })}>+ Folder</button>
       </div>
     {:else if store.option('player_creation')}
@@ -191,7 +249,9 @@
 
   {#if results}
     <ul class="tree">
-      {#each results as c (c.id)}{@render characterRow(c)}{:else}<li class="muted empty">No match.</li>{/each}
+      {#each results as c (c.id)}{@render characterRow(c)}{/each}
+      {#each handoutResults as h (h.id)}{@render handoutRow(h)}{/each}
+      {#if !results.length && !handoutResults.length}<li class="muted empty">No match.</li>{/if}
     </ul>
   {:else if store.isGm}
     <ul
@@ -205,6 +265,7 @@
       {#if naming?.mode === 'new' && naming.parent === null}<li>{@render nameInput()}</li>{/if}
       {@render folderTree(null)}
       {#each charactersIn(null) as c (c.id)}{@render characterRow(c)}{/each}
+      {#each handoutsIn(null) as h (h.id)}{@render handoutRow(h)}{/each}
       {#if !store.characters.length && !store.folders.length}
         <li class="muted empty">No characters yet. Create one, then drag it onto the map to place its token.</li>
       {/if}
@@ -217,16 +278,41 @@
         <ul class="tree archived">{#each archived as c (c.id)}{@render characterRow(c)}{/each}</ul>
       {/if}
     {/if}
+    {#if archivedHandouts.length}
+      <ul class="tree archived">{#each archivedHandouts as h (h.id)}{@render handoutRow(h)}{/each}</ul>
+    {/if}
   {:else}
     <ul class="tree">
       {#each store.characters as c (c.id)}{@render characterRow(c)}{:else}
         <li class="muted empty">You have no character yet: the GM assigns one to you.</li>
       {/each}
     </ul>
+    {#if activeHandouts.length}
+      <h4 class="section">Shared with you</h4>
+      <ul class="tree" data-testid="shared-handouts">{#each activeHandouts as h (h.id)}{@render handoutRow(h)}{/each}</ul>
+    {/if}
   {/if}
 </div>
 
 <style>
+  .section {
+    margin: 8px 4px 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .shared {
+    margin-left: auto;
+    font-size: 0.75rem;
+  }
+  .unread {
+    margin-left: auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--highlight);
+  }
   .journal {
     display: flex;
     flex-direction: column;

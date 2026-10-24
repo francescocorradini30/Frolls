@@ -12,6 +12,7 @@
   import TurnTracker from './lib/components/TurnTracker.svelte'
   import RollRequest from './lib/components/RollRequest.svelte'
   import AwardDialog from './lib/components/AwardDialog.svelte'
+  import HandoutDialog from './lib/components/HandoutDialog.svelte'
   import type { Tab } from './lib/components/Sidebar.svelte'
   import { store } from './lib/state/game.svelte'
   import { clearIdentity, loadIdentity, saveIdentity, type Identity } from './lib/state/identity'
@@ -23,6 +24,7 @@
   let trackerOpen = $state(false)
   let map: MapView | undefined = $state()
   const openCharacter = $derived(store.character(store.openCharacterId))
+  const openHandout = $derived(store.handouts.find((h) => h.id === store.openHandoutId))
 
   $effect(() => {
     if (identity) store.connect(identity)
@@ -111,6 +113,11 @@
   {/if}
   {#if store.rollRequestFor}
     <RollRequest tokenIds={store.rollRequestFor} onClose={() => (store.rollRequestFor = null)} />
+  {/if}
+  {#if openHandout}
+    {#key openHandout.id}
+      <HandoutDialog handout={openHandout} onClose={() => (store.openHandoutId = null)} />
+    {/key}
   {/if}
   {#if store.awardFor}
     <AwardDialog characterIds={store.awardFor.characterIds} xp={store.awardFor.xp} onClose={() => (store.awardFor = null)} />

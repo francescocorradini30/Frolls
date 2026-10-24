@@ -369,6 +369,36 @@ class CharacterDelete(_Msg):
     id: Id
 
 
+class HandoutPatch(BaseModel):
+    """Handout fields; only the ones sent change. null clears image and folder."""
+
+    name: Annotated[str, Field(min_length=1, max_length=120)] | None = None
+    image: Annotated[str, Field(max_length=500)] | None = None
+    text: Annotated[str, Field(max_length=20_000)] | None = None
+    gm_notes: Annotated[str, Field(max_length=20_000)] | None = None
+    folder_id: Id | None = None
+    # Player ids, or "all".
+    shared_with: Annotated[list[Id], Field(max_length=50)] | None = None
+    archived: bool | None = None
+
+
+class HandoutCreate(_Msg):
+    type: Literal["handout.create"]
+    id: Id
+    handout: HandoutPatch = HandoutPatch()
+
+
+class HandoutUpdate(_Msg):
+    type: Literal["handout.update"]
+    id: Id
+    patch: HandoutPatch
+
+
+class HandoutDelete(_Msg):
+    type: Literal["handout.delete"]
+    id: Id
+
+
 class FolderCreate(_Msg):
     type: Literal["folder.create"]
     id: Id
@@ -823,6 +853,44 @@ class CompendiumPlace(_Msg):
     layer: Literal["objects", "gm"] = "objects"
 
 
+EncounterMonsters = Annotated[
+    list[tuple[Annotated[str, Field(max_length=80)], Annotated[int, Field(ge=1, le=30)]]],
+    Field(max_length=20),
+]
+
+
+class EncounterSave(_Msg):
+    """GM: create or change a prepared encounter (monster key, count)."""
+
+    type: Literal["encounter.save"]
+    id: Id
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    monsters: EncounterMonsters
+
+
+class EncounterDelete(_Msg):
+    type: Literal["encounter.delete"]
+    id: Id
+
+
+class EncounterPlace(_Msg):
+    """GM: place an encounter's monsters around a point, hidden on the GM layer by default."""
+
+    type: Literal["encounter.place"]
+    id: Id
+    page_id: Id
+    x: float
+    y: float
+    layer: Literal["objects", "gm"] = "gm"
+
+
+class EncounterReveal(_Msg):
+    """GM: the placed monsters move to the objects layer (and combat starts, by option)."""
+
+    type: Literal["encounter.reveal"]
+    id: Id
+
+
 class CompendiumAddSpell(_Msg):
     type: Literal["compendium.add_spell"]
     key: Annotated[str, Field(max_length=80)]
@@ -1008,6 +1076,13 @@ ClientMessage = Annotated[
     | CombatRollRest
     | CheckRequest
     | PartyAward
+    | HandoutCreate
+    | HandoutUpdate
+    | HandoutDelete
+    | EncounterSave
+    | EncounterDelete
+    | EncounterPlace
+    | EncounterReveal
     | CombatLegendaryResistance
     | CombatStart
     | CombatBegin

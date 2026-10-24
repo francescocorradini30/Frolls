@@ -6,6 +6,7 @@ from app.game.server.capture import CaptureMixin
 from app.game.server.characters import CharactersMixin
 from app.game.server.checks import ChecksMixin
 from app.game.server.combat import CombatMixin
+from app.game.server.encounters import EncountersMixin
 from app.game.server.flow import FlowMixin
 from app.game.server.homebrew import HomebrewMixin
 from app.game.server.journal import JournalMixin
@@ -28,6 +29,7 @@ class GameServer(
     SheetsMixin,
     CombatMixin,
     WorldMixin,
+    EncountersMixin,
     HomebrewMixin,
     MessagingMixin,
 ):

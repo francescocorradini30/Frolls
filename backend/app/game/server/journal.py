@@ -12,6 +12,7 @@ from app.game import protocol as p
 from app.game.serialize import (
     character_dict,
     folder_dict,
+    handout_dict,
     macro_dict,
 )
 from app.game.server.base import (
@@ -23,6 +24,7 @@ from app.game.server.base import (
 )
 from app.models import (
     Character,
+    Handout,
     JournalFolder,
     Macro,
     MapObject,
@@ -45,9 +47,108 @@ class JournalMixin(ServerBase):
                 for c in self.characters.values()
                 if self._sees_character(player, c)
             ],
-            # Folders organise the GM's journal; players see their characters flat.
+            "handouts": [
+                handout_dict(h, player.is_gm)
+                for h in self.handouts.values()
+                if self._sees_handout(player, h)
+            ],
+            # Folders organise the GM's journal; players see their entries flat.
             "folders": [folder_dict(f) for f in self.folders.values()] if player.is_gm else [],
         }
+
+    def _sees_handout(self, player: Player, handout: Handout) -> bool:
+        """GMs see every handout; a player the ones shared with them (not archived)."""
+        if player.is_gm:
+            return True
+        shared = handout.shared_with or []
+        return not handout.archived and ("all" in shared or player.id in shared)
+
+    def _broadcast_handout(self, handout: Handout, saw_before: set[str]) -> None:
+        """Send the handout to whoever sees it; remove it from players who no longer do."""
+        for c in self.connections:
+            if not c.player:
+                continue
+            if self._sees_handout(c.player, handout):
+                c.send(
+                    {"type": "journal.upsert", "handouts": [handout_dict(handout, c.player.is_gm)]}
+                )
+            elif c.player.id in saw_before:
+                c.send({"type": "journal.removed", "handout_ids": [handout.id]})
+
+    def _handout_viewers(self, handout: Handout) -> set[str]:
+        return {pid for pid, pl in self.players.items() if self._sees_handout(pl, handout)}
+
+    def _handout_values(self, patch: p.HandoutPatch) -> dict[str, Any]:
+        values = patch.model_dump(exclude_unset=True)
+        for key in ("name", "text", "gm_notes", "archived", "shared_with"):
+            if key in values and values[key] is None:
+                raise GameError(f"{key} cannot be empty")
+        if "name" in values:
+            values["name"] = values["name"].strip() or "Handout"
+        if values.get("folder_id") is not None and values["folder_id"] not in self.folders:
+            raise GameError("folder does not exist")
+        if "shared_with" in values:
+            values["shared_with"] = [
+                pid for pid in dict.fromkeys(values["shared_with"])
+                if pid == "all" or pid in self.players
+            ]  # fmt: skip
+        return values
+
+    async def on_handout_create(self, conn: Connection, msg: p.HandoutCreate) -> None:
+        self._require_gm(conn)
+        if msg.id in self.handouts:
+            raise GameError(f"id {msg.id} already in use")
+        values = self._handout_values(msg.handout)
+        handout = Handout(
+            id=msg.id,
+            game_id=self.game_id,
+            **{
+                "name": "New handout",
+                "text": "",
+                "gm_notes": "",
+                "shared_with": [],
+                "archived": False,
+                **values,
+            },
+        )
+        async with self._commit(msg.type, f'created handout "{handout.name}"') as s:
+            s.add(handout)
+        self.handouts[handout.id] = handout
+        self._broadcast_handout(handout, set())
+
+    async def on_handout_update(self, conn: Connection, msg: p.HandoutUpdate) -> None:
+        self._require_gm(conn)
+        handout = self.handouts.get(msg.id)
+        if handout is None:
+            raise GameError("handout does not exist")
+        values = self._handout_values(msg.patch)
+        values = {k: v for k, v in values.items() if getattr(handout, k) != v}
+        if not values:
+            return
+        before = self._handout_viewers(handout)
+        summary = (
+            f'shared handout "{handout.name}"'
+            if "shared_with" in values
+            else (f'edited handout "{handout.name}"')
+        )
+        async with self._commit(msg.type, summary) as s:
+            await s.execute(update(Handout).where(Handout.id == handout.id).values(**values))
+        for k, v in values.items():
+            setattr(handout, k, v)
+        self._broadcast_handout(handout, before)
+
+    async def on_handout_delete(self, conn: Connection, msg: p.HandoutDelete) -> None:
+        self._require_gm(conn)
+        handout = self.handouts.get(msg.id)
+        if handout is None:
+            raise GameError("handout does not exist")
+        viewers = self._handout_viewers(handout)
+        async with self._commit(msg.type, f'deleted handout "{handout.name}"') as s:
+            await s.execute(delete(Handout).where(Handout.id == handout.id))
+        del self.handouts[handout.id]
+        for c in self.connections:
+            if c.player and c.player.id in viewers:
+                c.send({"type": "journal.removed", "handout_ids": [handout.id]})
 
     def _broadcast_character(self, character: Character, old_player: str | None) -> None:
         for c in self.connections:
@@ -210,6 +311,7 @@ class JournalMixin(ServerBase):
             raise GameError("folder does not exist")
         children = [f for f in self.folders.values() if f.parent_id == folder.id]
         members = [c for c in self.characters.values() if c.folder_id == folder.id]
+        papers = [h for h in self.handouts.values() if h.folder_id == folder.id]
         async with self._commit(msg.type, f'deleted folder "{folder.name}"') as s:
             await s.execute(
                 update(JournalFolder)
@@ -221,6 +323,11 @@ class JournalMixin(ServerBase):
                 .where(Character.folder_id == folder.id)
                 .values(folder_id=folder.parent_id)
             )
+            await s.execute(
+                update(Handout)
+                .where(Handout.folder_id == folder.id)
+                .values(folder_id=folder.parent_id)
+            )
             await s.execute(delete(JournalFolder).where(JournalFolder.id == folder.id))
         del self.folders[folder.id]
         for f in children:
@@ -229,6 +336,9 @@ class JournalMixin(ServerBase):
         for character in members:
             character.folder_id = folder.parent_id
             self._broadcast_character(character, character.player_id)
+        for handout in papers:
+            handout.folder_id = folder.parent_id
+            self._broadcast_handout(handout, set())
 
     def _speaker(self, player: Player, as_character: str | None) -> str:
         """Chat name: a player speaks as their character, the GM as whoever they pick."""

@@ -208,6 +208,13 @@ export interface CardDamage {
 }
 
 /** What happened to one target of a combat action. */
+/** A prepared encounter (GM only, in the game settings). */
+export interface Encounter {
+  id: string
+  name: string
+  monsters: { key: string; count: number; name: string; cr: string | null }[]
+}
+
 export type Coin = 'cp' | 'sp' | 'ep' | 'gp' | 'pp'
 export type CheckRoll = 'skill' | 'check' | 'save'
 /** public: everyone sees the totals; gm: players see only their own; blind: only the GM sees the card. */
@@ -783,6 +790,21 @@ export interface Character {
   archived: boolean
 }
 
+/** A picture and/or text the GM shares with players (players get no notes or share list). */
+export interface Handout {
+  id: string
+  name: string
+  image: string | null
+  text: string
+  gm_notes?: string
+  folder_id: string | null
+  /** Player ids, or "all". */
+  shared_with?: string[]
+  archived: boolean
+}
+
+export type HandoutPatch = Partial<Omit<Handout, 'id'>>
+
 export interface JournalFolder {
   id: string
   name: string
@@ -830,6 +852,13 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
+  | { type: 'encounter.save'; id: string; name: string; monsters: [string, number][] }
+  | { type: 'encounter.delete'; id: string }
+  | { type: 'handout.create'; id: string; handout: HandoutPatch }
+  | { type: 'handout.update'; id: string; patch: HandoutPatch }
+  | { type: 'handout.delete'; id: string }
+  | { type: 'encounter.place'; id: string; page_id: string; x: number; y: number; layer: 'objects' | 'gm' }
+  | { type: 'encounter.reveal'; id: string }
   | {
       type: 'party.award'
       character_ids: string[]
@@ -1036,7 +1065,7 @@ export type ServerMessage = { seq?: number } & (
       game: GameState
       players: Player[]
       pages: Page[]
-      journal: { characters: Character[]; folders: JournalFolder[] }
+      journal: { characters: Character[]; handouts: Handout[]; folders: JournalFolder[] }
       macros: Macro[]
       tables: RollableTable[]
       decks: Deck[]
@@ -1085,8 +1114,8 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'history'; events: HistoryEvent[] }
   | { type: 'history.add'; event: HistoryEvent }
   | { type: 'history.update'; event_seq: number; reverted: boolean }
-  | { type: 'journal.upsert'; characters?: Character[]; folders?: JournalFolder[] }
-  | { type: 'journal.removed'; character_ids?: string[]; folder_ids?: string[] }
+  | { type: 'journal.upsert'; characters?: Character[]; handouts?: Handout[]; folders?: JournalFolder[] }
+  | { type: 'journal.removed'; character_ids?: string[]; handout_ids?: string[]; folder_ids?: string[] }
   | { type: 'macro.upsert'; macros: Macro[] }
   | { type: 'macro.removed'; ids: string[] }
   | { type: 'table.upsert'; tables: RollableTable[] }

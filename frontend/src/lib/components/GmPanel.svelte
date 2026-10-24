@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '../state/game.svelte'
   import { STATUS_ICON } from '../util/statuses'
+  import EncounterBuilder from './EncounterBuilder.svelte'
   import type { Character, Effect } from '../net/protocol'
 
   type View = 'party' | 'encounter'
@@ -214,7 +215,7 @@
       </footer>
     {/if}
   {:else}
-    <p class="empty muted">Encounter builder: coming soon.</p>
+    <EncounterBuilder />
   {/if}
 </div>
 

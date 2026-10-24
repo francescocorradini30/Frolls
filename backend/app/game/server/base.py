@@ -49,6 +49,7 @@ from app.models import (
     Deck,
     Event,
     Game,
+    Handout,
     Homebrew,
     JournalFolder,
     Macro,
@@ -73,6 +74,10 @@ SKILL_LABELS = {s: s.replace("_", " ").title() for s in SKILLS}
 # Card tokens: one cell wide, in the proportions of a playing card.
 CARD_RATIO = 1.4
 _rng = secrets.SystemRandom()
+
+
+# Game settings the players never receive (GM prep).
+GM_ONLY_SETTINGS = frozenset({"encounters"})
 
 
 class GameError(Exception):
@@ -112,6 +117,7 @@ class ServerBase:
         self.objects: dict[str, MapObject] = {}
         self.characters: dict[str, Character] = {}
         self.folders: dict[str, JournalFolder] = {}
+        self.handouts: dict[str, Handout] = {}
         self.macros: dict[str, Macro] = {}
         self.tables: dict[str, RollableTable] = {}
         self.decks: dict[str, Deck] = {}
@@ -178,6 +184,10 @@ class ServerBase:
             for c in self.characters.values():
                 if c.sheet and int(c.sheet.get("v", 1)) < SHEET_VERSION:
                     c.sheet = Sheet.model_validate(c.sheet).model_dump()
+            self.handouts = {
+                h.id: h
+                for h in await s.scalars(select(Handout).where(Handout.game_id == game.id))
+            }
             self.folders = {
                 f.id: f
                 for f in await s.scalars(
@@ -373,6 +383,9 @@ class ServerBase:
         assert self.game is not None
         data = game_dict(self.game)
         if not player.is_gm:
+            data["settings"] = {
+                k: v for k, v in self.game.settings.items() if k not in GM_ONLY_SETTINGS
+            }
             data["turn_order"] = [e for e in self.game.turn_order if self._turn_visible(e)]
             data["player_page_overrides"] = {}
         return data

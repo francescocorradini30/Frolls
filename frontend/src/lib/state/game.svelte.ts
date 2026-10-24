@@ -1,4 +1,6 @@
 import type {
+  Handout,
+  HandoutPatch,
   CheckMode,
   CheckRoll,
   Asset,
@@ -177,6 +179,9 @@ export class GameStore {
   folders = $state<JournalFolder[]>([])
   /** Character sheet open in the journal window, if any. */
   openCharacterId = $state<string | null>(null)
+  /** Journal: handouts (all for the GM, the shared ones for a player). */
+  handouts = $state<Handout[]>([])
+  openHandoutId = $state<string | null>(null)
   /** GM: tokens the Request roll dialog asks (null: closed). */
   rollRequestFor = $state<string[] | null>(null)
   /** GM: the Award dialog (null: closed), prefilled with characters and XP. */
@@ -207,6 +212,10 @@ export class GameStore {
   compendiumEntry = $state<CompendiumEntry | null>(null)
   /** Results of the item picker (kept apart from the Compendium panel's). */
   itemResults = $state<CompendiumItem[]>([])
+  /** Monster search of the encounter builder. */
+  encounterResults = $state<CompendiumItem[]>([])
+  /** GM: the encounter the next map click places (null: none). */
+  placingEncounter = $state<{ id: string; layer: 'objects' | 'gm' } | null>(null)
   /** Rules texts by ref (features, traits, feats, items), fetched once. */
   ruleTexts = $state<Record<string, string>>({})
   private textsAsked = new Set<string>()
@@ -385,6 +394,7 @@ export class GameStore {
         this.decks = msg.decks
         this.assets = msg.assets
         this.characters = msg.journal.characters
+        this.handouts = msg.journal.handouts ?? []
         this.folders = msg.journal.folders
         if (this.speakingAs && !this.character(this.speakingAs)) this.speakingAs = null
         if (msg.chat_mode === 'append') {
@@ -506,9 +516,11 @@ export class GameStore {
       case 'journal.upsert':
         for (const c of msg.characters ?? []) upsertById(this.characters, c)
         for (const f of msg.folders ?? []) upsertById(this.folders, f)
+        for (const h of msg.handouts ?? []) upsertById(this.handouts, h)
         break
       case 'compendium.results':
         if (msg.rid === 'items') this.itemResults = msg.items
+        else if (msg.rid === 'encounter') this.encounterResults = msg.items
         else this.compendiumResults = msg.items
         break
       case 'char.build_preview.result':
@@ -581,6 +593,9 @@ export class GameStore {
         if (chars.size) this.characters = this.characters.filter((c) => !chars.has(c.id))
         if (folders.size) this.folders = this.folders.filter((f) => !folders.has(f.id))
         if (this.openCharacterId && chars.has(this.openCharacterId)) this.openCharacterId = null
+        const papers = new Set(msg.handout_ids ?? [])
+        if (papers.size) this.handouts = this.handouts.filter((h) => !papers.has(h.id))
+        if (this.openHandoutId && papers.has(this.openHandoutId)) this.openHandoutId = null
         if (this.speakingAs && chars.has(this.speakingAs)) this.speakingAs = null
         break
       }
@@ -1077,6 +1092,18 @@ export class GameStore {
     this.send({ type: 'effect.end_concentration', token_id: tokenId })
   }
 
+  searchEncounterMonsters(query: string, cr: string | null): void {
+    this.send({ type: 'compendium.search', rid: 'encounter', kind: 'monster', query, cr, limit: 60 })
+  }
+
+  /** Place the encounter chosen for placing around a map point. */
+  placeEncounterAt(x: number, y: number): void {
+    const p = this.placingEncounter
+    if (!p || !this.page) return
+    this.send({ type: 'encounter.place', id: p.id, page_id: this.page.id, x, y, layer: p.layer })
+    this.placingEncounter = null
+  }
+
   searchCompendium(kind: CompendiumKind, query: string, cr: string | null, level: number | null): void {
     this.send({ type: 'compendium.search', kind, query, cr, level, limit: 80 })
   }
@@ -1242,6 +1269,20 @@ export class GameStore {
     const id = crypto.randomUUID()
     this.send({ type: 'char.create', id, character: { name: 'New character', ...fields } })
     return id
+  }
+
+  createHandout(fields: HandoutPatch = {}): string {
+    const id = crypto.randomUUID()
+    this.send({ type: 'handout.create', id, handout: { name: 'New handout', ...fields } })
+    return id
+  }
+
+  updateHandout(id: string, patch: HandoutPatch): void {
+    this.send({ type: 'handout.update', id, patch })
+  }
+
+  deleteHandout(id: string): void {
+    this.send({ type: 'handout.delete', id })
   }
 
   updateCharacter(id: string, patch: CharacterPatch): void {

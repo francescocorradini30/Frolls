@@ -467,6 +467,11 @@ export class Engine {
     }
     if (e.button !== 0) return
 
+    if (this.store.placingEncounter) {
+      this.store.placeEncounterAt(p.x, p.y)
+      return
+    }
+
     // Target mode: a click picks (or toggles, with Shift) a token, nothing else.
     if (this.store.targeting) {
       const t = this.store.targeting
