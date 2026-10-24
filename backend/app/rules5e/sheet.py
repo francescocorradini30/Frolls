@@ -340,7 +340,7 @@ class Build(BaseModel):
     hp_rolls: Annotated[list[Annotated[int, Field(ge=1, le=12)]], Field(max_length=19)] = []
     # choice id -> picked keys ("fighter:1:skills" -> ["athletics", "perception"]).
     choices: dict[
-        Annotated[str, Field(max_length=80)], Annotated[list[Key], Field(max_length=20)]
+        Annotated[str, Field(max_length=80)], Annotated[list[Key], Field(max_length=40)]
     ] = {}
 
 

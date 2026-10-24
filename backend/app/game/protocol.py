@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from app.rules5e.effects import Effect
-from app.rules5e.sheet import Item, Sheet
+from app.rules5e.sheet import Abilities, ClassLevel, Item, Sheet
 
 MAX_PROPS_BYTES = 64_000
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")]
@@ -556,6 +556,73 @@ class SheetRoll(_Msg):
     gm_only: bool = False
 
 
+class BuildInput(BaseModel):
+    """What the creation wizard chose (rules5e.sheet.Build, plus equipment and size)."""
+
+    classes: Annotated[list[ClassLevel], Field(min_length=1, max_length=4)]
+    background: Annotated[str, Field(max_length=80)] = ""
+    species: Annotated[str, Field(max_length=80)] = ""
+    lineage: Annotated[str, Field(max_length=80)] = ""
+    base_scores: Abilities | None = None
+    method: Literal["array", "buy", "roll", "manual"] = "manual"
+    bg_increase: dict[Literal["str", "dex", "con", "int", "wis", "cha"], Literal[1, 2]] = {}
+    choices: dict[
+        Annotated[str, Field(max_length=80)],
+        Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=40)],
+    ] = {}
+    # Starting equipment: pack A or gold B, for the class and the background.
+    equipment: dict[Literal["class", "background"], Literal["A", "B"]] = {}
+    size: Literal["small", "medium"] | None = None
+
+
+class BuildPlace(BaseModel):
+    page_id: Id
+    x: float
+    y: float
+
+
+class CharBuild(_Msg):
+    """Create a character from a build (`id` for the new one), or rebuild `character_id`."""
+
+    type: Literal["char.build"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    id: Id | None = None
+    character_id: Id | None = None
+    name: Annotated[str, Field(max_length=120)] | None = None
+    avatar: Annotated[str, Field(max_length=500)] | None = None
+    build: BuildInput
+    place: BuildPlace | None = None
+
+
+class CharBuildPreview(_Msg):
+    """The sheet a build would make, to the sender only; `quick_class` fills every choice."""
+
+    type: Literal["char.build_preview"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    character_id: Id | None = None
+    build: BuildInput
+    quick_class: Annotated[str, Field(max_length=80)] | None = None
+    quick_level: Annotated[int, Field(ge=1, le=20)] = 1
+
+
+class CharRollAbilities(_Msg):
+    """Roll 4d6 (drop the lowest) six times, in the chat."""
+
+    type: Literal["char.roll_abilities"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+
+
+class CharLevelUp(_Msg):
+    type: Literal["char.level_up"]
+    character_id: Id
+    class_key: Annotated[str, Field(max_length=80)]
+    hp: Literal["average", "roll"] = "average"
+    choices: dict[
+        Annotated[str, Field(max_length=80)],
+        Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=40)],
+    ] = {}
+
+
 class ItemAdd(_Msg):
     """Add an item to a character: from the compendium (`ref`, `base` for variants such as
     "+1 Weapon") or a custom one (`item`). Target: the character, or the one a token represents."""
@@ -935,6 +1002,10 @@ ClientMessage = Annotated[
     | CompendiumGet
     | CompendiumTexts
     | ItemAdd
+    | CharBuild
+    | CharBuildPreview
+    | CharRollAbilities
+    | CharLevelUp
     | ItemGive
     | CompendiumAddMonster
     | CompendiumPlace

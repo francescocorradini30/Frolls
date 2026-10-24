@@ -1,33 +1,66 @@
-"""Character build engine: keeps a built sheet consistent with its choices and inventory.
+"""Character build engine: a built sheet follows from its choices (`sheet.build`).
 
-`normalize(sheet)` runs on every sheet save (char.update, item.add, …). For now it
-materializes the inventory (AC, weapon attacks); class and origin data join it with the
-creation wizard.
+- `normalize(sheet)` runs on every sheet save: for a built sheet it recomputes level, class
+  text, abilities, saves, skills, hit points, speed, spell slots, class resources, automatic
+  features and lineage spells from the SRD data, then the inventory (AC, weapon attacks).
+  Hand-made sheets (no classes in the build) only get the inventory part.
+- `pending(sheet)` lists the choices still to make; `validate(build)` rejects bad ones.
+- `quick_build(class, level)` fills every choice with the recommended option.
+- `level_up(sheet, class, hp_roll, choices)` adds a level.
+
+All pure: the server wraps them in one captured action.
 """
 
 from __future__ import annotations
 
+import hashlib
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
 from app import compendium
 from app.rules5e import class_rules as rules
 from app.rules5e import inventory
-from app.rules5e.data import modifier
-from app.rules5e.sheet import Sheet
+from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
+from app.rules5e.sheet import (
+    Build,
+    ClassLevel,
+    Feature,
+    PactSlots,
+    Resource,
+    Sheet,
+    Slot,
+    Spell,
+    Use,
+)
 
 PREFIX = "srd-2024_"
+STANDARD_ARRAY = [15, 14, 13, 12, 10, 8]
+POINT_COST = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9}
+# Class features that only announce a choice (handled by `pending`), not shown as cards.
+META_FEATURES = ("Ability Score Improvement", "Epic Boon", "Subclass")
+FIGHTING_STYLE_AT = {"fighter": 1, "paladin": 2, "ranger": 2}
+EXPERTISE_AT = {"rogue": [1, 6], "bard": [2, 9]}
 
 
-def class_key(key: str) -> str:
+def short(key: str) -> str:
     return key.removeprefix(PREFIX)
 
 
+def stable_id(prefix: str, key: str) -> str:
+    """A short id that stays the same for the same key (features and resources by rule)."""
+    return f"{prefix}-{hashlib.sha1(key.encode()).hexdigest()[:16]}"
+
+
 def ctx(sheet: Sheet) -> rules.Ctx:
-    levels = {class_key(c.key): c.level for c in sheet.build.classes}
+    levels = {short(c.key): c.level for c in sheet.build.classes}
+    total = sum(levels.values()) or sheet.level
     return rules.Ctx(
         levels=levels,
-        pb=2 + (max(1, sum(levels.values()) or sheet.level) - 1) // 4,
+        pb=proficiency_for_level(max(1, min(20, total))),
         mods={a: modifier(v) for a, v in sheet.abilities.model_dump().items()},
-        subclasses=frozenset(class_key(c.subclass) for c in sheet.build.classes if c.subclass),
-        species=class_key(sheet.build.species),
+        subclasses=frozenset(short(c.subclass) for c in sheet.build.classes if c.subclass),
+        species=short(sheet.build.species),
         lineage=sheet.build.lineage,
     )
 
@@ -40,11 +73,560 @@ def weapon_training(sheet: Sheet) -> str | None:
     return data["weapons"] if data else None
 
 
+# --- Choices ------------------------------------------------------------------------------------
+
+
+@dataclass
+class Choice:
+    id: str
+    kind: str  # "pick" | "abilities" | "asi_or_feat"
+    label: str
+    level: int
+    count: int
+    options: list[dict[str, str]] = field(default_factory=list)
+    picked: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "label": self.label,
+            "level": self.level,
+            "count": self.count,
+            "options": self.options,
+            "picked": self.picked,
+        }
+
+
+def _opt(key: str, name: str, hint: str = "") -> dict[str, str]:
+    return {"key": key, "name": name, "hint": hint}
+
+
+def _skill_opts(keys: list[str]) -> list[dict[str, str]]:
+    return [_opt(k, k.replace("_", " ").title(), SKILLS[k].upper()) for k in keys]
+
+
+def _feats(category: str) -> list[dict[str, str]]:
+    return [
+        _opt(f["key"], f["name"], f.get("prerequisite", ""))
+        for f in compendium.entries("feat").values()
+        if f["category"] == category
+    ]
+
+
+def _spell_opts(class_name: str, level: int) -> list[dict[str, str]]:
+    return [
+        _opt(s["key"], s["name"], s["school"])
+        for s in compendium.entries("spell").values()
+        if s["level"] == level and class_name in s.get("classes", [])
+    ]
+
+
+def _count(table: dict[str, list[str]], column: str, level: int) -> int:
+    values = table.get(column) or []
+    try:
+        return int(values[level - 1]) if values and values[level - 1] else 0
+    except (ValueError, IndexError):
+        return 0
+
+
+def choices(build: Build) -> list[Choice]:
+    """Every choice the build asks for, with what is picked so far."""
+    out: list[Choice] = []
+    picked = build.choices
+    for i, cl in enumerate(build.classes):
+        data = compendium.get("class", cl.key)
+        if data is None:
+            continue
+        key = short(cl.key)
+        if i == 0:
+            sk = data["skills"]
+            out.append(
+                Choice(f"{key}:skills", "pick", f"{data['name']} skills", 1, sk["count"],
+                       _skill_opts(sk["options"]))
+            )  # fmt: skip
+        if cl.level >= 3 and data["subclasses"]:
+            out.append(
+                Choice(f"{key}:subclass", "pick", f"{data['name']} subclass", 3, 1,
+                       [_opt(s["key"], s["name"]) for s in data["subclasses"]])
+            )  # fmt: skip
+        style_at = FIGHTING_STYLE_AT.get(key)
+        if style_at and cl.level >= style_at:
+            out.append(
+                Choice(f"{key}:style", "pick", "Fighting Style", style_at, 1,
+                       _feats("fighting_style"))
+            )  # fmt: skip
+        for lv in EXPERTISE_AT.get(key, []):
+            if cl.level >= lv:
+                out.append(
+                    Choice(f"{key}:expertise:{lv}", "pick", "Expertise", lv, 2,
+                           _skill_opts(list(SKILLS)))
+                )  # fmt: skip
+        for lv in rules.asi_levels(key):
+            if cl.level >= lv:
+                out.append(
+                    Choice(f"asi:{key}:{lv}", "asi_or_feat", "Ability Score Improvement or feat",
+                           lv, 2, _feats("general"))
+                )  # fmt: skip
+        if cl.level >= 19:
+            out.append(Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon")))
+        cantrips = _count(data["table"], "Cantrips", cl.level)
+        if cantrips:
+            out.append(
+                Choice(f"{key}:cantrips", "pick", f"{data['name']} cantrips", 1, cantrips,
+                       _spell_opts(data["name"], 0))
+            )  # fmt: skip
+        prepared = _count(data["table"], "Prepared Spells", cl.level)
+        if prepared:
+            top = max((int(lv) for lv in rules.slots({key: cl.level})), default=1)
+            if data["caster"] == "pact":
+                top = (rules.pact(cl.level) or (1, 1))[1]
+            options = [o for lv in range(1, top + 1) for o in _spell_opts(data["name"], lv)]
+            out.append(
+                Choice(f"{key}:spells", "pick", f"{data['name']} prepared spells", 1, prepared,
+                       options)
+            )  # fmt: skip
+    species = compendium.get("species", build.species) if build.species else None
+    if species and species["lineages"]:
+        out.append(
+            Choice("species:lineage", "pick", f"{species['name']} lineage", 1, 1,
+                   [_opt(lin["key"], lin["name"], lin["notes"]) for lin in species["lineages"]])
+        )  # fmt: skip
+    if species and short(species["key"]) == "human":
+        out.append(Choice("human:skill", "pick", "Skillful", 1, 1, _skill_opts(list(SKILLS))))
+        out.append(Choice("human:feat", "pick", "Versatile: origin feat", 1, 1, _feats("origin")))
+    for c in out:
+        c.picked = list(picked.get(c.id, []))
+        if c.id == "species:lineage" and build.lineage:
+            c.picked = [build.lineage]
+        if c.kind == "pick" and c.id.endswith(":subclass"):
+            cls = next(x for x in build.classes if short(x.key) == c.id.split(":")[0])
+            c.picked = [cls.subclass] if cls.subclass else c.picked
+    return out
+
+
+def pending(build: Build) -> list[dict[str, Any]]:
+    """The choices not made yet (or made only in part)."""
+    out = [c.as_dict() for c in choices(build) if len(c.picked) < c.count]
+    if build.background and not build.bg_increase:
+        out.append(Choice("background:increase", "abilities", "Background ability increase",
+                          1, 3).as_dict())  # fmt: skip
+    if build.base_scores is None:
+        out.append(Choice("abilities", "abilities", "Ability scores", 1, 6).as_dict())
+    return out
+
+
+def validate(build: Build) -> list[dict[str, str]]:
+    """Errors in the choices: unknown keys, too many picks, wrong ability increases."""
+    errors: list[dict[str, str]] = []
+    for cl in build.classes:
+        if compendium.get("class", cl.key) is None:
+            errors.append({"choice_id": "class", "message": f"unknown class {cl.key}"})
+    if len({c.key for c in build.classes}) != len(build.classes):
+        errors.append({"choice_id": "class", "message": "a class can appear only once"})
+    if sum(c.level for c in build.classes) > 20:
+        errors.append({"choice_id": "class", "message": "the total level is at most 20"})
+    if build.species and compendium.get("species", build.species) is None:
+        errors.append({"choice_id": "species", "message": "unknown species"})
+    background = compendium.get("background", build.background) if build.background else None
+    if build.background and background is None:
+        errors.append({"choice_id": "background", "message": "unknown background"})
+    if background and build.bg_increase:
+        values = sorted(build.bg_increase.values())
+        if values not in ([1, 2], [1, 1, 1]) or not set(build.bg_increase) <= set(
+            background["abilities"]
+        ):
+            errors.append(
+                {"choice_id": "background:increase",
+                 "message": "+2 and +1, or +1 three times, to the background's abilities"}
+            )  # fmt: skip
+    if build.base_scores is not None and build.method == "buy":
+        scores = list(build.base_scores.model_dump().values())
+        if any(v not in POINT_COST for v in scores) or sum(POINT_COST[v] for v in scores) > 27:
+            errors.append({"choice_id": "abilities", "message": "point buy: 27 points, 8 to 15"})
+    if build.base_scores is not None and build.method == "array":
+        if sorted(build.base_scores.model_dump().values(), reverse=True) != STANDARD_ARRAY:
+            errors.append({"choice_id": "abilities", "message": "use each standard value once"})
+    for c in choices(build):
+        keys = {o["key"] for o in c.options}
+        if c.kind == "asi_or_feat":
+            ok = (len(c.picked) == 2 and all(p in ABILITIES for p in c.picked)) or (
+                len(c.picked) == 1 and c.picked[0] in keys
+            )
+            if c.picked and not ok:
+                errors.append({"choice_id": c.id, "message": "two ability increases or one feat"})
+            continue
+        if len(c.picked) > c.count:
+            errors.append({"choice_id": c.id, "message": f"pick at most {c.count}"})
+        if any(p not in keys for p in c.picked):
+            errors.append({"choice_id": c.id, "message": "not an option here"})
+    return errors
+
+
+# --- Normalize ----------------------------------------------------------------------------------
+
+
+def _abilities(build: Build) -> dict[str, int] | None:
+    if build.base_scores is None:
+        return None
+    scores = build.base_scores.model_dump()
+    for a, inc in build.bg_increase.items():
+        scores[a] += inc
+    for cid, picked in sorted(build.choices.items()):
+        if cid.startswith("asi:") and len(picked) == 2 and all(p in ABILITIES for p in picked):
+            for a in picked:
+                scores[a] += 1
+    return {a: min(20, v) for a, v in scores.items()}
+
+
+def _skills(build: Build) -> dict[str, int]:
+    out: dict[str, int] = {}
+    background = compendium.get("background", build.background) if build.background else None
+    picks = list(background["skills"]) if background else []
+    for cid, keys in build.choices.items():
+        if cid.endswith(":skills") or cid in ("human:skill", "custom:skills"):
+            picks += keys
+    for k in picks:
+        if k in SKILLS:
+            out[k] = 1
+    for cid, keys in build.choices.items():
+        if ":expertise:" in cid:
+            for k in keys:
+                if k in SKILLS:
+                    out[k] = 2
+    return out
+
+
+def _feat_keys(build: Build) -> list[tuple[str, str]]:
+    """(feat key, source) of every feat the build gives."""
+    out: list[tuple[str, str]] = []
+    background = compendium.get("background", build.background) if build.background else None
+    if background and background["feat"]:
+        out.append((background["feat"], "background"))
+    for cid, keys in build.choices.items():
+        if cid.endswith(":style") or cid.endswith(":boon") or cid == "human:feat":
+            out += [(k, "feat") for k in keys]
+        elif cid.startswith("asi:") and len(keys) == 1 and keys[0] not in ABILITIES:
+            out.append((keys[0], "feat"))
+    return out
+
+
+def _auto_features(sheet: Sheet) -> list[Feature]:
+    build = sheet.build
+    feats: list[Feature] = []
+
+    def add(key: str, name: str, source: str, level: int) -> None:
+        use = rules.FEATURE_USES.get(short(key))
+        feats.append(
+            Feature(
+                id=stable_id("f", key),
+                ref=key,
+                name=name,
+                source=source,  # type: ignore[arg-type]
+                level=level,
+                auto=True,
+                use=Use.model_validate(use[0]) if use else None,
+                resource_id=stable_id("r", use[1]) if use else None,
+                cost=use[0].get("cost", "action") if use else "passive",
+            )
+        )
+
+    for cl in build.classes:
+        data = compendium.get("class", cl.key)
+        if data is None:
+            continue
+        for f in data["features"]:
+            if f["level"] <= cl.level and not any(m in f["name"] for m in META_FEATURES):
+                add(f["key"], f["name"], "class", f["level"])
+        sub = next((s for s in data["subclasses"] if s["key"] == cl.subclass), None)
+        for f in sub["features"] if sub else []:
+            if f["level"] <= cl.level:
+                add(f["key"], f["name"], "subclass", f["level"])
+    species = compendium.get("species", build.species) if build.species else None
+    for t in species["traits"] if species else []:
+        add(t["key"], t["name"], "species", 0)
+    for key, source in _feat_keys(build):
+        feat = compendium.get("feat", key)
+        if feat:
+            add(key, feat["name"], source, 0)
+    return feats
+
+
+def _spell_from(entry: dict[str, Any], source: str, always: bool) -> Spell:
+    data = dict(entry["spell"])
+    data.update(
+        id=stable_id("s", f"{source}:{entry['key']}") if always else str(uuid.uuid4()),
+        ref=entry["key"],
+        source=source,
+        auto=always,
+        always_prepared=always,
+        prepared=True,
+    )
+    return Spell.model_validate(data)
+
+
+def _spell_by_name(name: str) -> dict[str, Any] | None:
+    return next((s for s in compendium.entries("spell").values() if s["name"] == name), None)
+
+
+def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
+    lineage = rules.LINEAGES.get(sheet.build.lineage)
+    if lineage is None:
+        return []
+    _, _, cantrips, by_level, _ = lineage
+    names = list(cantrips) + [n for lv, n in by_level.items() if level >= lv]
+    out = []
+    for name in names:
+        entry = _spell_by_name(name)
+        if entry:
+            out.append(_spell_from(entry, sheet.build.lineage, True))
+    return out
+
+
+def _chosen_spells(sheet: Sheet) -> list[Spell]:
+    """Spells picked in the build that are not on the sheet yet (added once; afterwards the
+    player manages them in the Spells tab)."""
+    have = {s.ref for s in sheet.spells if s.ref}
+    out = []
+    for cid, keys in sheet.build.choices.items():
+        if cid.endswith(":cantrips") or cid.endswith(":spells"):
+            for k in keys:
+                entry = compendium.get("spell", k)
+                if entry and k not in have:
+                    out.append(_spell_from(entry, short(cid.split(":")[0]), False))
+                    have.add(k)
+    return out
+
+
+def _built(sheet: Sheet) -> Sheet:
+    build = sheet.build
+    data = sheet.model_dump()
+    abilities = _abilities(build)
+    if abilities:
+        data["abilities"] = abilities
+    sheet = Sheet.model_validate(data)
+    c = ctx(sheet)
+    first = compendium.get("class", build.classes[0].key) or {}
+    names = []
+    for cl in build.classes:
+        cd = compendium.get("class", cl.key)
+        names.append(f"{cd['name'] if cd else short(cl.key).title()} {cl.level}")
+    species = compendium.get("species", build.species) if build.species else None
+    background = compendium.get("background", build.background) if build.background else None
+    level = min(20, c.level)
+    lineage = rules.LINEAGES.get(build.lineage)
+
+    data["level"] = level
+    data["classes"] = " / ".join(names)
+    data["species"] = (
+        f"{species['name']} ({lineage[1]})" if species and lineage else species["name"]
+    ) if species else data["species"]  # fmt: skip
+    data["background"] = background["name"] if background else data["background"]
+    data["save_proficiencies"] = list(first.get("saves") or data["save_proficiencies"])
+    data["skills"] = _skills(build) or data["skills"]
+
+    # Hit points: the first class's die at level 1, then the rolls (or the averages).
+    die = int(first.get("hit_die") or 8)
+    con = modifier(sheet.abilities.con)
+    rolls = list(build.hp_rolls[: level - 1])
+    dice: list[int] = []
+    for cl in build.classes:
+        cd = compendium.get("class", cl.key)
+        dice += [int(cd["hit_die"]) if cd else 8] * cl.level
+    rolls += [d // 2 + 1 for d in dice[1 + len(rolls) : level]]
+    hp_max = max(
+        1, die + sum(rolls) + con * level + rules.hp_bonus(c) + sheet.overrides.hp_max_bonus
+    )
+    data["hp"]["max"] = hp_max
+    data["hp"]["current"] = min(data["hp"]["current"], hp_max)
+    data["hit_dice"]["die"] = die if die in (6, 8, 10, 12) else 8
+    data["hit_dice"]["spent"] = min(data["hit_dice"]["spent"], level)
+
+    # Speed: species (or lineage) speed, class bonuses, heavy armor without the Strength.
+    armor, shield = inventory.worn_armor(sheet)
+    armor_cat = armor.armor.category if armor and armor.armor else None
+    speed = rules.LINEAGE_SPEED.get(build.lineage) or (species["speed"] if species else 30)
+    speed += rules.speed_bonus(c, armor_cat, shield is not None)
+    if armor and armor.armor and armor.armor.str_req and sheet.abilities.str < armor.armor.str_req:
+        speed -= 10
+    data["speed"] = sheet.overrides.speed if sheet.overrides.speed is not None else max(0, speed)
+    if species and species["sizes"] and data["size"] not in species["sizes"]:
+        data["size"] = species["sizes"][-1]
+    resist = rules.LINEAGE_RESISTANCE.get(build.lineage)
+    if resist and resist not in data["resistances"]:
+        data["resistances"] = [*data["resistances"], resist]
+
+    # Spellcasting: first caster class's ability, slot maximums, Pact Magic.
+    caster = next(
+        (compendium.get("class", cl.key) for cl in build.classes
+         if (compendium.get("class", cl.key) or {}).get("spell_ability")),
+        None,
+    )  # fmt: skip
+    if caster:
+        data["spellcasting"]["ability"] = caster["spell_ability"]
+    slots = rules.slots(c.levels)
+    old = data["spellcasting"]["slots"]
+    data["spellcasting"]["slots"] = {
+        lv: Slot(max=n, used=min(n, (old.get(lv) or {}).get("used", 0))).model_dump()
+        for lv, n in slots.items()
+    }
+    pact = rules.pact(c.lv("warlock"))
+    if pact:
+        used = (data["spellcasting"].get("pact") or {}).get("used", 0)
+        data["spellcasting"]["pact"] = PactSlots(
+            level=pact[1], max=pact[0], used=min(used, pact[0])
+        ).model_dump()
+    else:
+        data["spellcasting"]["pact"] = None
+
+    # Resources: the rules' ones follow the levels; hand-made ones stay.
+    have = {r["source"]: r for r in data["resources"] if r.get("source")}
+    resources = [r for r in data["resources"] if not r.get("source")]
+    for key, (name, mx, reset, short_regain) in rules.resources(c).items():
+        used = min(mx, have.get(key, {}).get("used", 0))
+        resources.append(
+            Resource(id=stable_id("r", key), name=name, max=min(mx, 999), used=used,
+                     reset=reset, source=key, short_regain=short_regain).model_dump()
+        )  # fmt: skip
+    data["resources"] = resources[:50]
+
+    # Features: automatic ones rebuilt, custom ones kept.
+    auto = _auto_features(sheet)
+    data["features"] = [f.model_dump() for f in auto] + [
+        f for f in data["features"] if not f.get("auto")
+    ]
+    data["features"] = data["features"][:150]
+
+    # Spells: lineage spells follow the level; chosen spells are added once.
+    sheet_now = Sheet.model_validate(data)
+    spells = [s for s in data["spells"] if not s.get("auto")]
+    spells += [s.model_dump() for s in _auto_spells(sheet_now, level)]
+    spells += [s.model_dump() for s in _chosen_spells(sheet_now)]
+    data["spells"] = spells[:200]
+
+    data["extra_attack"] = rules.extra_attack(c)
+    data["crit_range"] = rules.crit_range(c)
+    return Sheet.model_validate(data)
+
+
 def normalize(sheet: Sheet) -> Sheet:
     if sheet.kind != "pc":
         return sheet
     unarmored = None
     if sheet.build.classes:
+        sheet = _built(sheet)
         _, shield = inventory.worn_armor(sheet)
         unarmored = rules.unarmored_ac(ctx(sheet), shield is not None)
     return inventory.materialize(sheet, weapon_training(sheet), unarmored)
+
+
+# --- Building -----------------------------------------------------------------------------------
+
+
+def apply_build(sheet: Sheet, build: Build) -> Sheet:
+    """The sheet rebuilt from `build`; inventory, notes, damage taken and used resources stay."""
+    damage = sheet.hp.max - sheet.hp.current
+    out = normalize(sheet.model_copy(update={"build": build}))
+    out.hp.current = max(0, out.hp.max - damage)
+    return out
+
+
+def assign(priority: list[str], values: list[int]) -> dict[str, int]:
+    """Highest values to the most important abilities."""
+    return dict(zip(priority, sorted(values, reverse=True), strict=False))
+
+
+def quick_build(
+    class_key: str, level: int = 1, species: str = "srd-2024_human", background: str = ""
+) -> Build:
+    """Every choice filled with the recommended option."""
+    key = short(class_key)
+    rec = rules.RECOMMENDED[key]
+    priority, bg_short, skills, cantrips, spells = rec
+    background = background or PREFIX + bg_short
+    bg = compendium.get("background", background) or {}
+    bg_abilities = list(bg.get("abilities") or [])
+    order = [a for a in priority if a in bg_abilities]
+    increase = {order[0]: 2, order[1]: 1} if len(order) >= 2 else {}
+    build = Build(
+        classes=[ClassLevel(key=PREFIX + key, level=level)],
+        background=background,
+        species=species,
+        base_scores=assign(priority, STANDARD_ARRAY),  # type: ignore[arg-type]
+        method="array",
+        bg_increase=increase,  # type: ignore[arg-type]
+    )
+    picks: dict[str, list[str]] = {}
+    for c in choices(build):
+        keys = [o["key"] for o in c.options]
+        if c.id.endswith(":skills"):
+            taken = set(bg.get("skills") or [])
+            want = [s for s in skills if s in keys and s not in taken]
+            want += [k for k in keys if k not in want and k not in taken]
+            picks[c.id] = want[: c.count]
+        elif c.id.endswith(":subclass"):
+            build.classes[0].subclass = keys[0]
+        elif c.id.endswith(":style"):
+            style = "srd-2024_archery" if priority[0] == "dex" else "srd-2024_defense"
+            picks[c.id] = [style if style in keys else keys[0]]
+        elif ":expertise:" in c.id:
+            mine = [s for s in skills if s not in sum((v for v in picks.values()), [])]
+            picks[c.id] = (mine + [s for s in skills])[: c.count]
+        elif c.kind == "asi_or_feat":
+            picks[c.id] = [priority[0], priority[0]]
+        elif c.id.endswith(":boon"):
+            picks[c.id] = keys[:1]
+        elif c.id.endswith(":cantrips") or c.id.endswith(":spells"):
+            names = cantrips if c.id.endswith(":cantrips") else spells
+            by_name = {o["name"]: o["key"] for o in c.options}
+            want = [by_name[n] for n in names if n in by_name]
+            want += [k for k in keys if k not in want]
+            picks[c.id] = want[: c.count]
+        elif c.id == "species:lineage":
+            build.lineage = keys[0]
+        elif c.id == "human:skill":
+            used = set(sum((v for k, v in picks.items() if k.endswith(":skills")), [])) | set(
+                bg.get("skills") or []
+            )
+            picks[c.id] = [next(k for k in ["perception", *keys] if k not in used)]
+        elif c.id == "human:feat":
+            picks[c.id] = ["srd-2024_skilled" if "srd-2024_skilled" in keys else keys[0]]
+    build.choices = picks
+    # Expertise must be in proficient skills: fix after the skills are known.
+    proficient = set(_skills(build))
+    for cid in [k for k in picks if ":expertise:" in k]:
+        others = {s for k, v in picks.items() if ":expertise:" in k and k != cid for s in v}
+        options = [s for s in sorted(proficient) if s not in others]
+        picks[cid] = options[:2]
+    build.choices = picks
+    return build
+
+
+def level_up(
+    sheet: Sheet, class_key: str, hp_roll: int | None, picks: dict[str, list[str]]
+) -> Sheet:
+    """One more level in `class_key` (a new class = multiclassing), with its HP and choices."""
+    build = sheet.build.model_copy(deep=True)
+    cl = next((c for c in build.classes if c.key == class_key), None)
+    if cl is None:
+        build.classes.append(ClassLevel(key=class_key, level=1))
+        cl = build.classes[-1]
+    else:
+        cl.level += 1
+    data = compendium.get("class", class_key)
+    die = int(data["hit_die"]) if data else 8
+    rolls = list(build.hp_rolls)
+    # Missing earlier rolls count as averages.
+    while len(rolls) < sum(c.level for c in build.classes) - 2:
+        rolls.append(die // 2 + 1)
+    rolls.append(max(1, min(die, hp_roll)) if hp_roll else die // 2 + 1)
+    build.hp_rolls = rolls[:19]
+    build.choices = {**build.choices, **picks}
+    for c in build.classes:
+        sub = picks.get(f"{short(c.key)}:subclass")
+        if sub:
+            c.subclass = sub[0]
+    before = sheet.hp.max
+    out = normalize(sheet.model_copy(update={"build": build}))
+    out.hp.current = min(out.hp.max, sheet.hp.current + max(0, out.hp.max - before))
+    return out

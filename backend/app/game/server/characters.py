@@ -1,0 +1,308 @@
+"""GameServer handlers: building characters (creation wizard, rebuild, level up)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy import update
+
+from app import compendium
+from app.dice import roll as dice_roll
+from app.game import chat
+from app.game import protocol as p
+from app.game.serialize import object_dict
+from app.game.server.base import Connection, GameError, ServerBase
+from app.models import Character, MapObject, Player
+from app.rules5e import build as build5e
+from app.rules5e import inventory
+from app.rules5e.data import SIZES
+from app.rules5e.sheet import Build, Item, Sheet
+
+# Methods each `ability_scores` setting allows.
+METHODS = {
+    "standard": {"array", "buy"},
+    "roll": {"array", "buy", "roll"},
+    "any": {"array", "buy", "roll", "manual"},
+}
+
+
+class CharactersMixin(ServerBase):
+    # Last 4d6 rolls of each player in the wizard, to check a "roll" build against.
+    rolled_scores: dict[str, list[int]]
+
+    def _may_build(self, player: Player, character: Character | None) -> None:
+        if player.is_gm:
+            return
+        if not self.option_or("player_creation", True):
+            raise GameError("only the GM builds characters in this game")
+        if character is not None and character.player_id != player.id:
+            raise GameError("you can only rebuild your own character")
+
+    def _build_of(self, player: Player, data: p.BuildInput) -> Build:
+        build = Build.model_validate(data.model_dump(exclude={"equipment", "size"}))
+        if not player.is_gm and build.base_scores is not None:
+            allowed = METHODS.get(self.option_or("ability_scores", "standard"), METHODS["standard"])
+            if build.method not in allowed:
+                raise GameError(f"this game does not allow {build.method} ability scores")
+            if build.method == "roll":
+                rolled = sorted(getattr(self, "rolled_scores", {}).get(player.id, []))
+                if sorted(build.base_scores.model_dump().values()) != rolled:
+                    raise GameError("use the scores you rolled")
+        return build
+
+    def _built_sheet(self, base: Sheet, build: Build, size: str | None) -> tuple[Sheet, list]:
+        errors = build5e.validate(build)
+        sheet = build5e.apply_build(base, build)
+        if size and size in compendium_sizes(build):
+            sheet.size = size  # type: ignore[assignment]
+        return sheet, errors
+
+    async def on_char_build_preview(self, conn: Connection, msg: p.CharBuildPreview) -> None:
+        """The sheet a build would make: nothing saved, the answer goes only to the sender."""
+        player = conn.player
+        assert player is not None
+        character = self._get_character(msg.character_id) if msg.character_id else None
+        self._may_build(player, character)
+        if msg.quick_class:
+            build = build5e.quick_build(
+                msg.quick_class,
+                msg.quick_level,
+                species=msg.build.species or "srd-2024_human",
+                background=msg.build.background,
+            )
+        else:
+            build = Build.model_validate(msg.build.model_dump(exclude={"equipment", "size"}))
+        base = Sheet.model_validate(character.sheet) if character and character.sheet else Sheet()
+        sheet, errors = self._built_sheet(base, build, msg.build.size)
+        sheet = equip_new(sheet, build, msg.build.equipment) if character is None else sheet
+        conn.send(
+            {
+                "type": "char.build_preview.result",
+                "rid": msg.rid,
+                "build": build.model_dump(),
+                "sheet": sheet.model_dump(),
+                "derived": _derive(sheet),
+                "pending": build5e.pending(build),
+                "choices": [c.as_dict() for c in build5e.choices(build)],
+                "errors": errors,
+            }
+        )
+
+    async def on_char_roll_abilities(self, conn: Connection, msg: p.CharRollAbilities) -> None:
+        player = conn.player
+        assert player is not None
+        if not player.is_gm and self.option_or("ability_scores", "standard") == "standard":
+            raise GameError("this game uses the standard array or point buy")
+        rolls = [chat.roll_to_dict(dice_roll("4d6dl1")) for _ in range(6)]
+        values = [int(r["total"]) for r in rolls]
+        if not hasattr(self, "rolled_scores"):
+            self.rolled_scores = {}
+        self.rolled_scores[player.id] = values
+        fields = [[f"Roll {i + 1}", f"[[#{i}]]"] for i in range(6)]
+        template = {
+            "name": "default",
+            "title": f"{player.name} rolls ability scores",
+            "fields": fields,
+        }
+        await self._post_chat(
+            player, player.name, "", {"main": None, "inline": rolls, "template": template}
+        )
+        conn.send({"type": "char.roll_abilities.result", "rid": msg.rid, "values": values})
+
+    async def on_char_build(self, conn: Connection, msg: p.CharBuild) -> None:
+        """Create a character from the wizard (or rebuild one): one event, then its token."""
+        player = conn.player
+        assert player is not None
+        character = self._get_character(msg.character_id) if msg.character_id else None
+        self._may_build(player, character)
+        build = self._build_of(player, msg.build)
+        if errors := build5e.validate(build):
+            raise GameError(errors[0]["message"])
+        if character is not None:
+            base = Sheet.model_validate(character.sheet) if character.sheet else Sheet()
+            sheet, _ = self._built_sheet(base, build, msg.build.size)
+            values: dict[str, Any] = {"sheet": sheet.model_dump()}
+            if msg.name:
+                values["name"] = msg.name.strip() or character.name
+            async with self._commit("char.build", f'rebuilt "{character.name}"') as s:
+                await s.execute(
+                    update(Character).where(Character.id == character.id).values(**values)
+                )
+            for k, v in values.items():
+                setattr(character, k, v)
+            self._broadcast_character(character, character.player_id)
+            await self._sync_tokens(character)
+            conn.send({"type": "char.built", "rid": msg.rid, "character_id": character.id})
+            return
+        new_id = msg.id or str(uuid.uuid4())
+        if new_id in self.characters:
+            raise GameError(f"id {new_id} already in use")
+        sheet, _ = self._built_sheet(Sheet(), build, msg.build.size)
+        sheet = equip_new(sheet, build, msg.build.equipment)
+        sheet.hp.current = sheet.hp.max
+        name = (msg.name or "").strip() or "New character"
+        character = Character(
+            id=new_id,
+            game_id=self.game_id,
+            name=name,
+            avatar=msg.avatar,
+            bio="",
+            gm_notes="",
+            attributes=[],
+            abilities=[],
+            sheet=sheet.model_dump(),
+            player_id=None if player.is_gm else player.id,
+            archived=False,
+        )
+        async with self._commit("char.build", f'created character "{name}"') as s:
+            s.add(character)
+        self.characters[character.id] = character
+        self._broadcast_character(character, None)
+        if msg.place is not None:
+            await self._place_character(player, character, msg.place)
+        conn.send({"type": "char.built", "rid": msg.rid, "character_id": character.id})
+
+    async def _place_character(
+        self, player: Player, character: Character, place: p.BuildPlace
+    ) -> None:
+        """The new character's token, controlled by its player (made by the server)."""
+        page = self._get_page(place.page_id)
+        size = (character.sheet or {}).get("size", "medium")
+        side = SIZES.get(size, 1) * page.grid_size
+        props: dict[str, Any] = {"name": character.name, "show_name": True}
+        props["represents"] = character.id
+        if character.player_id:
+            props["controlled_by"] = [character.player_id]
+        if character.avatar:
+            props["image"] = character.avatar
+        obj = MapObject(
+            id=str(uuid.uuid4()),
+            page_id=page.id,
+            kind="token",
+            layer="objects",
+            x=place.x,
+            y=place.y,
+            width=side,
+            height=side,
+            rotation=0,
+            z=max((o.z for o in self.objects.values()), default=0) + 1,
+            props=props,
+            owner_id=player.id,
+        )
+        self._hp_from_sheet(obj)
+        changes = [{"id": obj.id, "before": None, "after": object_dict(obj)}]
+        summary = f'placed "{character.name}"'
+        async with self._commit("obj.create", summary, {"objects": changes}, [obj.id]) as s:
+            s.add(obj)
+        self.objects[obj.id] = obj
+        self._publish_objects([obj], [], {})
+
+    async def on_char_level_up(self, conn: Connection, msg: p.CharLevelUp) -> None:
+        player = conn.player
+        assert player is not None
+        character = self._get_character(msg.character_id)
+        self._may_build(player, character)
+        if character.sheet is None:
+            raise GameError(f"{character.name} has no 5e sheet")
+        sheet = Sheet.model_validate(character.sheet)
+        if not sheet.build.classes:
+            raise GameError("level up works on characters made with the builder")
+        if sheet.level >= 20:
+            raise GameError("already level 20")
+        rule = self.option_or("hp_on_level", "average")
+        if not player.is_gm and rule != "choice" and msg.hp != rule:
+            raise GameError(f"hit points this game: {rule}")
+        data = compendium.get("class", msg.class_key)
+        if data is None:
+            raise GameError("unknown class")
+        hp_roll = None
+        inline: list[dict[str, Any]] = []
+        if msg.hp == "roll":
+            result = chat.roll_to_dict(dice_roll(f"1d{data['hit_die']}"))
+            inline.append(result)
+            hp_roll = int(result["total"])
+        out = build5e.level_up(sheet, msg.class_key, hp_roll, msg.choices)
+        if errors := build5e.validate(out.build):
+            raise GameError(errors[0]["message"])
+        gained = out.hp.max - sheet.hp.max
+        async with self._commit(
+            "char.level_up", f'"{character.name}" reached level {out.level}'
+        ) as s:
+            await s.execute(
+                update(Character).where(Character.id == character.id).values(sheet=out.model_dump())
+            )
+        character.sheet = out.model_dump()
+        self._broadcast_character(character, character.player_id)
+        await self._sync_tokens(character)
+        fields = [["Class", out.classes], ["Hit points", f"+{gained} (max {out.hp.max})"]]
+        if inline:
+            fields.insert(1, ["Hit die", "[[#0]]"])
+        template = {
+            "name": "default",
+            "title": f"{character.name}: level {out.level}",
+            "fields": fields,
+        }
+        await self._post_chat(
+            player, character.name, "", {"main": None, "inline": inline, "template": template}
+        )
+
+
+def compendium_sizes(build: Build) -> list[str]:
+    species = compendium.get("species", build.species) if build.species else None
+    return list(species["sizes"]) if species else []
+
+
+def _derive(sheet: Sheet) -> dict[str, Any]:
+    from app.rules5e.sheet import derive
+
+    return derive(sheet.model_dump())
+
+
+def equip_new(sheet: Sheet, build: Build, picks: dict[str, str]) -> Sheet:
+    """Starting equipment of a new character: the A packs (items, gold) or the B gold, with the
+    best armor, a shield and the weapons equipped."""
+    items: list[Item] = []
+    gold = 0
+    sources = []
+    if build.classes:
+        sources.append(("class", compendium.get("class", build.classes[0].key)))
+    if build.background:
+        sources.append(("background", compendium.get("background", build.background)))
+    for which, data in sources:
+        if not data:
+            continue
+        eq = data["equipment"]
+        if picks.get(which, "A") == "B":
+            gold += eq["B_gp"]
+            continue
+        gold += eq["A_gp"]
+        for key, qty in eq["A"]:
+            entry = compendium.get("item", key) if key.startswith("srd-2024_") else None
+            if entry:
+                item = inventory.item_from_entry(entry, str(uuid.uuid4()), qty)
+            else:
+                item = Item(id=str(uuid.uuid4()), name=key[:80], kind="gear", qty=qty)
+            items = inventory.stack(items, item)
+    training = (
+        set((compendium.get("class", build.classes[0].key) or {}).get("armor", []))
+        if build.classes
+        else set()
+    )
+    armor = [i for i in items if i.kind == "armor" and i.armor and i.armor.category in training]
+    best = max(armor, key=lambda i: i.armor.base if i.armor else 0, default=None)
+    two_handed = False
+    for i in items:
+        if i.weapon:
+            i.equipped = True
+            two_handed = two_handed or "two_handed" in i.weapon.properties
+    if best:
+        best.equipped = True
+    for i in items:
+        if i.kind == "shield" and "shield" in training:
+            i.equipped = True
+            break
+    del two_handed
+    out = sheet.model_copy(update={"inventory": items[:200]})
+    out.currency.gp += gold
+    return build5e.normalize(out)

@@ -3,6 +3,7 @@
 from app.game.server.actions import ActionsMixin
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import CaptureMixin
+from app.game.server.characters import CharactersMixin
 from app.game.server.combat import CombatMixin
 from app.game.server.flow import FlowMixin
 from app.game.server.journal import JournalMixin
@@ -20,6 +21,7 @@ class GameServer(
     SessionMixin,
     ObjectsMixin,
     JournalMixin,
+    CharactersMixin,
     SheetsMixin,
     CombatMixin,
     WorldMixin,
