@@ -147,11 +147,6 @@ CATALOG: tuple[Option, ...] = (
         "move).",
         True,
     ),
-)
-
-# Drafted switches, moved into CATALOG as their features are built.
-PLANNED: tuple[Option, ...] = (
-    # --- Automation ---------------------------------------------------------
     Option(
         "auto_apply",
         "Automation",
@@ -167,6 +162,11 @@ PLANNED: tuple[Option, ...] = (
             ("manual", "By hand"),
         ),
     ),
+)
+
+# Drafted switches, moved into CATALOG as their features are built.
+PLANNED: tuple[Option, ...] = (
+    # --- Automation ---------------------------------------------------------
     # --- Combat -------------------------------------------------------------
     # --- House rules ----------------------------------------------------------
     Option(

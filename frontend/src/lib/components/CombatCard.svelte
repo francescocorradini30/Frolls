@@ -50,6 +50,28 @@
   })
   const waiting = $derived(card.rows.filter((r) => r.outcome === 'pending'))
 
+  let menuFor = $state<string | null>(null)
+  const applyMode = $derived(store.option<string>('auto_apply'))
+
+  function canApply(r: CardRow): boolean {
+    if (store.isGm) return true
+    const o = r.token_id ? store.objects.get(r.token_id) : undefined
+    return applyMode === 'manual' && !!o && store.controls(o)
+  }
+
+  function editDamage(r: CardRow) {
+    menuFor = null
+    const raw = prompt(`Damage ${r.name} takes from this action`, String(r.taken ?? 0))
+    const n = Math.round(Number(raw))
+    if (raw !== null && Number.isFinite(n) && n >= 0 && r.token_id)
+      store.send({ type: 'combat.override', card_id: msg.id, target_id: r.token_id, damage: n })
+  }
+
+  function flip(r: CardRow) {
+    menuFor = null
+    if (r.token_id) store.send({ type: 'combat.override', card_id: msg.id, target_id: r.token_id, flip: true })
+  }
+
   function canRoll(r: CardRow): boolean {
     const o = r.token_id ? store.objects.get(r.token_id) : undefined
     return !!o && (store.isGm || store.controls(o))
@@ -129,6 +151,27 @@
           onclick={() => r.token_id && store.send({ type: 'combat.legendary_resistance', card_id: msg.id, target_id: r.token_id })}
           >◆ Resist ({r.lr} left)</button
         >
+      {/if}
+      {#if r.pending_apply}
+        <span class="dmg">≈{r.proposed}</span>
+        {#if canApply(r) && !undone}
+          <button class="rollbtn" onclick={() => r.token_id && store.send({ type: 'combat.apply_row', card_id: msg.id, target_id: r.token_id })}>Apply</button>
+        {:else}
+          <span class="mini pending">waiting for the GM</span>
+        {/if}
+      {/if}
+      {#if store.isGm && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss' || r.taken != null)}
+        <span class="gm-menu">
+          <button class="icon small" title="GM: change this result" aria-label="Change result" onclick={() => (menuFor = menuFor === r.token_id ? null : r.token_id)}>⋯</button>
+          {#if menuFor === r.token_id}
+            <span class="menu panel">
+              {#if r.taken != null}<button onclick={() => editDamage(r)}>Edit damage</button>{/if}
+              {#if card.kind === 'attack' && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss')}
+                <button onclick={() => flip(r)}>{r.outcome === 'miss' ? 'Make it a hit' : 'Make it a miss'}</button>
+              {/if}
+            </span>
+          {/if}
+        </span>
       {/if}
       {#if r.healed}<span class="heal">+{r.healed}{r.heal_kind === 'temp' ? ' temp' : ''}</span>{/if}
       {#if r.effect}<span class="effect">{r.effect}</span>{/if}
@@ -277,6 +320,36 @@
     font-size: 0.74rem;
     font-weight: 700;
     cursor: pointer;
+  }
+  .gm-menu {
+    position: relative;
+  }
+  .icon.small {
+    width: 20px;
+    height: 18px;
+    font-size: 0.7rem;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    white-space: nowrap;
+  }
+  .menu button {
+    border: none;
+    background: none;
+    text-align: left;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.78rem;
+  }
+  .menu button:hover {
+    background: var(--surface-3);
   }
   .lr {
     border: 1px solid var(--highlight);

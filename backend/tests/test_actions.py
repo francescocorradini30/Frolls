@@ -194,3 +194,29 @@ def test_attacking_spends_the_action_in_combat(client: TestClient, dice: FixedDi
         assert entry["used"]["action"] is True and entry["attacks"] == 1
         act(gm, actor, attack, target)
         assert server.game.turn_order[0]["used"]["action_extra"] == 1
+
+
+def test_gm_confirms_results_and_overrides_them(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        gm.send_json({"type": "game.options", "patch": {"auto_apply": "confirm"}})
+        recv(gm, "game")
+        dice.face = 10
+        msg = act(gm, "h", "sword", "g")
+        row = msg["roll"]["card"]["rows"][0]
+        assert row["proposed"] == 11 and gob_hp() == 12
+        gm.send_json({"type": "combat.apply_row", "card_id": msg["id"]})
+        row = next_card(gm, "chat.update")["roll"]["card"]["rows"][0]
+        assert row["taken"] == 11 and gob_hp() == 1
+
+        gm.send_json(
+            {"type": "combat.override", "card_id": msg["id"], "target_id": "g", "damage": 5}
+        )
+        row = next_card(gm, "chat.update")["roll"]["card"]["rows"][0]
+        assert row["taken"] == 5 and gob_hp() == 7
+        gm.send_json(
+            {"type": "combat.override", "card_id": msg["id"], "target_id": "g", "flip": True}
+        )
+        row = next_card(gm, "chat.update")["roll"]["card"]["rows"][0]
+        assert row["outcome"] == "miss" and gob_hp() == 12

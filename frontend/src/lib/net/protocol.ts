@@ -229,6 +229,9 @@ export interface CardRow {
   save?: AbilityKey
   dc?: number
   effect?: string
+  /** Waiting to be applied (apply mode "confirm" / "manual"): the damage proposed. */
+  proposed?: number
+  pending_apply?: unknown
   /** Legendary Resistance uses left (GM only, on a failed save). */
   lr?: number
   /** Multiattack: which attack this row is. */
@@ -620,6 +623,8 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.roll_rest'; card_id: number }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
   | { type: 'combat.start'; token_ids: string[] }
+  | { type: 'combat.apply_row'; card_id: number; target_id: string | null }
+  | { type: 'combat.override'; card_id: number; target_id: string; damage?: number | null; flip?: boolean }
   | { type: 'combat.begin' }
   | { type: 'combat.end' }
   | { type: 'combat.initiative_roll'; token_id: string; mode: RollMode }

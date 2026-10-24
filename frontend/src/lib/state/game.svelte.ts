@@ -190,6 +190,9 @@ export class GameStore {
   compendiumResults = $state<CompendiumItem[]>([])
   compendiumEntry = $state<CompendiumEntry | null>(null)
 
+  /** GM: actions are hidden from the players (only their results show on the map). */
+  hiddenActions = $state(false)
+
   /** Reactions offered by the server (opportunity attacks): never stored, they expire. */
   prompts = $state<CombatPrompt[]>([])
 
@@ -818,7 +821,7 @@ export class GameStore {
       targets: targets.map((id) => ({ id, cover: opts.cover?.[id] ?? 0 })),
       point: opts.point ?? null,
       mode: opts.mode ?? 'normal',
-      hidden: opts.hidden ?? false,
+      hidden: opts.hidden ?? (this.isGm && this.hiddenActions),
       reaction: opts.reaction ?? false,
     })
   }

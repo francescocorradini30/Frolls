@@ -797,6 +797,25 @@ class CombatLegendaryResistance(_Msg):
     target_id: Id
 
 
+class CombatApplyRow(_Msg):
+    """Apply a result that waits on a card (apply mode "confirm" or "manual")."""
+
+    type: Literal["combat.apply_row"]
+    card_id: Annotated[int, Field(ge=1)]
+    # None: every waiting row of the card.
+    target_id: Id | None = None
+
+
+class CombatOverride(_Msg):
+    """GM: change the damage a target took on a card, or flip hit and miss."""
+
+    type: Literal["combat.override"]
+    card_id: Annotated[int, Field(ge=1)]
+    target_id: Id
+    damage: Annotated[int, Field(ge=0, le=9999)] | None = None
+    flip: bool = False
+
+
 class CombatAddDamage(_Msg):
     """Extra damage on a hit of a card (Sneak Attack, Smite, Hex...): doubled on a critical."""
 
@@ -830,6 +849,8 @@ ClientMessage = Annotated[
     | CombatBegin
     | CombatEnd
     | CombatInitiativeRoll
+    | CombatApplyRow
+    | CombatOverride
     | PageView
     | PageCreate
     | PageUpdate

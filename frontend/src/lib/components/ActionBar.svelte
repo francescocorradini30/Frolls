@@ -310,6 +310,12 @@
       </div>
     {/if}
 
+    {#if store.isGm}
+      <button class="btn small" class:active-toggle={store.hiddenActions} aria-pressed={store.hiddenActions}
+        title="Hidden actions: the cards go to you only (players still see what happens on the map)"
+        onclick={() => (store.hiddenActions = !store.hiddenActions)}>{store.hiddenActions ? '🙈' : '👁'}</button>
+    {/if}
+
     {#if myTurn}
       <button class="btn small primary end" onclick={endTurn} title="End my turn (Ctrl+Enter)">End turn ⏎</button>
     {/if}
@@ -475,6 +481,10 @@
   }
   .spell.dim {
     opacity: 0.55;
+  }
+  .active-toggle {
+    border-color: var(--highlight);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--highlight) 40%, transparent);
   }
   .bonus-toggle {
     font-size: 0.75rem;

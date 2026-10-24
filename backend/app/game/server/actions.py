@@ -954,7 +954,16 @@ class ActionsMixin(ServerBase):
         critical: bool,
     ) -> None:
         """Damage parts to a target, with its defenses, concentration and death; fills the
-        card row."""
+        card row. With results applied by the GM (or by hand), only remembered on the row."""
+        if self.option_or("auto_apply", "auto") != "auto" and not row.get("applying"):
+            row["pending_apply"] = {
+                "parts": [list(x) for x in parts],
+                "half": half,
+                "crit": critical,
+            }
+            total, _ = damage5e.adjust(sum(a for a, _ in parts), None, damage5e.Defenses(), half)
+            row["proposed"] = total
+            return
         health, defenses = self._health(target)
         out = damage5e.apply_parts(health, parts, defenses, half, critical)
         name = target.props.get("name") or "Token"
@@ -970,6 +979,123 @@ class ActionsMixin(ServerBase):
         await self._concentration_save(self.objects[target.id], out.taken)
         if was:
             row["conc"] = "kept" if self.objects[target.id].props.get("concentrating") else "lost"
+
+    # --- GM control ------------------------------------------------------------------
+
+    async def on_combat_apply_row(self, conn: Connection, msg: p.CombatApplyRow) -> None:
+        """Apply a result that waits on a card: the GM ("after the GM confirms"), or anyone
+        who controls the target ("by hand")."""
+        player = conn.player
+        assert player is not None
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        targets = [
+            r for r in rows if r.get("pending_apply") and (msg.target_id in (None, r["token_id"]))
+        ]
+        if not targets:
+            raise GameError("nothing waits to be applied on this card")
+        manual = self.option_or("auto_apply", "auto") == "manual"
+        for r in targets:
+            obj = self.objects.get(r["token_id"] or "")
+            if not (player.is_gm or (manual and obj and permissions.controls(player, obj))):
+                raise GameError("only the GM applies these results")
+        async with self._action("combat.apply_row", f"applied {card['action']}", True) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            for r in targets:
+                obj = self.objects.get(r["token_id"] or "")
+                pending = r.pop("pending_apply")
+                r.pop("proposed", None)
+                if obj is None:
+                    continue
+                r["applying"] = True
+                parts = [(int(a), str(t)) for a, t in pending["parts"]]
+                await self._hurt(obj, r, parts, pending["half"], pending["crit"])
+                r.pop("applying", None)
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        card["rows"] = rows
+        card["notes"] = [*card.get("notes", []), *notes]
+        if self.seq == seq:
+            card["seqs"] = [*card.get("seqs", []), seq]
+        roll["card"] = card
+        await self._save_card(row, roll)
+
+    async def on_combat_override(self, conn: Connection, msg: p.CombatOverride) -> None:
+        """GM: change what a card did to a target: the damage taken, or hit / miss. The change
+        is one more step of the card (its Undo takes everything back)."""
+        self._require_gm(conn)
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        r = next((x for x in rows if x.get("token_id") == msg.target_id), None)
+        target = self.objects.get(msg.target_id)
+        if r is None or target is None:
+            raise GameError("this target is not on the card")
+        name = target.props.get("name") or "Token"
+        async with self._action(
+            "combat.override", f"GM changed {card['action']} on {name}", True
+        ) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            if msg.flip:
+                hit = r.get("outcome") in ("hit", "critical hit")
+                if hit:
+                    await self._take_back(target, r)
+                    r["outcome"] = "miss"
+                else:
+                    sheet = self._sheet_for_token(self.objects.get(card.get("actor_id") or ""))
+                    attack = next(
+                        (a for a in (sheet.attacks if sheet else []) if a.name == card["action"]),
+                        None,
+                    )
+                    if attack is None:
+                        raise GameError("the attack is no longer on the sheet")
+                    parts = resolve.roll_parts(
+                        sheet5e.damage_parts(sheet, attack),
+                        False,
+                        "double",
+                        _roll,  # type: ignore[arg-type]
+                    )
+                    r["damage"] = [
+                        {"formula": d.formula, "type": d.type, "total": d.total} for d in parts
+                    ]
+                    r["outcome"] = "hit"
+                    await self._hurt(target, r, [(d.total, d.type) for d in parts], False, False)
+            elif msg.damage is not None:
+                taken = int(r.get("taken") or 0)
+                delta = msg.damage - taken
+                health, _ = self._health(target)
+                kind = "damage" if delta > 0 else "healing"
+                out = damage5e.apply(health, kind, abs(delta))
+                if delta:
+                    await self._write_health(target, out, f"GM changed the damage to {name}")
+                r["taken"] = msg.damage
+                self._row_health(self.objects[target.id], r)
+            r["notes"] = [*r.get("notes", []), "changed by the GM"]
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        card["rows"] = rows
+        card["notes"] = [*card.get("notes", []), *notes]
+        if self.seq == seq:
+            card["seqs"] = [*card.get("seqs", []), seq]
+        roll["card"] = card
+        await self._save_card(row, roll)
+
+    async def _take_back(self, target: MapObject, row: dict[str, Any]) -> None:
+        """Undo a row's damage by hand: heal what it took and lift what it added."""
+        taken = int(row.get("taken") or 0)
+        if taken:
+            health, _ = self._health(target)
+            out = damage5e.apply(health, "healing", taken)
+            out.removed |= set(row.get("added") or [])
+            await self._write_health(target, out, "damage taken back")
+        row["taken"], row["added"] = 0, []
+        row["damage"] = []
+        self._row_health(self.objects[target.id], row)
 
     def _row_health(self, target: MapObject, row: dict[str, Any]) -> None:
         health, _ = self._health(self.objects[target.id])
