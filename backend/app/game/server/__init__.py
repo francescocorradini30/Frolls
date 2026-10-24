@@ -6,6 +6,7 @@ from app.game.server.capture import CaptureMixin
 from app.game.server.characters import CharactersMixin
 from app.game.server.combat import CombatMixin
 from app.game.server.flow import FlowMixin
+from app.game.server.homebrew import HomebrewMixin
 from app.game.server.journal import JournalMixin
 from app.game.server.messaging import MessagingMixin
 from app.game.server.objects import ObjectsMixin
@@ -25,6 +26,7 @@ class GameServer(
     SheetsMixin,
     CombatMixin,
     WorldMixin,
+    HomebrewMixin,
     MessagingMixin,
 ):
     """Authoritative state of the game and the handler of every client message."""

@@ -167,6 +167,9 @@
           <option value="">— token —</option>
           {#each receivers as t (t.id)}<option value={t.id}>{t.props.name || 'Token'}</option>{/each}
         </select></label>
+      {#if store.isGm}
+        <button class="btn small" onclick={() => store.saveHomebrew('item', item.name, $state.snapshot(item) as unknown as Record<string, unknown>)}>Save to homebrew</button>
+      {/if}
       <button class="btn small danger" onclick={() => patch((s) => (s.inventory = s.inventory.filter((x) => x.id !== item.id)))}>Delete</button>
     </div>
   {/if}
@@ -233,7 +236,7 @@
           {#each store.itemResults as r (r.key)}
             <div class="result">
               <span class="icon" aria-hidden="true">{ICON[r.kind ?? 'gear']}</span>
-              <span class="name">{r.name}{#if r.rarity}<small class="rarity">{r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
+              <span class="name">{#if r.homebrew}<span title="Homebrew">🏠 </span>{/if}{r.name}{#if r.rarity}<small class="rarity">{r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
               {#if r.bases}
                 <select value={bases[r.key] ?? ''} aria-label={`Base item for ${r.name}`}
                   onchange={(e) => (bases = { ...bases, [r.key]: e.currentTarget.value })}>

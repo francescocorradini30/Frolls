@@ -4,7 +4,8 @@
 
   const CRS = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))]
 
-  let kind = $state<CompendiumKind>('monster')
+  // Monsters are the GM's; players start on spells.
+  let kind = $state<CompendiumKind | 'homebrew'>(store.isGm ? 'monster' : 'spell')
   let query = $state('')
   let cr = $state('')
   let level = $state('')
@@ -15,7 +16,9 @@
   $effect(() => {
     const args = [kind, query, cr, level] as const
     clearTimeout(timer)
+    if (args[0] === 'homebrew') return
     timer = setTimeout(() => {
+      if (args[0] === 'homebrew') return
       store.searchCompendium(args[0], args[1], args[0] === 'monster' && args[2] ? args[2] : null,
         args[0] === 'spell' && args[3] !== '' ? Number(args[3]) : null)
     }, 180)
@@ -25,7 +28,9 @@
   // Characters with a 5e sheet I may change: where a spell can go.
   const sheets = $derived(store.characters.filter((c) => c.sheet && store.canEditCharacter(c)))
 
-  function choose(k: CompendiumKind) {
+  const ICON = { item: '🎒', spell: '✨', monster: '🐉' } as const
+
+  function choose(k: CompendiumKind | 'homebrew') {
     kind = k
     store.compendiumEntry = null
   }
@@ -43,8 +48,9 @@
 
 <div class="compendium">
   <div class="seg" role="tablist">
-    <button class:on={kind === 'monster'} role="tab" aria-selected={kind === 'monster'} onclick={() => choose('monster')}>Monsters</button>
+    {#if store.isGm}<button class:on={kind === 'monster'} role="tab" aria-selected={kind === 'monster'} onclick={() => choose('monster')}>Monsters</button>{/if}
     <button class:on={kind === 'spell'} role="tab" aria-selected={kind === 'spell'} onclick={() => choose('spell')}>Spells</button>
+    {#if store.isGm}<button class:on={kind === 'homebrew'} role="tab" aria-selected={kind === 'homebrew'} onclick={() => choose('homebrew')}>🏠 Homebrew</button>{/if}
   </div>
 
   {#if entry}
@@ -83,7 +89,7 @@
         {/if}
       {/if}
     </div>
-  {:else}
+  {:else if kind !== 'homebrew'}
     <div class="filters">
       <input type="search" placeholder={kind === 'monster' ? 'Search monsters' : 'Search spells'} bind:value={query}
         aria-label="Search the compendium" />
@@ -104,14 +110,29 @@
       {#each store.compendiumResults as item (item.key)}
         <li>
           <button class="result" draggable={kind === 'monster' && store.isGm} ondragstart={(e) => drag(e, item.key)}
-            onclick={() => store.openCompendium(kind, item.key)}
+            onclick={() => kind !== 'homebrew' && store.openCompendium(kind, item.key)}
             title={kind === 'monster' && store.isGm ? 'Open · drag onto the map to place it' : 'Open'}>
-            <span class="name">{item.name}</span>
+            <span class="name">{#if item.homebrew}<span title="Homebrew">🏠 </span>{/if}{item.name}</span>
             <small class="muted">{kind === 'monster' ? `CR ${item.cr} · ${item.type}` : item.level === 0 ? 'cantrip' : `level ${item.level}`}</small>
           </button>
         </li>
       {:else}
         <li class="muted empty">Nothing found.</li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if kind === 'homebrew'}
+    <ul class="results">
+      {#each store.homebrew as h (h.key)}
+        <li class="hb">
+          <span class="name">{ICON[h.kind]} {h.name}</span>
+          <button class="mini" title={h.visible ? 'Players can find it: click to hide' : 'Hidden from players: click to show'}
+            aria-pressed={h.visible} onclick={() => store.saveHomebrew(h.kind, h.name, null, { key: h.key, visible: !h.visible })}>{h.visible ? '👁' : '🚫'}</button>
+          <button class="mini" title="Delete" aria-label={`Delete ${h.name}`} onclick={() => store.send({ type: 'homebrew.remove', key: h.key })}>🗑</button>
+        </li>
+      {:else}
+        <li class="muted empty">No homebrew yet. Save items, spells and NPCs with "Save to homebrew".</li>
       {/each}
     </ul>
   {/if}
@@ -158,6 +179,20 @@
   }
   .filters select {
     width: 110px;
+  }
+  .hb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .hb .name {
+    flex: 1;
+  }
+  .mini {
+    border: none;
+    background: none;
+    cursor: pointer;
   }
   .results {
     list-style: none;

@@ -43,6 +43,7 @@ import type {
   SheetUse,
   BuildInput,
   BuildPreview,
+  HomebrewEntry,
   CompendiumCatalog,
 } from '../net/protocol'
 import { GameSocket, type ConnectionStatus } from '../net/socket'
@@ -203,6 +204,8 @@ export class GameStore {
   /** Rules texts by ref (features, traits, feats, items), fetched once. */
   ruleTexts = $state<Record<string, string>>({})
   private textsAsked = new Set<string>()
+  /** The game's homebrew (the GM sees all of it). */
+  homebrew = $state<HomebrewEntry[]>([])
   /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
   wizardFor = $state<string | null>(null)
   catalog = $state<CompendiumCatalog | null>(null)
@@ -366,6 +369,7 @@ export class GameStore {
         this.me = msg.you
         this.options = msg.options
         this.catalogV = msg.catalog_v
+        this.homebrew = msg.homebrew ?? []
         this.game = msg.game
         this.emit('turn')
         this.players = msg.players
@@ -508,6 +512,12 @@ export class GameStore {
         break
       case 'char.roll_abilities.result':
         this.rolledScores = msg.values
+        break
+      case 'homebrew.list':
+        this.homebrew = msg.entries
+        break
+      case 'homebrew.saved':
+        this.toast('Saved to homebrew')
         break
       case 'char.built':
         this.wizardFor = null
@@ -1099,6 +1109,10 @@ export class GameStore {
       build,
       place: opts.place && this.page && !opts.characterId ? { page_id: this.page.id, x: at.x, y: at.y } : null,
     })
+  }
+
+  saveHomebrew(kind: HomebrewEntry['kind'], name: string, data: Record<string, unknown> | null, opts: { key?: string; visible?: boolean } = {}): void {
+    this.send({ type: 'homebrew.save', kind, name, data, key: opts.key ?? null, visible: opts.visible ?? false })
   }
 
   levelUp(characterId: string, classKey: string, hp: 'average' | 'roll', choices: Record<string, string[]>): void {

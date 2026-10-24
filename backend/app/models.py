@@ -21,6 +21,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -238,6 +239,25 @@ class Deck(Base):
     hands: Mapped[dict[str, list[str]]] = mapped_column(JSONB, default=dict)
     # {show_players, players_draw}
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class Homebrew(Base):
+    """A game's own item, spell or monster, searched together with the SRD compendium."""
+
+    __tablename__ = "homebrew"
+    __table_args__ = (UniqueConstraint("game_id", "key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    game_id: Mapped[int] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    # "hb-<uuid>": compendium refs on sheets point to it like SRD keys.
+    key: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(80))
+    # Item / Spell / Sheet (monster), validated by the server.
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Players can find it in their searches.
+    visible: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[str | None] = mapped_column(String(36))
 
 
 class Asset(Base):

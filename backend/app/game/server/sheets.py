@@ -7,7 +7,6 @@ from typing import Any
 
 from sqlalchemy import update
 
-from app import compendium
 from app.dice import DiceError
 from app.dice import roll as dice_roll
 from app.game import chat, permissions
@@ -681,7 +680,7 @@ class SheetsMixin(ServerBase):
         if msg.item is not None:
             item = msg.item.model_copy(update={"id": new_id, "qty": msg.qty})
         elif msg.ref:
-            entry = compendium.get("item", msg.ref)
+            entry = self._entry("item", msg.ref, player)
             if entry is None:
                 raise GameError("not in the compendium")
             bases = entry.get("bases") or []
@@ -689,7 +688,7 @@ class SheetsMixin(ServerBase):
             if len(bases) > 1 or msg.base:
                 if msg.base not in bases:
                     raise GameError(f"pick the base item for {entry['name']}")
-                base = compendium.get("item", msg.base)
+                base = self._entry("item", msg.base, player)
             item = inventory.item_from_entry(entry, new_id, msg.qty, base)
         else:
             raise GameError("nothing to add")

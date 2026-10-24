@@ -49,6 +49,7 @@ from app.models import (
     Deck,
     Event,
     Game,
+    Homebrew,
     JournalFolder,
     Macro,
     MapObject,
@@ -114,6 +115,7 @@ class ServerBase:
         self.macros: dict[str, Macro] = {}
         self.tables: dict[str, RollableTable] = {}
         self.decks: dict[str, Deck] = {}
+        self.homebrew: dict[str, Homebrew] = {}
         self.assets: dict[str, Asset] = {}
         self.connections: set[Connection] = set()
         self.lock = asyncio.Lock()
@@ -196,6 +198,10 @@ class ServerBase:
             }
             self.assets = {
                 a.id: a for a in await s.scalars(select(Asset).where(Asset.game_id == game.id))
+            }
+            self.homebrew = {
+                h.key: h
+                for h in await s.scalars(select(Homebrew).where(Homebrew.game_id == game.id))
             }
             self.seq = (
                 await s.scalar(select(func.max(Event.seq)).where(Event.game_id == game.id)) or 0

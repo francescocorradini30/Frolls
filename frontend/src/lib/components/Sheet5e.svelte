@@ -438,6 +438,9 @@
             </span></label>
           <label class="wide">Description <textarea rows="2" maxlength="4000" value={s.description}
             onchange={(e) => setSpell(s.id, (x) => (x.description = e.currentTarget.value))}></textarea></label>
+          {#if store.isGm}
+            <button class="btn small" onclick={() => store.saveHomebrew('spell', s.name, $state.snapshot(s) as unknown as Record<string, unknown>)}>Save to homebrew</button>
+          {/if}
           <button class="btn small danger" onclick={() => patch((sh) => (sh.spells = sh.spells.filter((x) => x.id !== s.id)))}>Remove</button>
         </div>
       {/if}

@@ -126,6 +126,7 @@ class SessionMixin(ServerBase):
                 "resumed": resume is not None,
                 "options": options.catalog(),
                 "catalog_v": compendium.catalog_version(),
+                "homebrew": self._homebrew_for(player),
             }
         )
         if resume:

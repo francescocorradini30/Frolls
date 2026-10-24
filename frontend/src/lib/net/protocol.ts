@@ -630,6 +630,14 @@ export interface SheetDerived {
   pending: number
 }
 
+/** A homebrew entry of the game (players get only the visible ones). */
+export interface HomebrewEntry {
+  key: string
+  kind: 'item' | 'spell' | 'monster'
+  name: string
+  visible: boolean
+}
+
 /** What the creation wizard chose (mirror of BuildInput in backend/app/game/protocol.py). */
 export interface BuildInput {
   classes: { key: string; subclass: string; level: number }[]
@@ -722,6 +730,8 @@ export interface CompendiumItem {
   kind?: SheetItem['kind']
   rarity?: string | null
   attunement?: boolean
+  /** A game's own entry (homebrew), not from the SRD. */
+  homebrew?: boolean
   /** Base item keys of a variant to choose from (a +1 Weapon); null = none to choose. */
   bases?: string[] | null
 }
@@ -931,6 +941,8 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'fog.reset'; page_id: string; mode: 'reveal' | 'hide' }
   | { type: 'compendium.search'; rid?: string; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; category?: string | null; rarity?: string | null; limit?: number }
   | { type: 'compendium.texts'; rid?: string; refs: string[] }
+  | { type: 'homebrew.save'; rid?: string; kind: 'item' | 'spell' | 'monster'; key?: string | null; name: string; data?: Record<string, unknown> | null; visible?: boolean }
+  | { type: 'homebrew.remove'; key: string }
   | { type: 'item.add'; character_id?: string | null; token_id?: string | null; ref?: string | null; base?: string | null; item?: SheetItem | null; qty?: number }
   | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id: string }
   | { type: 'char.build'; rid?: string; id?: string | null; character_id?: string | null; name?: string | null; avatar?: string | null; build: BuildInput; place?: { page_id: string; x: number; y: number } | null }
@@ -1000,6 +1012,7 @@ export type ServerMessage = { seq?: number } & (
       options: GameOption[]
       /** Version of GET /api/compendium/catalog (cache key). */
       catalog_v: string
+      homebrew: HomebrewEntry[]
     }
   | { type: 'page.snapshot'; page: Page; objects: MapObject[] }
   /** Answer to a resume: only the objects changed since, and the ids gone. */
@@ -1053,6 +1066,8 @@ export type ServerMessage = { seq?: number } & (
   | ({ type: 'char.build_preview.result' } & BuildPreview)
   | { type: 'char.roll_abilities.result'; rid?: string; values: number[] }
   | { type: 'char.built'; rid?: string; character_id: string }
+  | { type: 'homebrew.list'; entries: HomebrewEntry[] }
+  | { type: 'homebrew.saved'; rid?: string; key: string }
   /** The message needs a target token, or answers to roll queries, before it can go out. */
   | { type: 'chat.needs'; rid?: string; target: boolean; queries: Query[] }
 )

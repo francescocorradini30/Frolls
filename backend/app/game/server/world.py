@@ -94,9 +94,13 @@ class WorldMixin(ServerBase):
     async def on_compendium_search(self, conn: Connection, msg: p.CompendiumSearch) -> None:
         if msg.kind == "monster":
             self._require_gm(conn)
+        player = conn.player
+        assert player is not None
         results = compendium.search(
             msg.kind, msg.query, msg.limit, msg.cr, msg.level, msg.category, msg.rarity
         )
+        if msg.kind in ("item", "spell", "monster"):
+            results = self._homebrew_results(player, msg.kind, msg.query) + results
         conn.send(
             {"type": "compendium.results", "rid": msg.rid, "kind": msg.kind, "items": results}
         )
@@ -104,19 +108,23 @@ class WorldMixin(ServerBase):
     async def on_compendium_get(self, conn: Connection, msg: p.CompendiumGet) -> None:
         if msg.kind == "monster":
             self._require_gm(conn)
-        item = compendium.get(msg.kind, msg.key)
+        item = self._entry(msg.kind, msg.key, conn.player)
         if item is None:
             raise GameError("not in the compendium")
         conn.send({"type": "compendium.entry", "kind": msg.kind, "entry": item})
 
     async def on_compendium_texts(self, conn: Connection, msg: p.CompendiumTexts) -> None:
         texts = compendium.texts(msg.refs)
+        for ref in msg.refs:
+            h = self.homebrew.get(ref)
+            if h is not None and conn.player and self._sees_homebrew(conn.player, h):
+                texts[ref] = h.data.get("notes") or h.data.get("description") or ""
         conn.send({"type": "compendium.texts.result", "rid": msg.rid, "texts": texts})
 
     async def _monster_character(self, key: str) -> Character:
         """The journal entry of a compendium monster: reused if it exists, else created in the
         "SRD monsters" folder."""
-        item = compendium.get("monster", key)
+        item = self._entry("monster", key)
         if item is None:
             raise GameError("not in the compendium")
         for c in self.characters.values():
@@ -135,6 +143,8 @@ class WorldMixin(ServerBase):
             self.folders[folder.id] = folder
             self._broadcast_folders([folder], [])
         sheet = Sheet.model_validate(item["sheet"]).model_dump()
+        # Placing it again reuses this journal entry (found by its source key).
+        sheet["source"] = key
         character = Character(
             id=str(uuid.uuid4()),
             game_id=self.game_id,
@@ -196,7 +206,7 @@ class WorldMixin(ServerBase):
         player = conn.player
         assert player is not None
         character, sheet = self._sheet_of(player, msg.character_id)
-        item = compendium.get("spell", msg.key)
+        item = self._entry("spell", msg.key, player)
         if item is None:
             raise GameError("not in the compendium")
         data = sheet.model_dump()

@@ -623,6 +623,24 @@ class CharLevelUp(_Msg):
     ] = {}
 
 
+class HomebrewSave(_Msg):
+    """GM: add (no key) or edit a homebrew item, spell or monster (validated by kind)."""
+
+    type: Literal["homebrew.save"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    kind: Literal["item", "spell", "monster"]
+    key: Annotated[str, Field(max_length=80)] | None = None
+    name: Annotated[str, Field(max_length=80)]
+    # None with a key: keep the data (renaming or showing it to the players).
+    data: dict[str, Any] | None = None
+    visible: bool = False
+
+
+class HomebrewRemove(_Msg):
+    type: Literal["homebrew.remove"]
+    key: Annotated[str, Field(max_length=80)]
+
+
 class ItemAdd(_Msg):
     """Add an item to a character: from the compendium (`ref`, `base` for variants such as
     "+1 Weapon") or a custom one (`item`). Target: the character, or the one a token represents."""
@@ -1002,6 +1020,8 @@ ClientMessage = Annotated[
     | CompendiumGet
     | CompendiumTexts
     | ItemAdd
+    | HomebrewSave
+    | HomebrewRemove
     | CharBuild
     | CharBuildPreview
     | CharRollAbilities

@@ -172,6 +172,10 @@
           <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Build this character with the SRD classes">Build…</button>
         {/if}
       {/if}
+      {#if tab === 'sheet' && character.sheet?.kind === 'npc' && store.isGm}
+        <button class="btn small" title="Reuse this NPC in this game's compendium"
+          onclick={() => store.saveHomebrew('monster', name.trim() || character.name, $state.snapshot(character.sheet) as unknown as Record<string, unknown>)}>Save to homebrew</button>
+      {/if}
       {#if tab === 'sheet' && character.sheet && editable}
         <button class="icon-btn" class:on={editing} aria-pressed={editing} title={editing ? 'Back to play mode (E)' : 'Edit the sheet (E)'}
           aria-label="Edit mode" onclick={toggleEdit}>✎</button>
