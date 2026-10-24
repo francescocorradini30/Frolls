@@ -179,6 +179,8 @@ export class GameStore {
   openCharacterId = $state<string | null>(null)
   /** GM: tokens the Request roll dialog asks (null: closed). */
   rollRequestFor = $state<string[] | null>(null)
+  /** GM: the Award dialog (null: closed), prefilled with characters and XP. */
+  awardFor = $state<{ characterIds: string[]; xp: number } | null>(null)
   /** Token the sheet was opened from (its own HP and monster state show). */
   openTokenId = $state<string | null>(null)
   /** GM: journal character whose name the chat uses; null = my own name. */
@@ -843,6 +845,10 @@ export class GameStore {
           token_id: arg(3),
           target_ids: (args[4] ?? '').split(',').filter(Boolean),
         })
+      } else if (name === 'award') {
+        // !award <xp> <character,ids>
+        if (!this.isGm) this.toast('Only the GM hands out rewards')
+        else this.awardFor = { xp: Number(args[0]) || 0, characterIds: (args[1] ?? '').split(',').filter(Boolean) }
       } else if (name === 'deathsave') {
         this.sheetRoll(args[0], 'death_save')
       } else if (name === 'apply') {

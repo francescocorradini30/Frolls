@@ -61,6 +61,18 @@
   }
 
   const editable = $derived(store.canEditCharacter(character))
+  /** Why Level up is not allowed now ('' = allowed): level 20, or the game's advancement rule. */
+  const levelBlock = $derived.by(() => {
+    const sh = character.sheet
+    if (!sh) return 'No sheet'
+    if (sh.level >= 20) return 'Already level 20'
+    if (store.isGm) return ''
+    const rule = store.option<string>('advancement')
+    const next = character.derived?.xp_next
+    if (rule === 'xp' && next != null && sh.xp < next) return `Needs ${next} XP (has ${sh.xp})`
+    if (rule === 'milestone' && !(sh.levels_granted ?? 0)) return 'The GM has not granted a level yet'
+    return ''
+  })
   const players = $derived(store.players.filter((p) => !p.is_gm))
 
   /** Folders as indented paths, for the folder picker. */
@@ -166,7 +178,8 @@
           <button class="badge warn" title="Choices still to make" onclick={() => (store.wizardFor = character.id)}>⚠ {character.derived.pending} to choose</button>
         {/if}
         {#if character.sheet.build?.classes?.length}
-          <button class="btn small" onclick={() => (levelUp = !levelUp)} disabled={character.sheet.level >= 20}>Level up</button>
+          <button class="btn small" class:ready={levelBlock === '' && store.option('advancement') !== 'free'}
+            onclick={() => (levelUp = !levelUp)} disabled={!!levelBlock} title={levelBlock || 'Level up'}>Level up</button>
           <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Change the build choices">Rebuild</button>
         {:else}
           <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Build this character with the SRD classes">Build…</button>
@@ -358,6 +371,10 @@
 </div>
 
 <style>
+  .btn.ready {
+    border-color: var(--success);
+    box-shadow: 0 0 10px var(--success);
+  }
   .backdrop {
     position: fixed;
     inset: 0;

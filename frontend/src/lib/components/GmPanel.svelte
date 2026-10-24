@@ -207,6 +207,8 @@
         <span class="muted">{selected.length ? `${selected.length} selected` : 'All PCs'}</span>
         <button class="btn small primary" onclick={requestRoll} disabled={!targets.some((r) => r.tokenId)}
           title="Ask a check or a save (Shift+G on the map)">🎲 Request roll</button>
+        <button class="btn small" onclick={() => (store.awardFor = { characterIds: targets.map((r) => r.c.id), xp: 0 })}
+          title="XP, levels, coins and items">🏆 Award</button>
         <button class="btn small" onclick={() => rest('short')} title="Short rest for these characters">Short rest</button>
         <button class="btn small" onclick={() => rest('long')} title="Long rest for these characters">Long rest</button>
       </footer>

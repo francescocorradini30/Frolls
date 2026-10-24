@@ -92,7 +92,9 @@ def test_validation_errors() -> None:
     buy = b.quick_build("fighter", 1)
     buy.method = "buy"
     assert b.validate(buy) == []  # the standard array costs exactly 27 points
-    buy.base_scores = buy.base_scores.model_copy(update={"str": 15, "dex": 15, "con": 15, "int": 15})
+    buy.base_scores = buy.base_scores.model_copy(
+        update={"str": 15, "dex": 15, "con": 15, "int": 15}
+    )
     ids = {e["choice_id"] for e in b.validate(buy)}
     assert "abilities" in ids
 

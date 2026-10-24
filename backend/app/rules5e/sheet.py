@@ -401,6 +401,8 @@ class Sheet(BaseModel):
     currency: Currency = Currency()
     heroic_inspiration: bool = False
     xp: Annotated[int, Field(ge=0, le=10_000_000)] = 0
+    # Levels the GM granted (milestone advancement), used up by Level up.
+    levels_granted: Annotated[int, Field(ge=0, le=20)] = 0
     alignment: Text = ""
     senses: Text = ""
     languages: Annotated[str, Field(max_length=300)] = ""

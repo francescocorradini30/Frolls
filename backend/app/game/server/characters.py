@@ -16,6 +16,7 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.models import Character, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import inventory
+from app.rules5e.class_rules import XP_TABLE
 from app.rules5e.data import SIZES
 from app.rules5e.sheet import Build, Item, Sheet
 
@@ -210,6 +211,11 @@ class CharactersMixin(ServerBase):
             raise GameError("level up works on characters made with the builder")
         if sheet.level >= 20:
             raise GameError("already level 20")
+        advancement = self.option_or("advancement", "free")
+        if not player.is_gm and advancement == "xp" and sheet.xp < XP_TABLE[sheet.level]:
+            raise GameError(f"{character.name} needs {XP_TABLE[sheet.level]} XP to level up")
+        if not player.is_gm and advancement == "milestone" and sheet.levels_granted < 1:
+            raise GameError("the GM has not granted a level yet")
         rule = self.option_or("hp_on_level", "average")
         if not player.is_gm and rule != "choice" and msg.hp != rule:
             raise GameError(f"hit points this game: {rule}")
@@ -226,6 +232,8 @@ class CharactersMixin(ServerBase):
         if errors := build5e.validate(out.build):
             raise GameError(errors[0]["message"])
         gained = out.hp.max - sheet.hp.max
+        if advancement == "milestone" and sheet.levels_granted:
+            out.levels_granted = sheet.levels_granted - 1
         async with self._commit(
             "char.level_up", f'"{character.name}" reached level {out.level}'
         ) as s:

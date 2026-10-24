@@ -259,6 +259,13 @@ class FlowMixin(ServerBase):
         if xp:
             share = f" ({xp // len(party)} each for {len(party)})" if party else ""
             fields.append(["XP", f"{xp}{share}"])
+            pcs = {
+                o.props.get("represents")
+                for e in party
+                if (o := self.objects.get(e.get("object_id") or "")) and o.props.get("represents")
+            }
+            if pcs:
+                fields.append(["", f"[🏆 Award XP](!award {xp} {','.join(sorted(pcs))})"])
         template = {"name": "default", "title": "Combat over", "fields": fields}
         await self._post_chat(
             player, "Frolls", "", {"main": None, "inline": [], "template": template}

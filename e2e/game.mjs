@@ -1247,6 +1247,16 @@ await gm.evaluate((t) => window.__store.requestCheck([t], 'skill', 'insight', 10
 await gm.waitForFunction(() => window.__store.chat.findLast((m) => m.roll?.card?.kind === 'check')?.roll.card.check.mode === 'blind', null, { timeout: 3000 }).catch(() => {})
 check('a blind check never reaches the player', await pl.evaluate(() => !window.__store.chat.some((m) => m.roll?.card?.check?.mode === 'blind')))
 
+// Awards: XP advancement gates Level up; the GM's award unlocks it.
+await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'xp' } }))
+await gm.evaluate((id) => { window.__store.awardFor = { characterIds: [id], xp: 300 } }, miraId)
+const award = gm.getByRole('dialog', { name: 'Award' })
+await award.getByLabel('gp').fill('10')
+await award.getByRole('button', { name: 'Award', exact: true }).click()
+await pl.waitForFunction((id) => window.__store.character(id)?.sheet?.xp === 300, miraId, { timeout: 3000 }).catch(() => {})
+check('an award gives XP and coins to the character', await pl.evaluate((id) => { const sh = window.__store.character(id)?.sheet; return sh?.xp === 300 && sh.currency.gp >= 10 }, miraId))
+await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'free' } }))
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

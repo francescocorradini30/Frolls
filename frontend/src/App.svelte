@@ -11,6 +11,7 @@
   import TopBar from './lib/components/TopBar.svelte'
   import TurnTracker from './lib/components/TurnTracker.svelte'
   import RollRequest from './lib/components/RollRequest.svelte'
+  import AwardDialog from './lib/components/AwardDialog.svelte'
   import type { Tab } from './lib/components/Sidebar.svelte'
   import { store } from './lib/state/game.svelte'
   import { clearIdentity, loadIdentity, saveIdentity, type Identity } from './lib/state/identity'
@@ -110,6 +111,9 @@
   {/if}
   {#if store.rollRequestFor}
     <RollRequest tokenIds={store.rollRequestFor} onClose={() => (store.rollRequestFor = null)} />
+  {/if}
+  {#if store.awardFor}
+    <AwardDialog characterIds={store.awardFor.characterIds} xp={store.awardFor.xp} onClose={() => (store.awardFor = null)} />
   {/if}
   {#if store.queryPrompt}
     {#key store.queryPrompt}

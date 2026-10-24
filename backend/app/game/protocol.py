@@ -654,6 +654,31 @@ class ItemAdd(_Msg):
     qty: Annotated[int, Field(ge=1, le=9999)] = 1
 
 
+class AwardItem(_Msg):
+    character_id: Id
+    ref: Annotated[str, Field(max_length=80)] | None = None
+    base: Annotated[str, Field(max_length=80)] | None = None
+    item: Item | None = None
+    qty: Annotated[int, Field(ge=1, le=9999)] = 1
+
+
+Coin = Literal["cp", "sp", "ep", "gp", "pp"]
+
+
+class PartyAward(_Msg):
+    """GM: XP, milestone levels, coins and items for characters; one card, one undo.
+    XP and coins are split evenly (the remainder to the first) unless `xp_each`."""
+
+    type: Literal["party.award"]
+    character_ids: Annotated[list[Id], Field(min_length=1, max_length=20)]
+    xp: Annotated[int, Field(ge=0, le=1_000_000)] = 0
+    xp_each: bool = False
+    levels: Annotated[int, Field(ge=0, le=5)] = 0
+    coins: dict[Coin, Annotated[int, Field(ge=0, le=1_000_000)]] = {}
+    items: Annotated[list[AwardItem], Field(max_length=50)] = []
+    reason: Annotated[str, Field(max_length=120)] = ""
+
+
 class ItemGive(_Msg):
     """Hand `qty` of an item to the character a token represents."""
 
@@ -982,6 +1007,7 @@ ClientMessage = Annotated[
     | CombatRoll
     | CombatRollRest
     | CheckRequest
+    | PartyAward
     | CombatLegendaryResistance
     | CombatStart
     | CombatBegin

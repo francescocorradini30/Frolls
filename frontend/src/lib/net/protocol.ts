@@ -208,6 +208,7 @@ export interface CardDamage {
 }
 
 /** What happened to one target of a combat action. */
+export type Coin = 'cp' | 'sp' | 'ep' | 'gp' | 'pp'
 export type CheckRoll = 'skill' | 'check' | 'save'
 /** public: everyone sees the totals; gm: players see only their own; blind: only the GM sees the card. */
 export type CheckMode = 'public' | 'gm' | 'blind'
@@ -542,6 +543,8 @@ export interface Sheet {
   currency: { cp: number; sp: number; ep: number; gp: number; pp: number }
   heroic_inspiration: boolean
   xp: number
+  /** Levels the GM granted (milestone advancement), used up by Level up. */
+  levels_granted?: number
   alignment: string
   senses: string
   languages: string
@@ -827,6 +830,16 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
+  | {
+      type: 'party.award'
+      character_ids: string[]
+      xp: number
+      xp_each: boolean
+      levels: number
+      coins: Partial<Record<Coin, number>>
+      items: { character_id: string; ref?: string | null; item?: SheetItem | null; qty: number }[]
+      reason: string
+    }
   | {
       type: 'check.request'
       token_ids: string[]

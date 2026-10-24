@@ -32,8 +32,9 @@ from app.rules5e import effects as effects5e
 from app.rules5e import inventory
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
+from app.rules5e.class_rules import XP_TABLE
 from app.rules5e.data import ABILITIES, ABILITY_NAMES, SIZES, SKILLS
-from app.rules5e.sheet import Sheet
+from app.rules5e.sheet import Item, Sheet
 
 
 class SheetsMixin(ServerBase):
@@ -671,27 +672,94 @@ class SheetsMixin(ServerBase):
     async def _save_inventory(self, character: Character, sheet: Sheet, summary: str) -> None:
         await self._set_sheet(character, build5e.normalize(sheet).model_dump(), summary)
 
+    def _new_item(
+        self, player: Player, ref: str | None, base_ref: str | None, custom: Item | None, qty: int
+    ) -> Item:
+        """An inventory item from the compendium (`base` for variants such as "+1 Weapon")
+        or a custom one."""
+        new_id = str(uuid.uuid4())
+        if custom is not None:
+            return custom.model_copy(update={"id": new_id, "qty": qty})
+        if not ref:
+            raise GameError("nothing to add")
+        entry = self._entry("item", ref, player)
+        if entry is None:
+            raise GameError("not in the compendium")
+        bases = entry.get("bases") or []
+        base = None
+        if len(bases) > 1 or base_ref:
+            if base_ref not in bases:
+                raise GameError(f"pick the base item for {entry['name']}")
+            base = self._entry("item", base_ref, player)
+        return inventory.item_from_entry(entry, new_id, qty, base)
+
+    @captured("party.award", "handed out rewards", undoable=True)
+    async def on_party_award(self, conn: Connection, msg: p.PartyAward) -> None:
+        """XP, milestone levels, coins and items for several characters: one card, one undo."""
+        player = self._require_gm(conn)
+        assert self.capture is not None
+        chars = []
+        for cid in dict.fromkeys(msg.character_ids):
+            c = self.characters.get(cid)
+            if c is None or c.sheet is None:
+                raise GameError("every character needs a 5e sheet")
+            chars.append(c)
+        sheets = {c.id: Sheet.model_validate(c.sheet) for c in chars}
+        lines: dict[str, list[str]] = {c.id: [] for c in chars}
+        n = len(chars)
+        if msg.xp:
+            shares = [msg.xp] * n if msg.xp_each else split_evenly(msg.xp, n)
+            for c, share in zip(chars, shares, strict=True):
+                sh = sheets[c.id]
+                sh.xp += share
+                lines[c.id].append(f"+{share} XP")
+                if sh.kind == "pc" and sh.level < 20 and sh.xp >= XP_TABLE[sh.level]:
+                    lines[c.id].append(f"can reach level {sh.level + 1}")
+        if msg.levels:
+            for c in chars:
+                sheets[c.id].levels_granted = min(20, sheets[c.id].levels_granted + msg.levels)
+                lines[c.id].append(f"+{msg.levels} level" + ("s" if msg.levels > 1 else ""))
+        for coin, amount in msg.coins.items():
+            if not amount:
+                continue
+            for c, share in zip(chars, split_evenly(amount, n), strict=True):
+                if share:
+                    cur = sheets[c.id].currency
+                    setattr(cur, coin, getattr(cur, coin) + share)
+                    lines[c.id].append(f"{share} {coin}")
+        for grant in msg.items:
+            if grant.character_id not in sheets:
+                raise GameError("give items to the characters of the award")
+            item = self._new_item(player, grant.ref, grant.base, grant.item, grant.qty)
+            sh = sheets[grant.character_id]
+            if len(sh.inventory) >= 200:
+                raise GameError("the inventory is full")
+            sh.inventory = inventory.stack(sh.inventory, item)
+            lines[grant.character_id].append(
+                item.name + (f" ×{grant.qty}" if grant.qty > 1 else "")
+            )
+        given = [c for c in chars if lines[c.id]]
+        if not given:
+            raise GameError("nothing to award")
+        summary = "Award" + (f": {msg.reason}" if msg.reason else "")
+        self.capture.summary = summary
+        for c in given:
+            await self._save_inventory(c, sheets[c.id], summary)
+        template = {
+            "name": "default",
+            "title": summary,
+            "fields": [[c.name, ", ".join(lines[c.id])] for c in given],
+        }
+        await self._post_chat(
+            player, player.name, "", {"main": None, "inline": [], "template": template}
+        )
+
     @captured("item.add", "added an item")
     async def on_item_add(self, conn: Connection, msg: p.ItemAdd) -> None:
         player = conn.player
         assert player is not None and self.capture is not None
         character = self._owned_character(player, msg.character_id, msg.token_id)
-        new_id = str(uuid.uuid4())
-        if msg.item is not None:
-            item = msg.item.model_copy(update={"id": new_id, "qty": msg.qty})
-        elif msg.ref:
-            entry = self._entry("item", msg.ref, player)
-            if entry is None:
-                raise GameError("not in the compendium")
-            bases = entry.get("bases") or []
-            base = None
-            if len(bases) > 1 or msg.base:
-                if msg.base not in bases:
-                    raise GameError(f"pick the base item for {entry['name']}")
-                base = self._entry("item", msg.base, player)
-            item = inventory.item_from_entry(entry, new_id, msg.qty, base)
-        else:
-            raise GameError("nothing to add")
+        item = self._new_item(player, msg.ref, msg.base, msg.item, msg.qty)
         sheet = Sheet.model_validate(character.sheet)
         if len(sheet.inventory) >= 200:
             raise GameError("the inventory is full")
@@ -731,3 +799,9 @@ class SheetsMixin(ServerBase):
         await self._post_chat(
             player, giver.name, f"gives {label} to {receiver.name}.", None, kind="emote"
         )
+
+
+def split_evenly(total: int, n: int) -> list[int]:
+    """`total` in `n` shares, the remainder to the first ones: 125 in 4 = 32, 31, 31, 31."""
+    base, extra = divmod(total, n)
+    return [base + (1 if i < extra else 0) for i in range(n)]

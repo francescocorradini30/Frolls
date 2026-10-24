@@ -78,6 +78,17 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "advancement",
+        "Characters",
+        "How characters level up",
+        "Free: Level up is always there. Experience points: when the character's XP reach the "
+        "next level (SRD table). Milestones: when the GM grants a level. The GM can always "
+        "level up a character.",
+        "free",
+        "choice",
+        (("free", "Freely"), ("xp", "Experience points"), ("milestone", "Milestones")),
+    ),
+    Option(
         "group_check_rule",
         "Automation",
         "A group check succeeds when",
