@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.assets import UPLOAD_DIR
 from app.api.assets import router as assets_router
+from app.api.compendium import router as compendium_router
 from app.api.health import router as health_router
 from app.config import settings
 from app.game.server import server
@@ -31,5 +32,6 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(assets_router)
+app.include_router(compendium_router)
 app.include_router(game_router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")

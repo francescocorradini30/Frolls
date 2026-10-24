@@ -1,0 +1,526 @@
+"""Hand-curated SRD 5.2 class and species rules that the Open5e data lacks or gets wrong.
+
+Pure data and small functions over a `Ctx` (class levels, Proficiency Bonus, modifiers), so the
+formulas never go into the sheet and there is no expression language. Used by the importer
+(patches baked into classes.json) and by the build engine (resources, hooks, slot tables).
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal
+
+Reset = Literal["short", "long", "none"]
+
+
+@dataclass(frozen=True)
+class Ctx:
+    # Class key without prefix ("fighter") -> level.
+    levels: dict[str, int]
+    pb: int = 2
+    mods: dict[str, int] = field(default_factory=dict)
+    subclasses: frozenset[str] = frozenset()
+    species: str = ""
+    lineage: str = ""
+
+    @property
+    def level(self) -> int:
+        return sum(self.levels.values())
+
+    def lv(self, cls: str) -> int:
+        return self.levels.get(cls, 0)
+
+    def mod(self, ability: str) -> int:
+        return self.mods.get(ability, 0)
+
+
+def step(level: int, table: dict[int, int]) -> int:
+    """The value of the highest threshold reached (0 below the first)."""
+    reached = [lv for lv in table if level >= lv]
+    return table[max(reached)] if reached else 0
+
+
+# --- Class patches (Open5e's saves are wrong for several classes) ---------------------------
+SAVES = {
+    "barbarian": ["str", "con"],
+    "bard": ["dex", "cha"],
+    "cleric": ["wis", "cha"],
+    "druid": ["int", "wis"],
+    "fighter": ["str", "con"],
+    "monk": ["str", "dex"],
+    "paladin": ["wis", "cha"],
+    "ranger": ["str", "dex"],
+    "rogue": ["dex", "int"],
+    "sorcerer": ["con", "cha"],
+    "warlock": ["wis", "cha"],
+    "wizard": ["int", "wis"],
+}
+CASTER: dict[str, Literal["full", "half", "pact", "none"]] = {
+    "bard": "full",
+    "cleric": "full",
+    "druid": "full",
+    "sorcerer": "full",
+    "wizard": "full",
+    "paladin": "half",
+    "ranger": "half",
+    "warlock": "pact",
+}
+SPELL_ABILITY = {
+    "bard": "cha",
+    "cleric": "wis",
+    "druid": "wis",
+    "sorcerer": "cha",
+    "wizard": "int",
+    "paladin": "cha",
+    "ranger": "wis",
+    "warlock": "cha",
+}
+
+# --- Spell slots ------------------------------------------------------------------------------
+# Multiclass caster level -> slots for levels 1..9 (SRD 5.2 Multiclass Spellcaster table).
+FULL_SLOTS = [
+    [2],
+    [3],
+    [4, 2],
+    [4, 3],
+    [4, 3, 2],
+    [4, 3, 3],
+    [4, 3, 3, 1],
+    [4, 3, 3, 2],
+    [4, 3, 3, 3, 1],
+    [4, 3, 3, 3, 2],
+    [4, 3, 3, 3, 2, 1],
+    [4, 3, 3, 3, 2, 1],
+    [4, 3, 3, 3, 2, 1, 1],
+    [4, 3, 3, 3, 2, 1, 1],
+    [4, 3, 3, 3, 2, 1, 1, 1],
+    [4, 3, 3, 3, 2, 1, 1, 1],
+    [4, 3, 3, 3, 2, 1, 1, 1, 1],
+    [4, 3, 3, 3, 3, 1, 1, 1, 1],
+    [4, 3, 3, 3, 3, 2, 1, 1, 1],
+    [4, 3, 3, 3, 3, 2, 2, 1, 1],
+]
+# Warlock level -> (slot count, slot level).
+PACT_SLOTS = {1: (1, 1), 2: (2, 1), 3: (2, 2), 5: (2, 3), 7: (2, 4), 9: (2, 5), 11: (3, 5)}
+PACT_SLOTS |= {17: (4, 5)}
+
+
+def caster_level(levels: dict[str, int]) -> int:
+    """Full casters count fully, half casters half rounded up (2024 rule)."""
+    total = 0
+    for cls, lv in levels.items():
+        kind = CASTER.get(cls, "none")
+        total += lv if kind == "full" else (lv + 1) // 2 if kind == "half" else 0
+    return min(total, 20)
+
+
+def slots(levels: dict[str, int]) -> dict[str, int]:
+    """Spell level ("1".."9") -> maximum slots (Pact Magic excluded)."""
+    n = caster_level(levels)
+    return {str(i + 1): c for i, c in enumerate(FULL_SLOTS[n - 1])} if n else {}
+
+
+def pact(warlock_level: int) -> tuple[int, int] | None:
+    """(count, slot level) of Pact Magic slots."""
+    if warlock_level < 1:
+        return None
+    lv = max(k for k in PACT_SLOTS if warlock_level >= k)
+    return PACT_SLOTS[lv]
+
+
+# --- Resources --------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ResourceRule:
+    name: str
+    applies: Callable[[Ctx], bool]
+    max: Callable[[Ctx], int]
+    reset: Reset = "long"
+    short_regain: Literal["all", "one"] | None = None
+    # Feature key (without prefix) whose card shows the uses pips.
+    feature: str = ""
+    # Reset changes with level (Bardic Inspiration: short from level 5).
+    reset_at: Callable[[Ctx], Reset] | None = None
+
+
+RESOURCES: dict[str, ResourceRule] = {
+    "rage": ResourceRule(
+        "Rage",
+        lambda c: c.lv("barbarian") >= 1,
+        lambda c: step(c.lv("barbarian"), {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}),
+        short_regain="one",
+        feature="barbarian_rage",
+    ),
+    "bardic_inspiration": ResourceRule(
+        "Bardic Inspiration",
+        lambda c: c.lv("bard") >= 1,
+        lambda c: max(1, c.mod("cha")),
+        feature="bard_bardic-inspiration",
+        reset_at=lambda c: "short" if c.lv("bard") >= 5 else "long",
+    ),
+    "channel_divinity": ResourceRule(
+        "Channel Divinity",
+        lambda c: c.lv("cleric") >= 2 or c.lv("paladin") >= 3,
+        lambda c: max(
+            step(c.lv("cleric"), {2: 2, 6: 3, 18: 4}), step(c.lv("paladin"), {3: 2, 11: 3})
+        ),
+        short_regain="one",
+        feature="cleric_channel-divinity",
+    ),
+    "focus_points": ResourceRule(
+        "Focus Points",
+        lambda c: c.lv("monk") >= 2,
+        lambda c: c.lv("monk"),
+        reset="short",
+        feature="monk_monks-focus",
+    ),
+    "sorcery_points": ResourceRule(
+        "Sorcery Points",
+        lambda c: c.lv("sorcerer") >= 2,
+        lambda c: c.lv("sorcerer"),
+        feature="sorcerer_font-of-magic",
+    ),
+    "innate_sorcery": ResourceRule(
+        "Innate Sorcery",
+        lambda c: c.lv("sorcerer") >= 1,
+        lambda c: 2,
+        feature="sorcerer_innate-sorcery",
+    ),
+    "second_wind": ResourceRule(
+        "Second Wind",
+        lambda c: c.lv("fighter") >= 1,
+        lambda c: step(c.lv("fighter"), {1: 2, 4: 3, 10: 4}),
+        short_regain="one",
+        feature="fighter_second-wind",
+    ),
+    "action_surge": ResourceRule(
+        "Action Surge",
+        lambda c: c.lv("fighter") >= 2,
+        lambda c: step(c.lv("fighter"), {2: 1, 17: 2}),
+        reset="short",
+        feature="fighter_action-surge",
+    ),
+    "indomitable": ResourceRule(
+        "Indomitable",
+        lambda c: c.lv("fighter") >= 9,
+        lambda c: step(c.lv("fighter"), {9: 1, 13: 2, 17: 3}),
+        feature="fighter_indomitable",
+    ),
+    "lay_on_hands": ResourceRule(
+        "Lay on Hands",
+        lambda c: c.lv("paladin") >= 1,
+        lambda c: 5 * c.lv("paladin"),
+        feature="paladin_lay-on-hands",
+    ),
+    "wild_shape": ResourceRule(
+        "Wild Shape",
+        lambda c: c.lv("druid") >= 2,
+        lambda c: step(c.lv("druid"), {2: 2, 6: 3, 17: 4}),
+        short_regain="one",
+        feature="druid_wild-shape",
+    ),
+    "favored_enemy": ResourceRule(
+        "Favored Enemy (Hunter's Mark)",
+        lambda c: c.lv("ranger") >= 1,
+        lambda c: step(c.lv("ranger"), {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}),
+        feature="ranger_favored-enemy",
+    ),
+    "magical_cunning": ResourceRule(
+        "Magical Cunning",
+        lambda c: c.lv("warlock") >= 2,
+        lambda c: 1,
+        feature="warlock_magical-cunning",
+    ),
+    "arcane_recovery": ResourceRule(
+        "Arcane Recovery",
+        lambda c: c.lv("wizard") >= 1,
+        lambda c: 1,
+        feature="wizard_arcane-recovery",
+    ),
+    "breath_weapon": ResourceRule(
+        "Breath Weapon", lambda c: c.species == "dragonborn", lambda c: c.pb
+    ),
+    "draconic_flight": ResourceRule(
+        "Draconic Flight", lambda c: c.species == "dragonborn" and c.level >= 5, lambda c: 1
+    ),
+    "giant_ancestry": ResourceRule(
+        "Giant Ancestry", lambda c: c.species == "goliath", lambda c: c.pb
+    ),
+    "large_form": ResourceRule(
+        "Large Form", lambda c: c.species == "goliath" and c.level >= 5, lambda c: 1
+    ),
+    "adrenaline_rush": ResourceRule(
+        "Adrenaline Rush", lambda c: c.species == "orc", lambda c: c.pb, reset="short"
+    ),
+    "relentless_endurance": ResourceRule(
+        "Relentless Endurance", lambda c: c.species == "orc", lambda c: 1
+    ),
+    "stonecunning": ResourceRule("Stonecunning", lambda c: c.species == "dwarf", lambda c: c.pb),
+    "speak_with_animals": ResourceRule(
+        "Speak with Animals (free)",
+        lambda c: c.lineage == "forest-gnome",
+        lambda c: c.pb,
+    ),
+}
+
+
+def resources(ctx: Ctx) -> dict[str, tuple[str, int, Reset, Literal["all", "one"] | None]]:
+    """Resource key -> (name, max, reset, short_regain) for the resources that apply."""
+    out = {}
+    for key, rule in RESOURCES.items():
+        if rule.applies(ctx):
+            reset = rule.reset_at(ctx) if rule.reset_at else rule.reset
+            out[key] = (rule.name, rule.max(ctx), reset, rule.short_regain)
+    return out
+
+
+# --- Hooks: numbers the sheet already computes ---------------------------------------------
+def extra_attack(ctx: Ctx) -> int:
+    """Attacks per Attack action."""
+    n = step(ctx.lv("fighter"), {5: 2, 11: 3, 20: 4})
+    if any(ctx.lv(c) >= 5 for c in ("barbarian", "monk", "paladin", "ranger")):
+        n = max(n, 2)
+    return max(n, 1)
+
+
+def crit_range(ctx: Ctx) -> int:
+    if "champion" in ctx.subclasses:
+        return step(ctx.lv("fighter"), {3: 19, 15: 18}) or 20
+    return 20
+
+
+def martial_arts_die(ctx: Ctx) -> str:
+    return "1d" + str(step(ctx.lv("monk"), {1: 6, 5: 8, 11: 10, 17: 12}))
+
+
+def sneak_attack(ctx: Ctx) -> str:
+    return f"{(ctx.lv('rogue') + 1) // 2}d6" if ctx.lv("rogue") else ""
+
+
+def rage_damage(ctx: Ctx) -> int:
+    return step(ctx.lv("barbarian"), {1: 2, 9: 3, 16: 4})
+
+
+def unarmored_ac(ctx: Ctx, shield: bool) -> list[tuple[str, int]]:
+    """Unarmored Defense formulas that apply (label, AC without shield)."""
+    dex = ctx.mod("dex")
+    out = []
+    if ctx.lv("barbarian"):
+        out.append(("Unarmored Defense", 10 + dex + ctx.mod("con")))
+    if ctx.lv("monk") and not shield:
+        out.append(("Unarmored Defense", 10 + dex + ctx.mod("wis")))
+    if "draconic-sorcery" in ctx.subclasses and ctx.lv("sorcerer") >= 3:
+        out.append(("Draconic Resilience", 10 + dex + ctx.mod("cha")))
+    return out
+
+
+def speed_bonus(ctx: Ctx, armor: str | None, shield: bool) -> int:
+    """Unarmored Movement (no armor, no shield) and Fast Movement (no Heavy armor)."""
+    bonus = 0
+    if ctx.lv("monk") >= 2 and armor is None and not shield:
+        bonus += step(ctx.lv("monk"), {2: 10, 6: 15, 10: 20, 14: 25, 18: 30})
+    if ctx.lv("barbarian") >= 5 and armor != "heavy":
+        bonus += 10
+    return bonus
+
+
+def hp_bonus(ctx: Ctx) -> int:
+    """Dwarven Toughness and Draconic Resilience."""
+    bonus = ctx.level if ctx.species == "dwarf" else 0
+    if "draconic-sorcery" in ctx.subclasses:
+        bonus += ctx.lv("sorcerer")
+    return bonus
+
+
+# --- Feature uses (what clicking the feature does) --------------------------------------------
+# Feature key without prefix -> Use dict (rules5e.sheet.Use) and the resource it spends.
+FEATURE_USES: dict[str, tuple[dict, str]] = {
+    "fighter_second-wind": (
+        {"kind": "heal", "formula": "1d10+@fighter", "cost": "bonus", "target": "self"},
+        "second_wind",
+    ),
+    "barbarian_rage": (
+        {"kind": "effect", "effect": "rage", "cost": "bonus", "target": "self"},
+        "rage",
+    ),
+    "bard_bardic-inspiration": (
+        {"kind": "effect", "effect": "bardic_inspiration", "cost": "bonus"},
+        "bardic_inspiration",
+    ),
+}
+
+# --- Species lineages (the Open5e data has them only inside trait text) -----------------------
+# Lineage key -> (species, name, cantrips at 1, {level: spell}, notes).
+LINEAGES: dict[str, tuple[str, str, list[str], dict[int, str], str]] = {
+    "drow": (
+        "elf",
+        "Drow",
+        ["Dancing Lights"],
+        {3: "Faerie Fire", 5: "Darkness"},
+        "Darkvision 120 ft.",
+    ),
+    "high-elf": ("elf", "High Elf", ["Prestidigitation"], {3: "Detect Magic", 5: "Misty Step"}, ""),
+    "wood-elf": (
+        "elf",
+        "Wood Elf",
+        ["Druidcraft"],
+        {3: "Longstrider", 5: "Pass without Trace"},
+        "Speed 35 ft.",
+    ),
+    "forest-gnome": ("gnome", "Forest Gnome", ["Minor Illusion"], {1: "Speak with Animals"}, ""),
+    "rock-gnome": ("gnome", "Rock Gnome", ["Mending", "Prestidigitation"], {}, ""),
+    "abyssal": (
+        "tiefling",
+        "Abyssal",
+        ["Poison Spray"],
+        {3: "Ray of Sickness", 5: "Hold Person"},
+        "Resistance to Poison.",
+    ),
+    "chthonic": (
+        "tiefling",
+        "Chthonic",
+        ["Chill Touch"],
+        {3: "False Life", 5: "Ray of Enfeeblement"},
+        "Resistance to Necrotic.",
+    ),
+    "infernal": (
+        "tiefling",
+        "Infernal",
+        ["Fire Bolt"],
+        {3: "Hellish Rebuke", 5: "Darkness"},
+        "Resistance to Fire.",
+    ),
+    "cloud-giant": ("goliath", "Cloud Giant (Cloud's Jaunt)", [], {}, ""),
+    "fire-giant": ("goliath", "Fire Giant (Fire's Burn)", [], {}, ""),
+    "frost-giant": ("goliath", "Frost Giant (Frost's Chill)", [], {}, ""),
+    "hill-giant": ("goliath", "Hill Giant (Hill's Tumble)", [], {}, ""),
+    "stone-giant": ("goliath", "Stone Giant (Stone's Endurance)", [], {}, ""),
+    "storm-giant": ("goliath", "Storm Giant (Storm's Thunder)", [], {}, ""),
+}
+DRACONIC_ANCESTRY = {
+    "black": "acid",
+    "blue": "lightning",
+    "brass": "fire",
+    "bronze": "lightning",
+    "copper": "acid",
+    "gold": "fire",
+    "green": "poison",
+    "red": "fire",
+    "silver": "cold",
+    "white": "cold",
+}
+for _dragon, _type in DRACONIC_ANCESTRY.items():
+    LINEAGES[f"{_dragon}-dragon"] = (
+        "dragonborn",
+        f"{_dragon.title()} Dragon",
+        [],
+        {},
+        f"Breath Weapon and Resistance: {_type.title()}.",
+    )
+LINEAGE_RESISTANCE = {"abyssal": "poison", "chthonic": "necrotic", "infernal": "fire"}
+LINEAGE_RESISTANCE |= {f"{d}-dragon": t for d, t in DRACONIC_ANCESTRY.items()}
+LINEAGE_SPEED = {"wood-elf": 35}
+
+# --- Suggestions for Quick build and "Recommended" ------------------------------------------
+# Class -> (ability priority, background, skills, starter cantrips, starter level-1 spells).
+RECOMMENDED: dict[str, tuple[list[str], str, list[str], list[str], list[str]]] = {
+    "barbarian": (
+        ["str", "con", "dex", "wis", "cha", "int"],
+        "soldier",
+        ["athletics", "perception"],
+        [],
+        [],
+    ),
+    "bard": (
+        ["cha", "dex", "con", "wis", "int", "str"],
+        "acolyte",
+        ["performance", "persuasion", "deception"],
+        ["Vicious Mockery", "Minor Illusion"],
+        ["Healing Word", "Charm Person", "Dissonant Whispers", "Faerie Fire"],
+    ),
+    "cleric": (
+        ["wis", "con", "str", "dex", "cha", "int"],
+        "acolyte",
+        ["medicine", "persuasion"],
+        ["Sacred Flame", "Guidance", "Thaumaturgy"],
+        ["Bless", "Cure Wounds", "Guiding Bolt", "Healing Word"],
+    ),
+    "druid": (
+        ["wis", "con", "dex", "int", "cha", "str"],
+        "sage",
+        ["nature", "perception"],
+        ["Produce Flame", "Guidance"],
+        ["Cure Wounds", "Entangle", "Faerie Fire", "Healing Word"],
+    ),
+    "fighter": (
+        ["str", "con", "dex", "wis", "cha", "int"],
+        "soldier",
+        ["athletics", "perception"],
+        [],
+        [],
+    ),
+    "monk": (
+        ["dex", "wis", "con", "str", "int", "cha"],
+        "criminal",
+        ["acrobatics", "insight"],
+        [],
+        [],
+    ),
+    "paladin": (
+        ["str", "cha", "con", "wis", "dex", "int"],
+        "soldier",
+        ["athletics", "persuasion"],
+        [],
+        ["Bless", "Cure Wounds"],
+    ),
+    "ranger": (
+        ["dex", "wis", "con", "str", "int", "cha"],
+        "soldier",
+        ["perception", "stealth", "survival"],
+        [],
+        ["Cure Wounds", "Ensnaring Strike"],
+    ),
+    "rogue": (
+        ["dex", "con", "int", "wis", "cha", "str"],
+        "criminal",
+        ["acrobatics", "deception", "investigation", "perception"],
+        [],
+        [],
+    ),
+    "sorcerer": (
+        ["cha", "con", "dex", "wis", "int", "str"],
+        "sage",
+        ["arcana", "persuasion"],
+        ["Fire Bolt", "Mage Hand", "Light", "Prestidigitation"],
+        ["Magic Missile", "Shield"],
+    ),
+    "warlock": (
+        ["cha", "con", "dex", "wis", "int", "str"],
+        "sage",
+        ["arcana", "deception"],
+        ["Eldritch Blast", "Minor Illusion"],
+        ["Hex", "Armor of Agathys"],
+    ),
+    "wizard": (
+        ["int", "con", "dex", "wis", "cha", "str"],
+        "sage",
+        ["arcana", "investigation"],
+        ["Fire Bolt", "Mage Hand", "Light"],
+        ["Magic Missile", "Shield", "Sleep", "Detect Magic", "Mage Armor", "Burning Hands"],
+    ),
+}
+FIGHTING_STYLE_DEFAULT = "archery"
+
+# --- Advancement ------------------------------------------------------------------------------
+XP_TABLE = [
+    0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
+    85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000,
+]  # fmt: skip
+ASI_LEVELS = {"fighter": [4, 6, 8, 12, 14, 16], "rogue": [4, 8, 10, 12, 16]}
+DEFAULT_ASI = [4, 8, 12, 16]
+
+
+def asi_levels(cls: str) -> list[int]:
+    return ASI_LEVELS.get(cls, DEFAULT_ASI)
+
+
+def level_for_xp(xp: int) -> int:
+    return max(i + 1 for i, t in enumerate(XP_TABLE) if xp >= t)

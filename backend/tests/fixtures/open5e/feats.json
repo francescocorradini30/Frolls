@@ -1,0 +1,37 @@
+[
+{
+"key": "srd-2024_ability-score-improvement",
+"has_prerequisite": true,
+"benefits": [
+{
+"desc": "Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can't increase an ability score above 20."
+},
+{
+"desc": "You can take this feat more than once."
+}
+],
+"name": "Ability Score Improvement",
+"desc": "",
+"prerequisite": "Level 4+",
+"type": "General",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_savage-attacker",
+"has_prerequisite": false,
+"benefits": [
+{
+"desc": "You've trained to deal particularly damaging strikes. Once per turn when you hit a target with a weapon, you can roll the weapon's damage dice twice and use either roll against the target."
+}
+],
+"name": "Savage Attacker",
+"desc": "",
+"prerequisite": "",
+"type": "Origin",
+"crossreferences": {
+"to": []
+}
+}
+]

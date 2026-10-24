@@ -92,16 +92,26 @@ class WorldMixin(ServerBase):
     # --- Compendium ------------------------------------------------------------
 
     async def on_compendium_search(self, conn: Connection, msg: p.CompendiumSearch) -> None:
-        results = compendium.search(msg.kind, msg.query, msg.limit, msg.cr, msg.level)
+        if msg.kind == "monster":
+            self._require_gm(conn)
+        results = compendium.search(
+            msg.kind, msg.query, msg.limit, msg.cr, msg.level, msg.category, msg.rarity
+        )
         conn.send(
             {"type": "compendium.results", "rid": msg.rid, "kind": msg.kind, "items": results}
         )
 
     async def on_compendium_get(self, conn: Connection, msg: p.CompendiumGet) -> None:
+        if msg.kind == "monster":
+            self._require_gm(conn)
         item = compendium.get(msg.kind, msg.key)
         if item is None:
             raise GameError("not in the compendium")
         conn.send({"type": "compendium.entry", "kind": msg.kind, "entry": item})
+
+    async def on_compendium_texts(self, conn: Connection, msg: p.CompendiumTexts) -> None:
+        texts = compendium.texts(msg.refs)
+        conn.send({"type": "compendium.texts.result", "rid": msg.rid, "texts": texts})
 
     async def _monster_character(self, key: str) -> Character:
         """The journal entry of a compendium monster: reused if it exists, else created in the

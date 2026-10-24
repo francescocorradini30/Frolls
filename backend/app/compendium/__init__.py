@@ -1,9 +1,10 @@
-"""SRD 5.2 compendium: monsters and spells ready for Frolls sheets.
+"""SRD 5.2 compendium: monsters, spells, items, classes and origins ready for Frolls sheets.
 
 Data in `data/*.json`, made by scripts/import_srd.py. It includes material from the System
 Reference Document 5.2 by Wizards of the Coast LLC, licensed CC-BY-4.0 (see ATTRIBUTION).
 """
 
+import hashlib
 import json
 from fractions import Fraction
 from functools import cache
@@ -11,7 +12,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 DATA = Path(__file__).parent / "data"
-Kind = Literal["monster", "spell"]
+Kind = Literal["monster", "spell", "item", "class", "species", "background", "feat"]
+FILES = {"monster": "monsters", "spell": "spells", "item": "items", "class": "classes"}
+ORIGINS = {"species": "species", "background": "backgrounds", "feat": "feats"}
+RARITY = ["common", "uncommon", "rare", "very rare", "legendary", "artifact"]
 
 ATTRIBUTION = (
     "This work includes material from the System Reference Document 5.2 (“SRD 5.2”) by "
@@ -22,10 +26,90 @@ ATTRIBUTION = (
 
 
 @cache
+def _load(name: str) -> Any:
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf8"))
+
+
+@cache
 def entries(kind: Kind) -> dict[str, dict[str, Any]]:
-    name = "monsters" if kind == "monster" else "spells"
-    items = json.loads((DATA / f"{name}.json").read_text(encoding="utf8"))
+    items = _load("origins")[ORIGINS[kind]] if kind in ORIGINS else _load(FILES[kind])
     return {item["key"]: item for item in items}
+
+
+@cache
+def _texts() -> dict[str, str]:
+    """Every rules text by key: class and subclass features, species traits, feats, items."""
+    out: dict[str, str] = {}
+    for c in entries("class").values():
+        for f in c["features"] + [f for s in c["subclasses"] for f in s["features"]]:
+            out[f["key"]] = f["text"]
+    for sp in entries("species").values():
+        for t in sp["traits"]:
+            out[t["key"]] = t["text"]
+    for kind in ("feat", "item"):
+        for key, e in entries(kind).items():
+            out[key] = e.get("text", "")
+    return out
+
+
+def texts(refs: list[str]) -> dict[str, str]:
+    """The texts of the given refs (unknown refs are left out)."""
+    table = _texts()
+    return {r: table[r] for r in refs if r in table}
+
+
+def _strip(entry: dict[str, Any], *drop: str) -> dict[str, Any]:
+    return {k: v for k, v in entry.items() if k not in drop}
+
+
+def _features(fs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [_strip(f, "text") for f in fs]
+
+
+@cache
+def catalog() -> dict[str, Any]:
+    """What the character wizard needs, without the long texts (fetched once, cached)."""
+    from app.rules5e import class_rules as rules
+
+    classes = [
+        _strip(c, "features", "subclasses")
+        | {
+            "features": _features(c["features"]),
+            "subclasses": [
+                {"key": s["key"], "name": s["name"], "features": _features(s["features"])}
+                for s in c["subclasses"]
+            ],
+        }
+        for c in entries("class").values()
+    ]
+    species = [
+        _strip(s, "traits") | {"traits": [_strip(t, "text") for t in s["traits"]]}
+        for s in entries("species").values()
+    ]
+    feats = [_strip(f, "text") for f in entries("feat").values()]
+    return {
+        "classes": classes,
+        "species": species,
+        "backgrounds": list(entries("background").values()),
+        "feats": feats,
+        "recommended": {
+            k: {
+                "abilities": v[0],
+                "background": "srd-2024_" + v[1],
+                "skills": v[2],
+                "cantrips": v[3],
+                "spells": v[4],
+            }
+            for k, v in rules.RECOMMENDED.items()
+        },
+        "xp": rules.XP_TABLE,
+    }
+
+
+@cache
+def catalog_version() -> str:
+    raw = json.dumps(catalog(), sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()[:12]
 
 
 def summary(kind: Kind, item: dict[str, Any]) -> dict[str, Any]:
@@ -38,6 +122,17 @@ def summary(kind: Kind, item: dict[str, Any]) -> dict[str, Any]:
             "type": item["type"],
             "size": item["size"],
         }
+    if kind == "item":
+        return {
+            "key": item["key"],
+            "name": item["name"],
+            "kind": item["kind"],
+            "rarity": item["rarity"],
+            "attunement": item["requires_attunement"],
+            "bases": len(item.get("bases") or []) > 1,
+        }
+    if kind != "spell":
+        return {"key": item["key"], "name": item["name"]}
     return {
         "key": item["key"],
         "name": item["name"],
@@ -47,22 +142,36 @@ def summary(kind: Kind, item: dict[str, Any]) -> dict[str, Any]:
 
 
 def search(
-    kind: Kind, query: str = "", limit: int = 60, cr: str | None = None, level: int | None = None
+    kind: Kind,
+    query: str = "",
+    limit: int = 60,
+    cr: str | None = None,
+    level: int | None = None,
+    category: str | None = None,
+    rarity: str | None = None,
 ) -> list[dict[str, Any]]:
     q = query.strip().lower()
     found = []
     for item in entries(kind).values():
-        if q and q not in item["name"].lower() and q not in item.get("type", "").lower():
+        if q and q not in item["name"].lower() and q not in str(item.get("type", "")).lower():
             continue
         if kind == "monster" and cr and item["cr"] != cr:
             continue
         if kind == "spell" and level is not None and item["level"] != level:
             continue
+        if kind == "item" and category and item["kind"] != category:
+            continue
+        if kind == "item" and rarity and (item["rarity"] or "mundane") != rarity:
+            continue
         found.append(item)
     if kind == "monster":
         found.sort(key=lambda i: (Fraction(i["cr"]), i["name"]))
-    else:
+    elif kind == "item":
+        found.sort(key=lambda i: (RARITY.index(i["rarity"]) + 1 if i["rarity"] else 0, i["name"]))
+    elif kind == "spell":
         found.sort(key=lambda i: (i["level"], i["name"]))
+    else:
+        found.sort(key=lambda i: i["name"])
     return [summary(kind, i) for i in found[:limit]]
 
 

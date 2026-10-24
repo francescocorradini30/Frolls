@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app import compendium
 from app.config import settings
 from app.db import session_scope
 from app.game import options, units
@@ -124,6 +125,7 @@ class SessionMixin(ServerBase):
                 "chat_mode": "replace" if new_chat is None else "append",
                 "resumed": resume is not None,
                 "options": options.catalog(),
+                "catalog_v": compendium.catalog_version(),
             }
         )
         if resume:

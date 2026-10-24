@@ -14,7 +14,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from open5e_cache import load  # noqa: E402
+from srd_characters import (  # noqa: E402
+    item_index,
+    parse_background,
+    parse_class,
+    parse_feat,
+    parse_items,
+    parse_species,
+)
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "compendium" / "data"
 ABILITY = {
@@ -382,7 +391,38 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     monsters = sorted((monster(m) for m in load("creatures")), key=lambda x: x["name"])
     spells = sorted((spell(s) for s in load("spells")), key=lambda x: (x["level"], x["name"]))
-    for name, items in (("monsters", monsters), ("spells", spells)):
+    raw_items = load("items")
+    index = item_index(raw_items)
+    raw_classes = load("classes")
+
+    def sub_of(c: dict) -> str | None:
+        parent = c["subclass_of"]
+        return parent.get("key") if isinstance(parent, dict) else parent
+
+    classes = [
+        parse_class(c, [s for s in raw_classes if sub_of(s) == c["key"]], index)
+        for c in sorted(raw_classes, key=lambda c: c["name"])
+        if not sub_of(c)
+    ]
+    feats = [parse_feat(f) for f in sorted(load("feats"), key=lambda f: f["name"])]
+    feat_keys = {f["name"].lower(): f["key"] for f in feats}
+    origins = {
+        "species": [parse_species(s) for s in sorted(load("species"), key=lambda s: s["name"])],
+        "backgrounds": [
+            parse_background(b, feat_keys, index)
+            for b in sorted(load("backgrounds"), key=lambda b: b["name"])
+        ],
+        "feats": feats,
+    }
+    items = parse_items(raw_items, load("magicitems"))
+    outputs = (
+        ("monsters", monsters),
+        ("spells", spells),
+        ("classes", classes),
+        ("origins", origins),
+        ("items", items),
+    )
+    for name, items in outputs:
         path = OUT / f"{name}.json"
         path.write_text(
             json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf8"

@@ -1,0 +1,719 @@
+[
+{
+"key": "srd-2024_arrows-20",
+"name": "Arrows (20)",
+"desc": "Ammunition for weapons that use arrows. Comes in a pack of 20. Typically stored in a quiver.",
+"category": {
+"name": "Ammunition",
+"key": "ammunition"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "1.000",
+"weight_unit": "lb",
+"cost": "1.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_chain-mail",
+"name": "Chain Mail",
+"desc": "A chain mail.",
+"category": {
+"name": "Armor",
+"key": "armor"
+},
+"weapon": null,
+"armor": {
+"name": "Chain Mail",
+"key": "srd-2024_chain-mail",
+"category": "heavy",
+"ac_base": 16,
+"ac_display": "16",
+"ac_add_dexmod": false,
+"ac_cap_dexmod": null,
+"grants_stealth_disadvantage": true,
+"strength_score_required": 13
+},
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "55.000",
+"weight_unit": "lb",
+"cost": "75.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_clothes-travelers",
+"name": "Clothes, Traveler's",
+"desc": "Traveler's Clothes are resilient garments designed for travel in various environments.",
+"category": {
+"name": "Adventuring Gear",
+"key": "adventuring-gear"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "4.000",
+"weight_unit": "lb",
+"cost": "2.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_dagger",
+"name": "Dagger",
+"desc": "A dagger.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Dagger",
+"key": "srd-2024_dagger",
+"damage_type": {
+"name": "Piercing",
+"key": "piercing"
+},
+"damage_dice": "1d4",
+"properties": [
+{
+"property": {
+"name": "Finesse",
+"type": null,
+"desc": "When making an attack with a Finesse weapon, use your choice of your Strength or Dexterity modifier for the attack and damage rolls. You must use the same modifier for both rolls."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Light",
+"type": null,
+"desc": "When you take the Attack action on your turn and attack with a Light weapon, you can make one extra attack as a Bonus Action later on the same turn. That extra attack must be made with a different Light weapon, and you don't add your ability modifier to the extra attack's damage unless that modifier is negative."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Nick",
+"type": "Mastery",
+"desc": "When you make the extra attack of the Light property, you can make it as part of the Attack action instead of as a Bonus Action. You can make this extra attack only once per turn."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Thrown",
+"type": null,
+"desc": "If a weapon has the Thrown property, you can throw the weapon to make a ranged attack, and you can draw that weapon as part of the attack. If the weapon is a Melee weapon, use the same ability modifier for the attack and damage rolls that you use for a melee attack with that weapon."
+},
+"detail": "Range 20/60"
+}
+],
+"is_simple": true,
+"is_martial": false,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "1.000",
+"weight_unit": "lb",
+"cost": "2.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_dungeoneers-pack",
+"name": "Dungeoneer's Pack",
+"desc": "A Dungeoneer's Pack contains the following items: Backpack, Caltrops, Crowbar, 2 flasks of Oil, 10 days of Rations, Rope, Tinderbox, 10 Torches, and Waterskin.",
+"category": {
+"name": "Equipment Pack",
+"key": "equipment-pack"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "55.000",
+"weight_unit": "lb",
+"cost": "12.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_explorers-pack",
+"name": "Explorer's Pack",
+"desc": "An Explorer's Pack contains the following items: Backpack, Bedroll, 2 flasks of Oil, 10 days of Rations, Rope, Tinderbox, 10 Torches, and Waterskin.",
+"category": {
+"name": "Equipment Pack",
+"key": "equipment-pack"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "55.000",
+"weight_unit": "lb",
+"cost": "10.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_flail",
+"name": "Flail",
+"desc": "A flail.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Flail",
+"key": "srd-2024_flail",
+"damage_type": {
+"name": "Bludgeoning",
+"key": "bludgeoning"
+},
+"damage_dice": "1d8",
+"properties": [
+{
+"property": {
+"name": "Sap",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon, that creature has Disadvantage on its next attack roll before the start of your next turn."
+},
+"detail": null
+}
+],
+"is_simple": false,
+"is_martial": true,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "2.000",
+"weight_unit": "lb",
+"cost": "10.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_gaming-set-dice",
+"name": "Gaming Set, Dice",
+"desc": "Ability: Wisdom. Utilize: Discern whether someone is cheating (DC 10), or win the game (DC 20)",
+"category": {
+"name": "Tools",
+"key": "tools"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "0.000",
+"weight_unit": "lb",
+"cost": "0.10",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_greatsword",
+"name": "Greatsword",
+"desc": "A greatsword.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Greatsword",
+"key": "srd-2024_greatsword",
+"damage_type": {
+"name": "Slashing",
+"key": "slashing"
+},
+"damage_dice": "2d6",
+"properties": [
+{
+"property": {
+"name": "Graze",
+"type": "Mastery",
+"desc": "If your attack roll with this weapon misses a creature, you can deal damage to that creature equal to the ability modifier you used to make the attack roll. This damage is the same type dealt by the weapon, and the damage can be increased only by increasing the ability modifier."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Heavy",
+"type": null,
+"desc": "You have Disadvantage on attack rolls with a Heavy weapon if it's a Melee weapon and your Strength score isn't at least 13 or if it's a Ranged weapon and your Dexterity score isn't at least 13."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Two-Handed",
+"type": null,
+"desc": "A Two-Handed weapon requires two hands when you attack with it."
+},
+"detail": null
+}
+],
+"is_simple": false,
+"is_martial": true,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "6.000",
+"weight_unit": "lb",
+"cost": "50.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_healers-kit",
+"name": "Healer's Kit",
+"desc": "A Healer's Kit has ten uses. As a Utilize action, you can expend one of its uses to stabilize an Unconscious creature that has 0 Hit Points without needing to make a Wisdom (Medicine) check.",
+"category": {
+"name": "Tools",
+"key": "tools"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "3.000",
+"weight_unit": "lb",
+"cost": "5.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_javelin",
+"name": "Javelin",
+"desc": "A javelin.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Javelin",
+"key": "srd-2024_javelin",
+"damage_type": {
+"name": "Piercing",
+"key": "piercing"
+},
+"damage_dice": "1d6",
+"properties": [
+{
+"property": {
+"name": "Slow",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon and deal damage to it, you can reduce its Speed by 10 feet until the start of your next turn. If the creature is hit more than once by weapons that have this property, the Speed reduction doesn't exceed 10 feet."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Thrown",
+"type": null,
+"desc": "If a weapon has the Thrown property, you can throw the weapon to make a ranged attack, and you can draw that weapon as part of the attack. If the weapon is a Melee weapon, use the same ability modifier for the attack and damage rolls that you use for a melee attack with that weapon."
+},
+"detail": "Range 30/120"
+}
+],
+"is_simple": true,
+"is_martial": false,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "2.000",
+"weight_unit": "lb",
+"cost": "0.50",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_longbow",
+"name": "Longbow",
+"desc": "A longbow.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Longbow",
+"key": "srd-2024_longbow",
+"damage_type": {
+"name": "Piercing",
+"key": "piercing"
+},
+"damage_dice": "1d8",
+"properties": [
+{
+"property": {
+"name": "Ammunition",
+"type": null,
+"desc": "You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost."
+},
+"detail": "Range 150/600; Arrow"
+},
+{
+"property": {
+"name": "Heavy",
+"type": null,
+"desc": "You have Disadvantage on attack rolls with a Heavy weapon if it's a Melee weapon and your Strength score isn't at least 13 or if it's a Ranged weapon and your Dexterity score isn't at least 13."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Slow",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon and deal damage to it, you can reduce its Speed by 10 feet until the start of your next turn. If the creature is hit more than once by weapons that have this property, the Speed reduction doesn't exceed 10 feet."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Two-Handed",
+"type": null,
+"desc": "A Two-Handed weapon requires two hands when you attack with it."
+},
+"detail": null
+}
+],
+"is_simple": false,
+"is_martial": true,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "2.000",
+"weight_unit": "lb",
+"cost": "50.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_longsword",
+"name": "Longsword",
+"desc": "A longsword.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Longsword",
+"key": "srd-2024_longsword",
+"damage_type": {
+"name": "Slashing",
+"key": "slashing"
+},
+"damage_dice": "1d8",
+"properties": [
+{
+"property": {
+"name": "Sap",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon, that creature has Disadvantage on its next attack roll before the start of your next turn."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Versatile",
+"type": null,
+"desc": "A Versatile weapon can be used with one or two hands. A damage value in parentheses appears with the property. The weapon deals that damage when used with two hands to make a melee attack."
+},
+"detail": "1d10"
+}
+],
+"is_simple": false,
+"is_martial": true,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "3.000",
+"weight_unit": "lb",
+"cost": "15.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_potions-of-healing",
+"name": "Potions of Healing",
+"desc": "You regain Hit Points when you drink this potion. The number of Hit Points depends on the potion's rarity, as shown in the table below.\n\nWhatever its potency, the potion's red liquid glimmers when agitated.\n\n| Potion                       | HP Regained | Rarity    |\n|------------------------------|-------------|-----------|\n| Potion of Healing            | 2d4 + 2     | Common    |\n| Potion of Healing (greater)  | 4d4 + 4     | Uncommon  |\n| Potion of Healing (superior) | 8d4 + 8     | Rare      |\n| Potion of Healing (supreme)  | 10d4 + 20   | Very Rare |",
+"category": {
+"name": "Potion",
+"key": "potion"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "0.000",
+"weight_unit": "lb",
+"cost": "0.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_quiver",
+"name": "Quiver",
+"desc": "A Quiver holds up to 20 Arrows.",
+"category": {
+"name": "Adventuring Gear",
+"key": "adventuring-gear"
+},
+"weapon": null,
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "1.000",
+"weight_unit": "lb",
+"cost": "1.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_shield",
+"name": "Shield",
+"desc": "A shield.",
+"category": {
+"name": "Armor",
+"key": "armor"
+},
+"weapon": null,
+"armor": {
+"name": "Shield",
+"key": "srd-2024_shield",
+"category": "heavy",
+"ac_base": 2,
+"ac_display": "2",
+"ac_add_dexmod": false,
+"ac_cap_dexmod": null,
+"grants_stealth_disadvantage": false,
+"strength_score_required": null
+},
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "6.000",
+"weight_unit": "lb",
+"cost": "10.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_shortbow",
+"name": "Shortbow",
+"desc": "A shortbow.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Shortbow",
+"key": "srd-2024_shortbow",
+"damage_type": {
+"name": "Piercing",
+"key": "piercing"
+},
+"damage_dice": "1d6",
+"properties": [
+{
+"property": {
+"name": "Ammunition",
+"type": null,
+"desc": "You can use a weapon that has the Ammunition property to make a ranged attack only if you have ammunition to fire from it. The type of ammunition required is specified with the weapon's range. Each attack expends one piece of ammunition. Drawing the ammunition is part of the attack (you need a free hand to load a one-handed weapon). After a fight, you can spend 1 minute to recover half the ammunition (round down) you used in the fight; the rest is lost."
+},
+"detail": "Range 80/320; Arrow"
+},
+{
+"property": {
+"name": "Two-Handed",
+"type": null,
+"desc": "A Two-Handed weapon requires two hands when you attack with it."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Vex",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon and deal damage to the creature, you have Advantage on your next attack roll against that creature before the end of your next turn."
+},
+"detail": null
+}
+],
+"is_simple": true,
+"is_martial": false,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "2.000",
+"weight_unit": "lb",
+"cost": "25.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_spear",
+"name": "Spear",
+"desc": "A spear.",
+"category": {
+"name": "Weapon",
+"key": "weapon"
+},
+"weapon": {
+"name": "Spear",
+"key": "srd-2024_spear",
+"damage_type": {
+"name": "Piercing",
+"key": "piercing"
+},
+"damage_dice": "1d6",
+"properties": [
+{
+"property": {
+"name": "Sap",
+"type": "Mastery",
+"desc": "If you hit a creature with this weapon, that creature has Disadvantage on its next attack roll before the start of your next turn."
+},
+"detail": null
+},
+{
+"property": {
+"name": "Thrown",
+"type": null,
+"desc": "If a weapon has the Thrown property, you can throw the weapon to make a ranged attack, and you can draw that weapon as part of the attack. If the weapon is a Melee weapon, use the same ability modifier for the attack and damage rolls that you use for a melee attack with that weapon."
+},
+"detail": "Range 20/60"
+},
+{
+"property": {
+"name": "Versatile",
+"type": null,
+"desc": "A Versatile weapon can be used with one or two hands. A damage value in parentheses appears with the property. The weapon deals that damage when used with two hands to make a melee attack."
+},
+"detail": "1d8"
+}
+],
+"is_simple": true,
+"is_martial": false,
+"is_improvised": false,
+"distance_unit": "feet"
+},
+"armor": null,
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "3.000",
+"weight_unit": "lb",
+"cost": "1.00",
+"crossreferences": {
+"to": []
+}
+},
+{
+"key": "srd-2024_studded-leather-armor",
+"name": "Studded Leather Armor",
+"desc": "A studded leather armor.",
+"category": {
+"name": "Armor",
+"key": "armor"
+},
+"weapon": null,
+"armor": {
+"name": "Studded Leather Armor",
+"key": "srd-2024_studded-leather-armor",
+"category": "light",
+"ac_base": 12,
+"ac_display": "12 + Dex modifier",
+"ac_add_dexmod": true,
+"ac_cap_dexmod": null,
+"grants_stealth_disadvantage": false,
+"strength_score_required": null
+},
+"size": {
+"name": "Tiny",
+"key": "tiny"
+},
+"weight": "13.000",
+"weight_unit": "lb",
+"cost": "45.00",
+"crossreferences": {
+"to": []
+}
+}
+]

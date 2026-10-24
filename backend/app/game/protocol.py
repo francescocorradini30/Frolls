@@ -643,19 +643,33 @@ class SpellSaves(_Msg):
     target_ids: Annotated[list[Id], Field(min_length=1, max_length=50)]
 
 
+CompendiumKind = Literal["monster", "spell", "item", "class", "species", "background", "feat"]
+
+
 class CompendiumSearch(_Msg):
     type: Literal["compendium.search"]
-    kind: Literal["monster", "spell"]
+    kind: CompendiumKind
     query: Annotated[str, Field(max_length=60)] = ""
     cr: Annotated[str, Field(max_length=4)] | None = None
     level: Annotated[int, Field(ge=0, le=9)] | None = None
-    limit: Annotated[int, Field(ge=1, le=400)] = 60
+    # Items: kind ("weapon", "armor"...) and rarity ("mundane", "rare"...).
+    category: Annotated[str, Field(max_length=20)] | None = None
+    rarity: Annotated[str, Field(max_length=20)] | None = None
+    limit: Annotated[int, Field(ge=1, le=600)] = 60
 
 
 class CompendiumGet(_Msg):
     type: Literal["compendium.get"]
-    kind: Literal["monster", "spell"]
+    kind: CompendiumKind
     key: Annotated[str, Field(max_length=80)]
+
+
+class CompendiumTexts(_Msg):
+    """The rules texts of feature, trait, feat and item refs (sheets store refs, not text)."""
+
+    type: Literal["compendium.texts"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    refs: Annotated[list[Annotated[str, Field(max_length=120)]], Field(max_length=50)]
 
 
 class CompendiumAddMonster(_Msg):
@@ -896,6 +910,7 @@ ClientMessage = Annotated[
     | SpellSaves
     | CompendiumSearch
     | CompendiumGet
+    | CompendiumTexts
     | CompendiumAddMonster
     | CompendiumPlace
     | CompendiumAddSpell

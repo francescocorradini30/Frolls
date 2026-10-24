@@ -614,7 +614,7 @@ export interface SheetDerived {
   hit_dice_total: number
 }
 
-export type CompendiumKind = 'monster' | 'spell'
+export type CompendiumKind = 'monster' | 'spell' | 'item' | 'class' | 'species' | 'background' | 'feat'
 
 /** A compendium search result. */
 export interface CompendiumItem {
@@ -625,6 +625,12 @@ export interface CompendiumItem {
   size?: string
   level?: number
   school?: string
+  /** Items. */
+  kind?: SheetItem['kind']
+  rarity?: string | null
+  attunement?: boolean
+  /** The item is a variant to put on a base item (a +1 Weapon). */
+  bases?: boolean
 }
 
 /** A whole compendium entry: a monster's NPC sheet, or a spell for a sheet. */
@@ -830,7 +836,8 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'fog.set'; page_id: string; enabled: boolean }
   | ({ type: 'fog.op'; page_id: string } & FogArea)
   | { type: 'fog.reset'; page_id: string; mode: 'reveal' | 'hide' }
-  | { type: 'compendium.search'; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; limit?: number }
+  | { type: 'compendium.search'; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; category?: string | null; rarity?: string | null; limit?: number }
+  | { type: 'compendium.texts'; rid?: string; refs: string[] }
   | { type: 'compendium.get'; kind: CompendiumKind; key: string }
   | { type: 'compendium.add_monster'; key: string }
   | { type: 'compendium.place'; key: string; page_id: string; x: number; y: number; layer?: 'objects' | 'gm' }
@@ -892,6 +899,8 @@ export type ServerMessage = { seq?: number } & (
       chat_mode: 'replace' | 'append'
       resumed: boolean
       options: GameOption[]
+      /** Version of GET /api/compendium/catalog (cache key). */
+      catalog_v: string
     }
   | { type: 'page.snapshot'; page: Page; objects: MapObject[] }
   /** Answer to a resume: only the objects changed since, and the ids gone. */
@@ -941,6 +950,7 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'compendium.results'; rid?: string; kind: CompendiumKind; items: CompendiumItem[] }
   | { type: 'compendium.entry'; kind: CompendiumKind; entry: CompendiumEntry }
   | { type: 'compendium.added'; rid?: string; character_id: string }
+  | { type: 'compendium.texts.result'; rid?: string; texts: Record<string, string> }
   /** The message needs a target token, or answers to roll queries, before it can go out. */
   | { type: 'chat.needs'; rid?: string; target: boolean; queries: Query[] }
 )
