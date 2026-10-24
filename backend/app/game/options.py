@@ -214,8 +214,8 @@ CATALOG: tuple[Option, ...] = (
         "encumbrance",
         "Characters",
         "Track carrying capacity",
-        "Strength × 15 lb (×2 Large, ½ Tiny), 50 coins weigh 1 lb. Over capacity, the sheet "
-        "warns and the character's Speed drops to 5 feet.",
+        "Strength × 15 lb (×2 Large, ½ Tiny), 50 coins weigh 1 lb. The inventory shows the "
+        "load, red when over capacity.",
         False,
     ),
 )

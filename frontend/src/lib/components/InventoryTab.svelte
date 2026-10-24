@@ -28,6 +28,11 @@
   const attuned = $derived(sheet.inventory.filter((i) => i.attuned).length)
   const encumbrance = $derived(store.option<boolean>('encumbrance'))
   const overloaded = $derived(!!d?.carrying && d.carrying[0] > d.carrying[1])
+  /** A two-handed weapon and a shield both equipped: allowed, but worth a warning. */
+  const handsFull = $derived(
+    sheet.inventory.some((i) => i.equipped && i.weapon?.properties.includes('two_handed')) &&
+      sheet.inventory.some((i) => i.equipped && i.kind === 'shield'),
+  )
   /** Other characters' tokens on this page, to give an item to. */
   const receivers = $derived.by(() => {
     void store.objectsVersion
@@ -212,6 +217,7 @@
     {/if}
   </div>
   {#if d?.ac_formula}<p class="muted ac">AC {sheet.ac} = {d.ac_formula}</p>{/if}
+  {#if handsFull}<p class="warn ac">⚠ A two-handed weapon and a shield are both equipped.</p>{/if}
 
   {#if equipped.length}<h5>Equipped</h5>{#each equipped as item (item.id)}{@render row(item)}{/each}{/if}
   <h5>Carried</h5>
