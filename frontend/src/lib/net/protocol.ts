@@ -513,7 +513,90 @@ export interface Sheet {
   immunities: string[]
   vulnerabilities: string[]
   condition_immunities: string[]
-  features: string
+  features: SheetFeature[]
+  /** Free text (the old "features"). */
+  notes: string
+  build: SheetBuild
+  overrides: { ac: number | null; speed: number | null; hp_max_bonus: number }
+  inventory: SheetItem[]
+  currency: { cp: number; sp: number; ep: number; gp: number; pp: number }
+  heroic_inspiration: boolean
+  xp: number
+  alignment: string
+  senses: string
+  languages: string
+  proficiencies: string
+}
+
+/** What using a consumable or a feature does. */
+export interface SheetUse {
+  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect'
+  formula: string
+  damage_type: string
+  save: AbilityKey | null
+  dc: number | null
+  effect: string | null
+  cost: 'action' | 'bonus' | 'reaction' | 'other'
+  target: 'self' | 'creature'
+  consume: boolean
+}
+
+export interface SheetItem {
+  id: string
+  ref: string
+  name: string
+  kind: 'weapon' | 'armor' | 'shield' | 'consumable' | 'gear' | 'tool' | 'focus' | 'ammo' | 'wondrous'
+  qty: number
+  weight: number
+  equipped: boolean
+  attuned: boolean
+  requires_attunement: boolean
+  rarity: string
+  proficient: boolean | null
+  weapon: {
+    category: 'simple' | 'martial'
+    melee: boolean
+    damage: string
+    damage_type: string
+    versatile: string
+    properties: string[]
+    range_normal: number | null
+    range_long: number | null
+    mastery: string
+  } | null
+  armor: { category: 'light' | 'medium' | 'heavy' | 'shield'; base: number; dex_cap: number | null; str_req: number | null; stealth_dis: boolean } | null
+  bonus_hit: number
+  bonus_dmg: number
+  bonus_ac: number
+  bonus_save: number
+  charges: { max: number; used: number; reset: 'dawn' | 'long' | 'short' | 'none'; regain: string } | null
+  use: SheetUse | null
+  notes: string
+}
+
+export interface SheetFeature {
+  id: string
+  ref: string
+  name: string
+  source: 'class' | 'subclass' | 'species' | 'background' | 'feat' | 'custom' | 'monster'
+  level: number
+  text: string
+  cost: 'action' | 'bonus' | 'reaction' | 'other' | 'passive'
+  resource_id: string | null
+  use: SheetUse | null
+  auto: boolean
+}
+
+export interface SheetBuild {
+  classes: { key: string; subclass: string; level: number }[]
+  background: string
+  species: string
+  lineage: string
+  base_scores: Record<AbilityKey, number> | null
+  method: 'array' | 'buy' | 'roll' | 'manual'
+  bg_increase: Partial<Record<AbilityKey, 1 | 2>>
+  hp_rolls: number[]
+  choices: Record<string, string[]>
 }
 
 /** Values computed by the server from the sheet: never stored. */

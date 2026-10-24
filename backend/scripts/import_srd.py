@@ -228,7 +228,6 @@ def monster(m: dict) -> dict:
         ),
         0,
     )
-    traits = [f"{t['name']}. {t['desc']}" for t in m.get("traits") or []]
     # Actions that became buttons keep their text in the attack notes only.
     done = {a["name"] for a in attacks} | {a["name"].split(" (")[0] for a in attacks}
     text = [t for t in text if t.split(" — ", 1)[1].split(". ", 1)[0] not in done]
@@ -239,8 +238,23 @@ def monster(m: dict) -> dict:
     armor = m.get("armor_detail") or ""
     hp_line = f"HP {m['hit_points']} ({dice}) · AC {m['armor_class']} {armor}".strip()
     langs = (m.get("languages") or {}).get("as_string") or ""
-    lang_line = f"Languages: {langs}" if langs else ""
-    features = "\n\n".join(x for x in [header, hp_line, lang_line, *traits, *text] if x)
+    notes = "\n\n".join(x for x in [header, hp_line, *text] if x)
+    features = [
+        {"id": f"trait-{i}", "name": t["name"][:120], "source": "monster", "text": t["desc"][:4000]}
+        for i, t in enumerate((m.get("traits") or [])[:150])
+    ]
+    senses = ", ".join(
+        f"{label} {m[key]} ft"
+        for key, label in (
+            ("darkvision_range", "Darkvision"),
+            ("blindsight_range", "Blindsight"),
+            ("tremorsense_range", "Tremorsense"),
+            ("truesight_range", "Truesight"),
+        )
+        if m.get(key)
+    )
+    if m.get("passive_perception"):
+        senses = f"{senses}, Passive Perception {m['passive_perception']}".strip(", ")
     sheet = {
         "kind": "npc",
         "source": m["key"],
@@ -265,7 +279,19 @@ def monster(m: dict) -> dict:
         "immunities": keys(ri.get("damage_immunities")),
         "vulnerabilities": keys(ri.get("damage_vulnerabilities")),
         "condition_immunities": keys(ri.get("condition_immunities")),
-        "features": features[:20000],
+        "v": 2,
+        "features": features,
+        "notes": notes[:20000],
+        "alignment": (m.get("alignment") or "")[:120],
+        "senses": (
+            senses
+            + (
+                f", Passive Perception {m['passive_perception']}"
+                if m.get("passive_perception")
+                else ""
+            )
+        ).strip(", ")[:120],
+        "languages": langs[:300],
     }
     return {
         "key": m["key"],

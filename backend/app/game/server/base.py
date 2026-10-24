@@ -57,6 +57,7 @@ from app.models import (
     RollableTable,
 )
 from app.rules5e.data import SKILLS
+from app.rules5e.sheet import SHEET_VERSION, Sheet
 
 log = logging.getLogger(__name__)
 
@@ -171,6 +172,10 @@ class ServerBase:
                 c.id: c
                 for c in await s.scalars(select(Character).where(Character.game_id == game.id))
             }
+            # Sheets stored by an older version are read in the current shape.
+            for c in self.characters.values():
+                if c.sheet and int(c.sheet.get("v", 1)) < SHEET_VERSION:
+                    c.sheet = Sheet.model_validate(c.sheet).model_dump()
             self.folders = {
                 f.id: f
                 for f in await s.scalars(

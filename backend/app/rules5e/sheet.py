@@ -51,6 +51,10 @@ class DeathSaves(BaseModel):
 
 
 Feet = Annotated[int, Field(ge=0, le=5000)]
+SHEET_VERSION = 2
+# Compendium or homebrew key ("srd-2024_longsword"); "" = none.
+Key = Annotated[str, Field(max_length=80)]
+Cost = Literal["action", "bonus", "reaction", "other"]
 
 
 class DamagePart(BaseModel):
@@ -117,6 +121,8 @@ class Attack(BaseModel):
     area: Area | None = None
     # Weapon mastery property (stored for later automation).
     mastery: Annotated[str, Field(max_length=20)] | None = None
+    # Inventory item this attack comes from (made by normalize(), not edited by hand).
+    source: Key = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -170,6 +176,11 @@ class Spell(BaseModel):
     heal: Literal["", "healing", "temp"] = ""
     # Add the spellcasting modifier to the dice ("2d8 plus your spellcasting ability modifier").
     add_modifier: bool = False
+    ref: Key = ""
+    always_prepared: bool = False
+    # Where it comes from (class, lineage, feat key); "" = added by hand.
+    source: Key = ""
+    auto: bool = False
     casting_time: Literal["action", "bonus", "reaction", "long"] = "action"
     # Feet; 0 = self, 5 = touch.
     range_ft: Feet | None = None
@@ -180,18 +191,167 @@ class Spell(BaseModel):
 class Resource(BaseModel):
     id: Annotated[str, Field(min_length=1, max_length=36)]
     name: Text = "Resource"
-    max: Annotated[int, Field(ge=0, le=99)] = 1
-    used: Annotated[int, Field(ge=0, le=99)] = 0
+    max: Annotated[int, Field(ge=0, le=999)] = 1
+    used: Annotated[int, Field(ge=0, le=999)] = 0
     reset: Literal["short", "long", "none"] = "long"
+    # Class rule that manages it (rules5e/class_rules.py); "" = made by hand.
+    source: Key = ""
+    # On a short rest: all back, or one back (Channel Divinity…); None = from `reset`.
+    short_regain: Literal["all", "one"] | None = None
+
+
+class PactSlots(BaseModel):
+    """Warlock slots: all of one level, back on a short rest."""
+
+    level: Annotated[int, Field(ge=1, le=5)] = 1
+    max: Annotated[int, Field(ge=0, le=4)] = 0
+    used: Annotated[int, Field(ge=0, le=4)] = 0
 
 
 class Spellcasting(BaseModel):
     ability: Ability | None = None
     # Slot level ("1".."9") -> slots.
     slots: dict[Literal["1", "2", "3", "4", "5", "6", "7", "8", "9"], Slot] = {}
+    pact: PactSlots | None = None
+
+
+class Use(BaseModel):
+    """What a consumable or a feature does when used (a potion, Second Wind…)."""
+
+    kind: Literal["heal", "temp", "damage", "save", "effect"]
+    formula: Formula = ""
+    damage_type: Text = ""
+    save: Ability | None = None
+    dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    # Effect preset (rules5e/effects.py).
+    effect: Annotated[str, Field(max_length=30)] | None = None
+    cost: Cost = "action"
+    target: Literal["self", "creature"] = "creature"
+    # Item: quantity −1. Feature: its resource −1.
+    consume: bool = True
+
+
+WeaponProperty = Literal[
+    "finesse", "light", "heavy", "thrown", "two_handed", "reach", "ammunition", "loading"
+]
+
+
+class WeaponData(BaseModel):
+    category: Literal["simple", "martial"] = "simple"
+    melee: bool = True
+    damage: Formula = "1d6"
+    damage_type: Text = "slashing"
+    versatile: Formula = ""
+    properties: Annotated[list[WeaponProperty], Field(max_length=8)] = []
+    range_normal: Feet | None = None
+    range_long: Feet | None = None
+    mastery: Annotated[str, Field(max_length=20)] = ""
+
+
+class ArmorData(BaseModel):
+    category: Literal["light", "medium", "heavy", "shield"]
+    # Shields: 2.
+    base: Annotated[int, Field(ge=0, le=30)] = 10
+    # None = no cap on Dexterity, 0 = no Dexterity.
+    dex_cap: Annotated[int, Field(ge=0, le=10)] | None = None
+    str_req: Annotated[int, Field(ge=0, le=30)] | None = None
+    stealth_dis: bool = False
+
+
+class Charges(BaseModel):
+    max: Annotated[int, Field(ge=1, le=50)]
+    used: Annotated[int, Field(ge=0, le=50)] = 0
+    # dawn = back on a long rest, rolled with `regain` ("" = all).
+    reset: Literal["dawn", "long", "short", "none"] = "dawn"
+    regain: Formula = ""
+
+
+class Item(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=36)]
+    ref: Key = ""
+    name: Text = "Item"
+    kind: Literal[
+        "weapon", "armor", "shield", "consumable", "gear", "tool", "focus", "ammo", "wondrous"
+    ] = "gear"
+    qty: Annotated[int, Field(ge=0, le=9999)] = 1
+    # Pounds per unit.
+    weight: Annotated[float, Field(ge=0, le=2000)] = 0
+    equipped: bool = False
+    attuned: bool = False
+    requires_attunement: bool = False
+    rarity: Annotated[str, Field(max_length=20)] = ""
+    # None = from the class training.
+    proficient: bool | None = None
+    weapon: WeaponData | None = None
+    armor: ArmorData | None = None
+    bonus_hit: Small = 0
+    bonus_dmg: Small = 0
+    bonus_ac: Small = 0
+    bonus_save: Small = 0
+    charges: Charges | None = None
+    use: Use | None = None
+    notes: Annotated[str, Field(max_length=2000)] = ""
+
+
+Coins = Annotated[int, Field(ge=0, le=10_000_000)]
+
+
+class Currency(BaseModel):
+    cp: Coins = 0
+    sp: Coins = 0
+    ep: Coins = 0
+    gp: Coins = 0
+    pp: Coins = 0
+
+
+class Feature(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=36)]
+    ref: Key = ""
+    name: Text = "Feature"
+    source: Literal["class", "subclass", "species", "background", "feat", "custom", "monster"] = (
+        "custom"
+    )
+    level: Annotated[int, Field(ge=0, le=20)] = 0
+    # Custom and monster text; SRD text comes from `ref`.
+    text: Annotated[str, Field(max_length=4000)] = ""
+    cost: Cost | Literal["passive"] = "passive"
+    resource_id: Annotated[str, Field(max_length=36)] | None = None
+    use: Use | None = None
+    # Managed by normalize() (class, species, background): not deleted by hand.
+    auto: bool = False
+
+
+class ClassLevel(BaseModel):
+    key: Key
+    subclass: Key = ""
+    level: Annotated[int, Field(ge=1, le=20)] = 1
+
+
+class Build(BaseModel):
+    """What the player chose when building the character; [] classes = a hand-made sheet."""
+
+    classes: Annotated[list[ClassLevel], Field(max_length=4)] = []
+    background: Key = ""
+    species: Key = ""
+    lineage: Key = ""
+    base_scores: Abilities | None = None
+    method: Literal["array", "buy", "roll", "manual"] = "manual"
+    bg_increase: dict[Ability, Literal[1, 2]] = {}
+    hp_rolls: Annotated[list[Annotated[int, Field(ge=1, le=12)]], Field(max_length=19)] = []
+    # choice id -> picked keys ("fighter:1:skills" -> ["athletics", "perception"]).
+    choices: dict[
+        Annotated[str, Field(max_length=80)], Annotated[list[Key], Field(max_length=20)]
+    ] = {}
+
+
+class Overrides(BaseModel):
+    ac: Annotated[int, Field(ge=0, le=40)] | None = None
+    speed: Annotated[int, Field(ge=0, le=500)] | None = None
+    hp_max_bonus: Annotated[int, Field(ge=-999, le=999)] = 0
 
 
 class Sheet(BaseModel):
+    v: int = SHEET_VERSION
     kind: Literal["pc", "npc"] = "pc"
     # Compendium entry it was made from (e.g. "srd-2024_goblin-warrior"), if any.
     source: Text = ""
@@ -232,7 +392,38 @@ class Sheet(BaseModel):
     immunities: Annotated[list[Text], Field(max_length=20)] = []
     vulnerabilities: Annotated[list[Text], Field(max_length=20)] = []
     condition_immunities: Annotated[list[Text], Field(max_length=20)] = []
-    features: Annotated[str, Field(max_length=20_000)] = ""
+    features: Annotated[list[Feature], Field(max_length=150)] = []
+    # Free text (was `features` before version 2).
+    notes: Annotated[str, Field(max_length=20_000)] = ""
+    build: Build = Build()
+    overrides: Overrides = Overrides()
+    inventory: Annotated[list[Item], Field(max_length=200)] = []
+    currency: Currency = Currency()
+    heroic_inspiration: bool = False
+    xp: Annotated[int, Field(ge=0, le=10_000_000)] = 0
+    alignment: Text = ""
+    senses: Text = ""
+    languages: Annotated[str, Field(max_length=300)] = ""
+    # Armor, weapons, tools (hand-made sheets).
+    proficiencies: Annotated[str, Field(max_length=1000)] = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade(cls, data: Any) -> Any:
+        return upgrade(data) if isinstance(data, dict) else data
+
+
+def upgrade(raw: dict[str, Any]) -> dict[str, Any]:
+    """Bring an older stored sheet to the current version (pure, idempotent)."""
+    if int(raw.get("v", 1)) >= SHEET_VERSION:
+        return raw
+    data = dict(raw)
+    if isinstance(data.get("features"), str):
+        text = data.pop("features")
+        data["notes"] = (data.get("notes") or "") + text
+        data["features"] = []
+    data["v"] = SHEET_VERSION
+    return data
 
 
 def new_sheet(kind: Literal["pc", "npc"]) -> dict[str, Any]:

@@ -500,8 +500,8 @@
 
   <section>
     <h4>Features & traits</h4>
-    <textarea rows="4" value={sheet.features} disabled={!editable} maxlength="20000" aria-label="Features"
-      onchange={(e) => patch((s) => (s.features = e.currentTarget.value))}></textarea>
+    <textarea rows="4" value={sheet.notes} disabled={!editable} maxlength="20000" aria-label="Notes"
+      onchange={(e) => patch((s) => (s.notes = e.currentTarget.value))}></textarea>
   </section>
   {#if editable}<p class="muted saved">Changes are saved as you go.</p>{/if}
 </div>

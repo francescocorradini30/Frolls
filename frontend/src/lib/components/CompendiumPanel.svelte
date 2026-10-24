@@ -58,7 +58,8 @@
         <div class="scores">
           {#each Object.entries(s.abilities) as [k, v] (k)}<span><small>{k.toUpperCase()}</small>{v} ({mod(v)})</span>{/each}
         </div>
-        <p class="text">{s.features}</p>
+        {#each s.features ?? [] as f (f.id)}<p class="text"><b>{f.name}.</b> {f.text}</p>{/each}
+        {#if s.notes}<p class="text">{s.notes}</p>{/if}
         {#if store.isGm}
           <div class="row">
             <button class="btn small primary" onclick={() => store.send({ type: 'compendium.add_monster', key: entry.key })}>Add to journal</button>
