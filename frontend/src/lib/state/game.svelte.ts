@@ -121,6 +121,7 @@ export interface EngineEvents {
   measure: (m: RemoteMeasure) => void
   selection: (ids: string[]) => void
   focus: (x: number, y: number) => void
+  reveal: (x: number, y: number) => void
   /** Target mode started, changed or ended. */
   targeting: () => void
   flash: (f: Flash) => void
@@ -219,6 +220,7 @@ export class GameStore {
     measure: new Set(),
     selection: new Set(),
     focus: new Set(),
+    reveal: new Set(),
     targeting: new Set(),
     flash: new Set(),
   }
@@ -240,7 +242,7 @@ export class GameStore {
 
   /** My personal settings, with defaults. */
   get settings(): Required<PlayerSettings> {
-    return { wheel: 'zoom', chat_timestamps: true, ...this.me?.settings }
+    return { wheel: 'zoom', chat_timestamps: true, turn_autoselect: true, ...this.me?.settings }
   }
 
   /** The character I play: players speak in chat with its name. */
@@ -531,6 +533,11 @@ export class GameStore {
 
   focus(x: number, y: number): void {
     this.emit('focus', x, y)
+  }
+
+  /** Bring a point into view only if it is off screen. */
+  reveal(x: number, y: number): void {
+    this.emit('reveal', x, y)
   }
 
   // --- Permissions (mirror of backend/app/game/permissions.py) ----------------
@@ -867,6 +874,49 @@ export class GameStore {
     t.point = point
     t.targets = covered
     this.emit('targeting')
+  }
+
+  /** Entries acting now: the first one, or the whole side with side initiative. */
+  get activeEntries(): TurnEntry[] {
+    const g = this.game
+    if (!g || (g.settings.round ?? 0) < 1 || !g.turn_order.length) return []
+    const order = g.turn_order
+    if (this.option('initiative_mode') !== 'sides' || !order[0].side) return [order[0]]
+    const out: TurnEntry[] = []
+    for (const e of order) {
+      if (e.side !== order[0].side) break
+      out.push(e)
+    }
+    return out
+  }
+
+  /** My tokens waiting for their initiative roll. */
+  get pendingInitiative(): TurnEntry[] {
+    const g = this.game
+    if (!g) return []
+    return g.turn_order.filter((e) => {
+      const o = e.awaiting && e.object_id ? this.objects.get(e.object_id) : undefined
+      return !!o && !this.isGm && this.controls(o)
+    })
+  }
+
+  /** My character at 0 HP whose turn it is and who hasn't rolled the death save yet. */
+  get pendingDeathSave(): { entry: TurnEntry; characterId: string } | null {
+    for (const e of this.activeEntries) {
+      const o = e.object_id ? this.objects.get(e.object_id) : undefined
+      const c = o ? this.character(o.props.represents) : undefined
+      if (!o || !c?.sheet || c.sheet.kind !== 'pc' || (!this.controls(o) && !(this.isGm && !c.player_id))) continue
+      if (this.isGm && c.player_id) continue
+      const dead = (o.props.statuses ?? []).includes('dead')
+      if (c.sheet.hp.current === 0 && !dead && c.sheet.death_saves.successes < 3 && !e.used?.death_save) {
+        return { entry: e, characterId: c.id }
+      }
+    }
+    return null
+  }
+
+  rollInitiativeFor(tokenId: string, mode: RollMode = 'normal'): void {
+    this.send({ type: 'combat.initiative_roll', token_id: tokenId, mode })
   }
 
   /** My tokens with a saving throw waiting on a combat card: [card message, row]. */

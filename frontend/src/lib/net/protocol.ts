@@ -10,6 +10,8 @@ export type Measurement = 'metric' | 'imperial'
 export interface PlayerSettings {
   wheel?: 'zoom' | 'pan'
   chat_timestamps?: boolean
+  /** Select my token (and bring it into view) when my turn starts. */
+  turn_autoselect?: boolean
 }
 
 export interface Player {
@@ -129,9 +131,15 @@ export interface TurnEntry {
   object_id: string | null
   name: string
   value: string
-  /** This turn: what was already used, and feet moved. */
-  used?: Partial<Record<TurnAction, boolean>> | null
+  /** This turn: what was already used (and `<x>_extra` counts, `death_save`), and feet moved. */
+  used?: (Partial<Record<TurnAction, boolean>> & Record<string, boolean | number>) | null
   moved?: number | null
+  /** Attacks made this turn (Extra Attack). */
+  attacks?: number | null
+  /** Combat flow: side (side initiative), waiting for its initiative roll, surprised. */
+  side?: 'party' | 'neutral' | 'hostile' | null
+  awaiting?: boolean | null
+  surprised?: boolean | null
 }
 
 /** A game option the GM can change (catalog: backend/app/game/options.py). */
@@ -185,7 +193,7 @@ export interface Roll {
   text?: string | null
 }
 
-export type ChatKind = 'text' | 'roll' | 'emote' | 'ooc' | 'whisper' | 'system' | 'desc'
+export type ChatKind = 'text' | 'roll' | 'emote' | 'ooc' | 'whisper' | 'system' | 'desc' | 'turn'
 
 /** One damage roll on a combat card row. */
 export interface CardDamage {
@@ -611,6 +619,10 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
+  | { type: 'combat.start'; token_ids: string[] }
+  | { type: 'combat.begin' }
+  | { type: 'combat.end' }
+  | { type: 'combat.initiative_roll'; token_id: string; mode: RollMode }
   | { type: 'page.view'; page_id: string }
   | { type: 'page.create'; page?: Partial<Page> }
   | { type: 'page.update'; id: string; patch: Partial<Page> }

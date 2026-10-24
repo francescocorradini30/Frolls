@@ -52,6 +52,9 @@
   {#each list as part, i (i)}{#if 'text' in part}{part.text}{:else if 'roll' in part}<span class="inline" class:crit={natural(part.roll) === 20} class:fumble={natural(part.roll) === 1} title={`${part.roll.expression} → ${part.roll.breakdown}`}>{part.roll.text ?? part.roll.total}</span>{:else}<button class="chat-button" title={part.run} onclick={() => store.runButton(part.run)}>{part.button}</button>{/if}{/each}
 {/snippet}
 
+{#if msg.kind === 'turn'}
+  <div class="turn-divider" role="separator"><span>{msg.content}</span></div>
+{:else}
 <article class="msg {msg.kind}" class:gm-only={msg.gm_only} class:compact>
   {#if !compact && msg.kind !== 'emote' && msg.kind !== 'desc'}
     <header>
@@ -86,8 +89,26 @@
     <RollView roll={msg.roll.main} />
   {/if}
 </article>
+{/if}
 
 <style>
+  .turn-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--connecting);
+  }
+  .turn-divider::before,
+  .turn-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, var(--connecting) 40%, transparent);
+  }
   .template {
     margin-top: 4px;
     border: 1px solid var(--border);

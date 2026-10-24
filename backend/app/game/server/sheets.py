@@ -524,6 +524,7 @@ class SheetsMixin(ServerBase):
             sheet.death_saves.failures,
         )
         out = damage5e.death_save(health, nat)
+        await self._mark_death_save(character)
         if tokens:
             await self._write_health(tokens[0], out, f'death save of "{character.name}"')
         else:
@@ -540,6 +541,21 @@ class SheetsMixin(ServerBase):
             ["Result", "; ".join(out.notes)],
             ["Death saves", f"{h.successes} successes, {h.failures} failures"],
         ]
+
+    async def _mark_death_save(self, character: Character) -> None:
+        """In combat, the death save of this turn is done (the prompt goes away)."""
+        assert self.game is not None
+        if self.game.settings.get("round", 0) < 1:
+            return
+        mine = {o.id for o in self._tokens_of(character)}
+        order = [dict(e) for e in self.game.turn_order]
+        changed = False
+        for e in order[: self._active_count(order)]:
+            if e.get("object_id") in mine:
+                e["used"] = {**(e.get("used") or {}), "death_save": True}
+                changed = True
+        if changed:
+            await self._save_turns("turn.use", f"death save of {character.name}", order)
 
     @captured("sheet.rest", "rested")
     async def on_sheet_rest(self, conn: Connection, msg: p.SheetRest) -> None:

@@ -14,7 +14,6 @@ from app.game.server.base import (
     Connection,
     GameError,
     ServerBase,
-    _round_head,
     _turn_value,
 )
 from app.game.server.capture import captured
@@ -34,11 +33,14 @@ from app.rules5e.sheet import Sheet
 class CombatMixin(ServerBase):
     # --- Combat: initiative, turns, action economy, movement -------------------
 
-    def _turn_key(self, entry: dict[str, Any]) -> tuple[float, int]:
-        """Sort key: initiative, then Dexterity score for ties (the GM can reorder by hand)."""
+    def _turn_key(self, entry: dict[str, Any]) -> tuple[float, str, int]:
+        """Sort key: initiative, then (side initiative) the side, then Dexterity score for
+        ties (the GM can reorder by hand)."""
         obj = self.objects.get(entry.get("object_id") or "")
         sheet = self._sheet_for_token(obj)
-        return _turn_value(entry["value"]), sheet.abilities.dex if sheet else 0
+        sides = self.option_or("initiative_mode", "grouped") == "sides"
+        side = (entry.get("side") or "") if sides else ""
+        return _turn_value(entry["value"]), side, sheet.abilities.dex if sheet else 0
 
     @captured("combat.initiative", "rolled initiative")
     async def on_combat_initiative(self, conn: Connection, msg: p.CombatInitiative) -> None:
@@ -145,10 +147,13 @@ class CombatMixin(ServerBase):
         order = self.game.turn_order
         if not order or self.game.settings.get("round", 0) < 1:
             return
-        current = order[0]
+        if not self.option_or("track_movement", True):
+            return
+        active = {e.get("object_id"): i for i, e in enumerate(order[: self._active_count(order)])}
         for ch in changes:
-            if ch["id"] != current.get("object_id"):
+            if ch["id"] not in active:
                 continue
+            current = order[active[ch["id"]]]
             before, after = ch["before"] or {}, ch["after"] or {}
             if "page_id" in after or not ({"x", "y"} & after.keys()):
                 continue
@@ -173,9 +178,9 @@ class CombatMixin(ServerBase):
             if feet <= 0:
                 continue
             entry = {**current, "moved": (current.get("moved") or 0) + feet}
-            await self._save_turns(
-                "turn.move", f"{entry['name']} moved {feet:g} ft", [entry, *order[1:]]
-            )
+            new_order = list(order)
+            new_order[active[ch["id"]]] = entry
+            await self._save_turns("turn.move", f"{entry['name']} moved {feet:g} ft", new_order)
             return
 
     # --- Effects, conditions, concentration -----------------------------------
@@ -609,17 +614,10 @@ class CombatMixin(ServerBase):
         order = self.game.turn_order
         if not order:
             return
-        if not self._controls_entry(player, order[0]):
+        active = order[: self._active_count(order)]
+        if not any(self._controls_entry(player, e) for e in active):
             raise GameError("it is not your turn")
-        rotated = [*order[1:], order[0]]
-        rotated[0] = {**rotated[0], "used": {}, "moved": 0}
-        round_ = self.game.settings.get("round", 0)
-        # A new round starts when the first entry of the sorted order comes back on top.
-        if rotated[0]["id"] == _round_head(order):
-            round_ += 1
-        await self._save_turns(msg.type, f'ended the turn of "{order[0]["name"]}"', rotated, round_)
-        await self._on_turn_end(order[0])
-        await self._on_turn_start(rotated[0])
+        await self._next_turn(player)
 
     async def on_turn_sort(self, conn: Connection, msg: p.TurnSort) -> None:
         self._require_gm(conn)

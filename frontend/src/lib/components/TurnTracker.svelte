@@ -20,7 +20,9 @@
     ['reaction', 'Reaction'],
   ]
   const fighting = $derived(round > 0 && order.length > 0)
-  const myTurn = $derived(order.length > 0 && canEdit(order[0].object_id))
+  const active = $derived(store.activeEntries)
+  const myTurn = $derived(order.length > 0 && (store.isGm || active.some((e) => canEdit(e.object_id))))
+  const setup = $derived(round === 0 && order.length > 0)
 
   /** Movement this turn against the speed on the sheet, in the game's units. */
   function movement(entry: TurnEntry): string | null {
@@ -132,6 +134,18 @@
     <button class="btn small" onclick={() => store.addToTurnOrder(store.selection)} disabled={!store.selection.length}>
       Add selected
     </button>
+    {#if store.isGm && !fighting && !setup}
+      <button class="btn small primary" title="Put the selected tokens (or every creature on this page) in the tracker and roll initiative"
+        onclick={() => store.send({ type: 'combat.start', token_ids: store.selection })}>⚔ Start combat</button>
+    {/if}
+    {#if store.isGm && setup}
+      <button class="btn small primary" title="Roll the initiative still missing and start round 1"
+        onclick={() => store.send({ type: 'combat.begin' })}>▶ Begin round 1</button>
+    {/if}
+    {#if store.isGm && fighting}
+      <button class="btn small danger" title="End the fight: summary, timed effects end, tracker cleared"
+        onclick={() => confirm('End the combat?') && store.send({ type: 'combat.end' })}>End combat</button>
+    {/if}
     {#if store.isGm}
       <button
         class="btn small"

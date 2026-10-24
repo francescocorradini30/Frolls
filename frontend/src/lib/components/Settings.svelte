@@ -59,6 +59,16 @@
       Show message timestamps
     </label>
 
+    <h4>Combat</h4>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={store.settings.turn_autoselect}
+        onchange={(e) => store.updateSettings({ turn_autoselect: e.currentTarget.checked })}
+      />
+      Select my token when my turn starts
+    </label>
+
     {#if store.isGm}
       <h4>Game</h4>
       <div class="field">

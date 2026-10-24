@@ -43,6 +43,8 @@ class Hello(_Msg):
 class PlayerSettings(BaseModel):
     wheel: Literal["zoom", "pan"] | None = None
     chat_timestamps: bool | None = None
+    # Select my token (and bring it into view) when my turn starts.
+    turn_autoselect: bool | None = None
 
 
 class PlayerUpdate(_Msg):
@@ -246,9 +248,16 @@ class TurnEntry(BaseModel):
     object_id: Id | None = None
     name: Annotated[str, Field(max_length=120)] = ""
     value: Annotated[str, Field(max_length=40)] = "0"
-    # This turn: action / bonus_action / reaction already used, and feet moved.
-    used: dict[Literal["action", "bonus_action", "reaction"], bool] | None = None
+    # This turn: action / bonus_action / reaction already used (and how many times beyond
+    # one, "<x>_extra"), death save rolled, and feet moved.
+    used: dict[Annotated[str, Field(max_length=20)], bool | int] | None = None
     moved: Annotated[float, Field(ge=0, le=100_000)] | None = None
+    # Attacks made this turn (Extra Attack).
+    attacks: Annotated[int, Field(ge=0, le=20)] | None = None
+    # Combat flow: side for side initiative, waiting for its initiative roll, surprised.
+    side: Literal["party", "neutral", "hostile"] | None = None
+    awaiting: bool | None = None
+    surprised: bool | None = None
 
 
 class TurnSet(_Msg):
@@ -267,6 +276,34 @@ class TurnUpdate(_Msg):
     id: Id
     value: Annotated[str, Field(max_length=40)] | None = None
     name: Annotated[str, Field(max_length=120)] | None = None
+    # Before combat begins: surprised creatures roll initiative with disadvantage.
+    surprised: bool | None = None
+
+
+class CombatStart(_Msg):
+    """GM: put the creatures in the tracker and roll initiative (players roll their own)."""
+
+    type: Literal["combat.start"]
+    # Empty: every token with a 5e sheet on the GM's page, objects layer.
+    token_ids: Annotated[list[Id], Field(max_length=200)] = []
+
+
+class CombatBegin(_Msg):
+    """GM: roll the initiative still missing, sort, and start round 1."""
+
+    type: Literal["combat.begin"]
+
+
+class CombatEnd(_Msg):
+    type: Literal["combat.end"]
+
+
+class CombatInitiativeRoll(_Msg):
+    """A player rolls the initiative of their token waiting in the tracker."""
+
+    type: Literal["combat.initiative_roll"]
+    token_id: Id
+    mode: Literal["normal", "advantage", "disadvantage"] = "normal"
 
 
 class TurnRemove(_Msg):
@@ -789,6 +826,10 @@ ClientMessage = Annotated[
     | CombatRoll
     | CombatRollRest
     | CombatLegendaryResistance
+    | CombatStart
+    | CombatBegin
+    | CombatEnd
+    | CombatInitiativeRoll
     | PageView
     | PageCreate
     | PageUpdate

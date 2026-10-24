@@ -179,6 +179,13 @@ export class Engine {
       s.on('ping', (p) => this.showPing(p)),
       s.on('measure', (m) => this.showRemoteMeasure(m)),
       s.on('focus', (x, y) => this.centerOn(x, y)),
+      s.on('reveal', (x, y) => {
+        const { width, height } = this.app.screen
+        const sx = this.world.x + x * this.zoom
+        const sy = this.world.y + y * this.zoom
+        const m = 60
+        if (sx < m || sy < m || sx > width - m || sy > height - m) this.centerOn(x, y)
+      }),
       s.on('targeting', () => {
         this.startEmanation()
         this.drawTargeting()

@@ -25,7 +25,7 @@
     if (!g || (g.settings.round ?? 0) < 1) return null
     return g.turn_order.find((e) => e.object_id === token.id) ?? null
   })
-  const myTurn = $derived(!!entry && store.game?.turn_order[0]?.id === entry.id)
+  const myTurn = $derived(!!entry && store.activeEntries.some((e) => e.id === entry.id))
 
   function signed(n: number | null | undefined): string {
     return n == null ? '' : n >= 0 ? `+${n}` : String(n)

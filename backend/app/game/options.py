@@ -105,27 +105,6 @@ CATALOG: tuple[Option, ...] = (
         "choice",
         (("double", "Roll the dice twice (rules)"), ("max", "Max dice + roll")),
     ),
-)
-
-# Drafted switches, moved into CATALOG as their features are built.
-PLANNED: tuple[Option, ...] = (
-    # --- Automation ---------------------------------------------------------
-    Option(
-        "auto_apply",
-        "Automation",
-        "Apply attack and spell results",
-        "Auto: hits, damage, healing and failed saves are applied at once, with an Undo button "
-        "on the chat card. Confirm: everything is rolled and computed, the GM clicks Apply. "
-        "Manual: only buttons in chat, anyone applies by hand.",
-        "auto",
-        "choice",
-        (
-            ("auto", "Automatically, with Undo"),
-            ("confirm", "After the GM confirms"),
-            ("manual", "By hand"),
-        ),
-    ),
-    # --- Combat -------------------------------------------------------------
     Option(
         "initiative_mode",
         "Combat",
@@ -159,6 +138,27 @@ PLANNED: tuple[Option, ...] = (
         "Next turn jumps over monsters at 0 hit points and dead creatures.",
         True,
     ),
+)
+
+# Drafted switches, moved into CATALOG as their features are built.
+PLANNED: tuple[Option, ...] = (
+    # --- Automation ---------------------------------------------------------
+    Option(
+        "auto_apply",
+        "Automation",
+        "Apply attack and spell results",
+        "Auto: hits, damage, healing and failed saves are applied at once, with an Undo button "
+        "on the chat card. Confirm: everything is rolled and computed, the GM clicks Apply. "
+        "Manual: only buttons in chat, anyone applies by hand.",
+        "auto",
+        "choice",
+        (
+            ("auto", "Automatically, with Undo"),
+            ("confirm", "After the GM confirms"),
+            ("manual", "By hand"),
+        ),
+    ),
+    # --- Combat -------------------------------------------------------------
     # --- House rules ----------------------------------------------------------
     Option(
         "potion_bonus_action",

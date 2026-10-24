@@ -1122,6 +1122,40 @@ check('rolling the prompt applies the result to the character', await gm.evaluat
 check('…and the prompt goes away', await pl.waitForFunction(() => !document.querySelector('.tray .prompt'), null, { timeout: 3000 }).then(() => true, () => false))
 await gm.evaluate(() => window.__store.deleteObjects(['ar-m', 'ar-g1', 'ar-g2', 'ar-p']))
 
+
+// 58. Combat flow: the GM ends the old fight and starts a new one with two tokens; the
+// player rolls initiative from the prompt; Begin shows the ribbon; End combat clears it.
+await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
+await gm.waitForFunction(() => (window.__store.game?.turn_order.length ?? 1) === 0, null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'fl-pc', character: { name: 'Dax', player_id: ariaId, sheet: { kind: 'pc', hp: { current: 12, max: 12, temp: 0 } } } })
+  s.send({ type: 'char.create', id: 'fl-gob', character: { name: 'Flow Goblin', sheet: { kind: 'npc', hp: { current: 7, max: 7, temp: 0 } } } })
+}, ariaId)
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'fl-gob'), null, { timeout: 3000 })
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  const t = (id, x, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y: 2205, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([t('fl-p', 1295, { name: 'Dax', represents: 'fl-pc', controlled_by: [ariaId] }), t('fl-g', 1435, { name: 'Flow Goblin', represents: 'fl-gob' })])
+}, ariaId)
+await pl.waitForFunction(() => window.__store.objects.has('fl-p'), null, { timeout: 4000 })
+await gm.evaluate(() => window.__store.send({ type: 'combat.start', token_ids: ['fl-p', 'fl-g'] }))
+const initPrompt = pl.locator('.tray .prompt', { hasText: 'Roll initiative' })
+await initPrompt.waitFor({ timeout: 4000 }).catch(() => {})
+check('combat start asks the player to roll initiative', (await initPrompt.count()) === 1)
+await initPrompt.getByRole('button', { name: '🎲 Roll' }).click()
+await gm.waitForFunction(() => !window.__store.game.turn_order.some((e) => e.awaiting), null, { timeout: 4000 }).catch(() => {})
+check('the roll fills the tracker', await gm.evaluate(() => window.__store.game.turn_order.every((e) => !e.awaiting && e.value)))
+await gm.evaluate(() => window.__store.send({ type: 'combat.begin' }))
+await pl.locator('.ribbon').waitFor({ timeout: 4000 }).catch(() => {})
+check('round 1 shows the initiative ribbon to everyone', (await pl.locator('.ribbon .chip').count()) === 2 && (await gm.locator('.ribbon .chip').count()) === 2)
+check('a turn divider appears in the chat', await pl.waitForFunction(() => window.__store.chat.some((m) => m.kind === 'turn'), null, { timeout: 3000 }).then(() => true, () => false))
+await pl.screenshot({ path: `${OUT}/pl-ribbon.png` })
+await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
+await pl.waitForFunction(() => !document.querySelector('.ribbon'), null, { timeout: 4000 }).catch(() => {})
+check('End combat removes the ribbon', (await pl.locator('.ribbon').count()) === 0)
+await gm.evaluate(() => window.__store.deleteObjects(['fl-p', 'fl-g']))
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

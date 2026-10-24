@@ -13,11 +13,12 @@
   import PinEditor from './PinEditor.svelte'
   import QuickBar from './QuickBar.svelte'
   import PromptTray from './PromptTray.svelte'
+  import InitiativeRibbon from './InitiativeRibbon.svelte'
   import SelectionHud from './SelectionHud.svelte'
   import TokenEditor from './TokenEditor.svelte'
   import TokenStamp from './TokenStamp.svelte'
 
-  let { zoom = $bindable(1) }: { zoom?: number } = $props()
+  let { zoom = $bindable(1), onOpenTracker = () => {} }: { zoom?: number; onOpenTracker?: () => void } = $props()
 
   let host: HTMLElement
   let engine: Engine | null = null
@@ -351,6 +352,7 @@
   <QuickBar />
   <HandBar />
   <PromptTray />
+  <InitiativeRibbon {onOpenTracker} />
 
   {#if textInput}
     <!-- svelte-ignore a11y_autofocus -->
@@ -396,7 +398,7 @@
 <style>
   .target-hint {
     position: absolute;
-    top: 12px;
+    top: 78px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 25;

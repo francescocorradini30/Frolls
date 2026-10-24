@@ -65,8 +65,30 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if mine.length || waitingCards.length || legendary.length}
+{#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave}
   <div class="tray" aria-live="polite">
+    {#each store.pendingInitiative as e (e.id)}
+      <div class="prompt panel">
+        <div class="what">
+          <strong>Roll initiative</strong>
+          <span class="muted">{e.name}{e.surprised ? ' · surprised (disadvantage)' : ''}</span>
+        </div>
+        <div class="buttons">
+          <button class="btn small primary" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id)}>🎲 Roll</button>
+          <button class="btn small" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id, 'advantage')}>Adv</button>
+        </div>
+      </div>
+    {/each}
+    {#if store.pendingDeathSave}
+      {@const d = store.pendingDeathSave}
+      <div class="prompt panel death">
+        <div class="what">
+          <strong>Death saving throw</strong>
+          <span class="muted">{d.entry.name} is dying</span>
+        </div>
+        <button class="btn small primary" onclick={() => store.sheetRoll(d.characterId, 'death_save')}>🎲 Roll death save</button>
+      </div>
+    {/if}
     {#each mine as { msg, row } (`${msg.id}:${row.token_id}`)}
       <div class="prompt panel">
         <div class="what">
@@ -124,6 +146,10 @@
     border-color: color-mix(in srgb, var(--connecting) 60%, var(--border));
     box-shadow: 0 0 18px color-mix(in srgb, var(--connecting) 22%, transparent);
     animation: pop 0.25s ease-out;
+  }
+  .prompt.death {
+    border-color: var(--danger);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--danger) 25%, transparent);
   }
   .prompt.gm {
     border-color: var(--border);

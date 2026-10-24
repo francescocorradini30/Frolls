@@ -64,7 +64,7 @@
         onAddToken={() => map?.addToken()}
         onUploadImage={() => map?.uploadAndPlace()}
       />
-      <MapView bind:this={map} bind:zoom />
+      <MapView bind:this={map} bind:zoom onOpenTracker={() => (trackerOpen = true)} />
       <Sidebar bind:tab={sidebarTab} onToggleTracker={() => (trackerOpen = !trackerOpen)} onLeave={leave} />
     </div>
   </div>

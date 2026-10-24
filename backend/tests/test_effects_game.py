@@ -70,6 +70,8 @@ def setup(gm, page: str) -> None:
 
 def card(gm) -> dict:
     msg = recv(gm, "chat")["message"]
+    while not (msg.get("roll") or {}).get("template"):
+        msg = recv(gm, "chat")["message"]  # turn dividers, combat cards
     return {
         "title": msg["roll"]["template"]["title"],
         **dict(msg["roll"]["template"]["fields"]),

@@ -99,6 +99,9 @@ def test_a_dying_character_is_asked_for_a_death_save(client: TestClient, dice: F
         gm.send_json({"type": "turn.next"})
         recv(gm, "game")
         gm.send_json({"type": "turn.next"})
-        card = recv(gm, "chat")["message"]["roll"]["template"]
+        msg = recv(gm, "chat")["message"]
+        while msg["kind"] == "turn":
+            msg = recv(gm, "chat")["message"]
+        card = msg["roll"]["template"]
         assert card["title"] == "Brom is dying"
         assert card["fields"] == [["Death save", "[Roll death save](!deathsave hero)"]]
