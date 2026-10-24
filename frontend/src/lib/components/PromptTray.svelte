@@ -65,8 +65,20 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave}
+{#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave || store.prompts.length}
   <div class="tray" aria-live="polite">
+    {#each store.prompts as pr (pr.id)}
+      <div class="prompt panel">
+        <div class="what">
+          <strong>Opportunity attack</strong>
+          <span class="muted">{pr.target_name} leaves the reach of {pr.actor_name}</span>
+        </div>
+        <div class="buttons">
+          <button class="btn small primary" onclick={() => store.acceptPrompt(pr)}>⚔ {pr.attack_name}</button>
+          <button class="btn small" onclick={() => store.dismissPrompt(pr)}>Let it go</button>
+        </div>
+      </div>
+    {/each}
     {#each store.pendingInitiative as e (e.id)}
       <div class="prompt panel">
         <div class="what">

@@ -86,6 +86,11 @@ PRESETS: dict[str, dict[str, Any]] = {
              "rounds": 1, "when": "start", "advantage": ["attack", "check"]},
     "frightened": {"name": "Frightened", "duration": "1 minute", "rounds": 10,
                    "condition": "frightened", "repeat_save": "wis"},
+    # Standard actions.
+    "disengage": {"name": "Disengage", "duration": "this turn: no opportunity attacks",
+                  "rounds": 1, "when": "start"},
+    "grappled": {"name": "Grappled", "duration": "until it escapes or is released",
+                 "rounds": 1000, "when": "start", "condition": "grappled"},
 }  # fmt: skip
 
 

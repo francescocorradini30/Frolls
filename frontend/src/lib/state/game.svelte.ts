@@ -36,6 +36,7 @@ import type {
   TurnEntry,
   ActAction,
   CardRow,
+  CombatPrompt,
 } from '../net/protocol'
 import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
@@ -188,6 +189,9 @@ export class GameStore {
   /** Compendium: last results and the entry being read. */
   compendiumResults = $state<CompendiumItem[]>([])
   compendiumEntry = $state<CompendiumEntry | null>(null)
+
+  /** Reactions offered by the server (opportunity attacks): never stored, they expire. */
+  prompts = $state<CombatPrompt[]>([])
 
   /** Action waiting for its targets on the map. */
   targeting = $state<Targeting | null>(null)
@@ -433,6 +437,12 @@ export class GameStore {
       case 'measure':
         if (msg.page_id === this.page?.id) this.emit('measure', msg)
         break
+      case 'combat.prompt': {
+        const p = msg.prompt
+        this.prompts = [...this.prompts.filter((x) => x.target_id !== p.target_id || x.actor_id !== p.actor_id), p]
+        setTimeout(() => (this.prompts = this.prompts.filter((x) => x.id !== p.id)), 15000)
+        break
+      }
       case 'combat.flash':
         if (msg.page_id === this.page?.id) this.emit('flash', msg)
         break
@@ -913,6 +923,15 @@ export class GameStore {
       }
     }
     return null
+  }
+
+  acceptPrompt(p: CombatPrompt): void {
+    this.prompts = this.prompts.filter((x) => x.id !== p.id)
+    this.act(p.actor_id, { kind: 'attack', id: p.attack_id }, [p.target_id], { reaction: true })
+  }
+
+  dismissPrompt(p: CombatPrompt): void {
+    this.prompts = this.prompts.filter((x) => x.id !== p.id)
   }
 
   rollInitiativeFor(tokenId: string, mode: RollMode = 'normal'): void {

@@ -766,6 +766,17 @@ export type ClientMessage = { rid?: string } & (
     }
 )
 
+export interface CombatPrompt {
+  id: string
+  kind: 'oa'
+  actor_id: string
+  actor_name: string
+  target_id: string
+  target_name: string
+  attack_id: string
+  attack_name: string
+}
+
 export interface ActAction {
   kind: 'attack' | 'spell' | 'multiattack' | 'standard' | 'legendary' | 'item' | 'feature'
   id: string
@@ -809,6 +820,8 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'chat'; message: ChatMessage }
   /** A combat card changed (undone, extra damage): replace it by id. */
   | { type: 'chat.update'; message: ChatMessage }
+  /** An opportunity to react (not stored): accept with combat.act reaction=true. */
+  | { type: 'combat.prompt'; prompt: CombatPrompt }
   /** An area spell flashed on the page for a moment. */
   | { type: 'combat.flash'; page_id: string; x: number; y: number; radius: number; color: string }
   | {

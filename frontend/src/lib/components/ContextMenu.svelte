@@ -118,6 +118,21 @@
     {#if ids.length === 1 && (first.kind === 'token' || first.kind === 'image' || first.kind === 'pin')}
       <button onclick={() => act(() => onEdit(first.id))}>Edit…</button>
     {/if}
+    {#if anyToken && store.isGm}
+      <span class="label">Side in combat</span>
+      <div class="segmented dispo">
+        {#each [['party', 'Party'], ['neutral', 'Neutral'], ['hostile', 'Hostile']] as [value, label] (value)}
+          <button class:active={first.props.disposition === value}
+            onclick={() => act(() => store.updateObjects(ids.map((id) => ({ id, props: { disposition: value } }))))}>{label}</button>
+        {/each}
+      </div>
+      {#if store.character(first.props.represents)?.sheet?.legendary_uses}
+        {@const npc = (first.props.npc ?? {}) as Record<string, unknown>}
+        <button onclick={() => act(() => store.updateProps(first.id, { npc: { ...npc, lair: !npc.lair } }))}>
+          {npc.lair ? '☑' : '☐'} In its lair (+1 legendary action)
+        </button>
+      {/if}
+    {/if}
     {#if anyToken}
       <button onclick={() => act(() => store.addToTurnOrder(ids))}>Add to Turn Order</button>
       <button onclick={() => act(toggleName)}>{first.props.show_name === false ? 'Show' : 'Hide'} name</button>
@@ -173,6 +188,13 @@
 </div>
 
 <style>
+  .dispo {
+    margin: 2px 6px 4px;
+  }
+  .dispo button {
+    flex: 1;
+    font-size: 0.75rem;
+  }
   .menu {
     position: fixed;
     z-index: 90;

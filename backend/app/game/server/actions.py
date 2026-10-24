@@ -123,6 +123,8 @@ class ActionsMixin(ServerBase):
                 await self._act_save_attack(player, actor, sheet, attack, msg)
             else:
                 await self._act_attack(player, actor, sheet, attack, msg)
+        elif msg.action.kind == "standard":
+            await self._act_standard(player, actor, sheet, msg)
         elif msg.action.kind == "multiattack":
             await self._act_multiattack(player, actor, sheet, msg)
         elif msg.action.kind == "spell":
@@ -239,6 +241,173 @@ class ActionsMixin(ServerBase):
                 )
             rows.append(row)
         return rows, reasons, warnings
+
+    # --- Standard actions ------------------------------------------------------------
+
+    async def _act_standard(
+        self, player: Player, actor: MapObject, sheet: Sheet, msg: p.CombatAct
+    ) -> None:
+        """Dash, Disengage, Dodge, Help, Stand up, Grapple, Shove, Other ("dash:bonus" =
+        with the bonus action, for Cunning Action and the like)."""
+        assert self.capture is not None and self.game is not None
+        what, _, how = msg.action.id.partition(":")
+        cost = "bonus" if how == "bonus" else "action"
+        name = actor.props.get("name") or "Token"
+        label = STANDARD.get(what)
+        if label is None:
+            raise GameError("unknown action")
+        self.capture.summary = f"{name}: {label}"
+        targets = [t for t, _ in self._targets(player, msg)]
+        rows: list[dict[str, Any]] = []
+        inline: list[dict[str, Any]] = []
+        self.capture.fold = []
+        if what == "dash":
+            self._bump_entry(actor, "dash")
+        elif what == "disengage":
+            await self._add_effect(
+                effects5e.from_preset("disengage", actor.id, False, None), [actor], actor
+            )
+        elif what == "dodge":
+            await self._add_effect(
+                effects5e.from_preset("dodge", actor.id, False, None), [actor], actor
+            )
+        elif what == "help":
+            if not targets:
+                raise GameError("pick the creature you help")
+            await self._add_effect(
+                effects5e.from_preset("help", actor.id, False, None), targets, actor
+            )
+            rows = [_simple_row(self, t, "affected", effect="Helped") for t in targets]
+        elif what == "stand_up":
+            statuses = set(actor.props.get("statuses") or []) - {"prone"}
+            await self._set_props({actor.id: {"statuses": sorted(statuses) or None}}, "stand", "")
+            self._bump_entry(actor, "moved", sheet.speed // 2)
+            cost = "none"
+        elif what in ("grapple", "shove"):
+            if len(targets) != 1:
+                raise GameError("pick one creature")
+            target = targets[0]
+            dc = 8 + sheet5e.ability_mod(sheet, "str") + sheet5e.proficiency(sheet)
+            tsheet = self._sheet_for_token(target)
+            ability = "str"
+            if tsheet and sheet5e.save_bonus(tsheet, "dex") > sheet5e.save_bonus(tsheet, "str"):
+                ability = "dex"
+            success, text, result = self._roll_save(target, ability, dc)
+            row = _simple_row(self, target, "saved" if success else "failed")
+            row.update(save=ability, dc=dc)
+            if result is not None:
+                inline.append(result)
+                row["d20"], row["total"] = len(inline) - 1, int(result["total"])
+            else:
+                row["notes"] = [text]
+            if not success:
+                if what == "grapple":
+                    effect = effects5e.from_preset("grappled", actor.id, False, None)
+                    await self._add_effect(effect, [target], actor)
+                    row["added"], row["effect"] = ["grappled"], "Grappled"
+                else:
+                    statuses = sorted(set(target.props.get("statuses") or []) | {"prone"})
+                    await self._set_props({target.id: {"statuses": statuses}}, "shove", "")
+                    row["added"] = ["prone"]
+            rows = [row]
+            cost = "attack"
+        await self._spend(
+            actor, "action" if cost == "attack" else cost, sheet
+        ) if cost != "none" else None
+        card = self._new_card(player, actor, "standard", label, rows, msg.hidden)
+        card["notes"] = self.capture.fold
+        self.capture.fold = None
+        if cost == "bonus":
+            card["notes"] = [*card["notes"], "with the bonus action"]
+        await self._post_card(player, name, card, inline, msg.hidden)
+
+    def _bump_entry(self, actor: MapObject, key: str, amount: int = 1) -> None:
+        """Count something on the actor's tracker entry this turn (dashes, feet moved)."""
+        assert self.game is not None
+        if self.game.settings.get("round", 0) < 1:
+            return
+        order = [dict(e) for e in self.game.turn_order]
+        entry = next((e for e in order if e.get("object_id") == actor.id), None)
+        if entry is None:
+            return
+        if key == "moved":
+            entry["moved"] = (entry.get("moved") or 0) + amount
+        else:
+            used = dict(entry.get("used") or {})
+            used[key] = int(used.get(key) or 0) + amount
+            entry["used"] = used
+        self._touch_turns()
+        self.game.turn_order = order
+
+    # --- Opportunity attacks --------------------------------------------------------
+
+    def _opportunity_attacks(
+        self, changes: list[dict[str, Any]], via: dict[str, list[float]] | None
+    ) -> None:
+        """A creature that moves out of a hostile creature's reach during combat: offer that
+        creature's controller an opportunity attack (never blocks, nothing is stored)."""
+        assert self.game is not None
+        if self.game.settings.get("round", 0) < 1 or not self.option_or(
+            "opportunity_prompts", True
+        ):
+            return
+        entries = {e.get("object_id"): e for e in self.game.turn_order}
+        for ch in changes:
+            mover = self.objects.get(ch["id"])
+            before, after = ch["before"] or {}, ch["after"] or {}
+            if mover is None or mover.kind != "token" or not ({"x", "y"} & after.keys()):
+                continue
+            if "page_id" in after or any(e.name == "Disengage" for e in self._effects(mover)):
+                continue
+            stops = (via or {}).get(mover.id, [])
+            points = [(before.get("x", mover.x), before.get("y", mover.y))]
+            points += [(stops[i], stops[i + 1]) for i in range(0, len(stops) - 1, 2)]
+            points.append((mover.x, mover.y))
+            cell = self._cell(mover)
+            side = self.disposition(mover)
+            for threat in self.objects.values():
+                if threat.id == mover.id or threat.page_id != mover.page_id:
+                    continue
+                if not self._active(threat) or "neutral" in (side, self.disposition(threat)):
+                    continue
+                if self.disposition(threat) == side:
+                    continue
+                entry = entries.get(threat.id)
+                if entry and (entry.get("used") or {}).get("reaction"):
+                    continue
+                sheet = self._sheet_for_token(threat)
+                melee = (
+                    [a for a in sheet.attacks if a.kind == "attack" and a.melee] if sheet else []
+                )
+                if not melee:
+                    continue
+                reach = max(a.reach or 5 for a in melee)
+                tbox = self._box(threat)
+                inside = [
+                    geometry.distance_ft(geometry.Box(x, y, mover.width, mover.height), tbox, cell)
+                    <= reach
+                    for x, y in points
+                ]
+                left = any(a and not b for a, b in zip(inside, inside[1:], strict=False))
+                if not left:
+                    continue
+                attack = max(melee, key=lambda a: a.reach or 5)
+                prompt = {
+                    "id": f"{threat.id}:{mover.id}:{self.seq}",
+                    "kind": "oa",
+                    "actor_id": threat.id,
+                    "actor_name": threat.props.get("name") or "Token",
+                    "target_id": mover.id,
+                    "target_name": mover.props.get("name") or "Token",
+                    "attack_id": attack.id,
+                    "attack_name": attack.name,
+                }
+                controllers = set(threat.props.get("controlled_by") or [])
+                for c in self.connections:
+                    if c.player and (
+                        c.player.id in controllers or (not controllers and c.player.is_gm)
+                    ):
+                        c.send({"type": "combat.prompt", "prompt": prompt})
 
     # --- Monster state: recharge, uses, legendary actions ---------------------------
 
@@ -1070,6 +1239,28 @@ class ActionsMixin(ServerBase):
             card["seqs"] = [*card.get("seqs", []), seq]
         roll["inline"], roll["card"] = inline, card
         await self._save_card(row, roll)
+
+
+STANDARD = {
+    "dash": "Dash",
+    "disengage": "Disengage",
+    "dodge": "Dodge",
+    "help": "Help",
+    "stand_up": "Stand up",
+    "grapple": "Grapple",
+    "shove": "Shove",
+    "other": "Other action",
+}
+
+
+def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "token_id": target.id,
+        "name": target.props.get("name") or "Token",
+        "monster": server._is_monster(target),
+        "outcome": outcome,
+        **extra,
+    }
 
 
 def _copy_sheet(sheet: dict[str, Any] | None) -> dict[str, Any]:

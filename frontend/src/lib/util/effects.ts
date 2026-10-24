@@ -14,4 +14,5 @@ export const EFFECT_PRESETS: { key: string; label: string; concentration: boolea
   { key: 'dodge', label: 'Dodge', concentration: false, save: false, note: 'Attacks against it have disadvantage until your next turn' },
   { key: 'help', label: 'Help', concentration: false, save: false, note: 'Advantage on the next attack or check' },
   { key: 'frightened', label: 'Frightened', concentration: false, save: true, note: 'Frightened; Wis save at the end of its turns' },
+  { key: 'grappled', label: 'Grappled', concentration: false, save: false, note: 'Grappled by the source until it escapes' },
 ]

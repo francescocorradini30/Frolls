@@ -138,6 +138,15 @@ CATALOG: tuple[Option, ...] = (
         "Next turn jumps over monsters at 0 hit points and dead creatures.",
         True,
     ),
+    Option(
+        "opportunity_prompts",
+        "Automation",
+        "Offer opportunity attacks",
+        "During combat, when a creature leaves a hostile creature's reach without "
+        "Disengaging, that creature's controller gets an Attack button (it never blocks the "
+        "move).",
+        True,
+    ),
 )
 
 # Drafted switches, moved into CATALOG as their features are built.

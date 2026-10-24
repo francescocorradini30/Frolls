@@ -101,6 +101,43 @@
   })
   const legendary = $derived((sheet?.attacks ?? []).filter((a) => a.cost === 'legendary'))
   let legendaryOpen = $state(false)
+  let actionsOpen = $state(false)
+  let asBonus = $state(false)
+
+  /** Speed this turn: exhaustion −5 ft a level, grappled or restrained 0, each Dash adds it. */
+  const speed = $derived.by(() => {
+    if (!sheet) return 0
+    const statuses: string[] = token.props.statuses ?? []
+    if (statuses.includes('grappled') || statuses.includes('restrained')) return 0
+    const base = Math.max(0, sheet.speed - 5 * (sheet.exhaustion ?? 0))
+    const dashes = Number(entry?.used?.dash ?? 0)
+    return base * (1 + dashes)
+  })
+
+  const STANDARD: { id: string; label: string; target: boolean; bonus: boolean; hint: string }[] = [
+    { id: 'dash', label: '🏃 Dash', target: false, bonus: true, hint: 'Your speed again this turn' },
+    { id: 'disengage', label: '🌀 Disengage', target: false, bonus: true, hint: 'No opportunity attacks against you this turn' },
+    { id: 'dodge', label: '🛡 Dodge', target: false, bonus: false, hint: 'Attacks against you have disadvantage; advantage on Dex saves' },
+    { id: 'help', label: '🤝 Help', target: true, bonus: false, hint: 'An ally gets advantage on its next attack or check' },
+    { id: 'stand_up', label: '⬆ Stand up', target: false, bonus: false, hint: 'Stop being prone: half your speed' },
+    { id: 'grapple', label: '🤼 Grapple', target: true, bonus: false, hint: 'Str or Dex save vs 8 + Str + proficiency, or grappled' },
+    { id: 'shove', label: '💥 Shove', target: true, bonus: false, hint: 'Str or Dex save vs 8 + Str + proficiency, or prone' },
+    { id: 'other', label: '… Other', target: false, bonus: false, hint: 'Any other action: spends it and posts a line' },
+  ]
+
+  function standard(s: (typeof STANDARD)[number]) {
+    actionsOpen = false
+    const id = asBonus && s.bonus ? `${s.id}:bonus` : s.id
+    if (s.target) {
+      store.startTargeting({
+        actorId: token.id,
+        action: { kind: 'standard', id },
+        label: s.label.replace(/^\S+ /, ''),
+        multi: false,
+        range: { reach: 5, normal: null, long: null },
+      })
+    } else store.act(token.id, { kind: 'standard', id }, [])
+  }
 
   function startMultiattack() {
     const first = sheet?.attacks.find((a) => a.id === sheet?.multiattack?.[0]?.attack_id)
@@ -197,9 +234,9 @@
             onclick={() => togglePip(p.what)}>{p.label}</button
           >
         {/each}
-        <div class="move" class:over={(entry.moved ?? 0) > sheet.speed} title="Movement this turn">
-          <div class="track"><div class="fill" style:width={`${Math.min(100, ((entry.moved ?? 0) / Math.max(1, sheet.speed)) * 100)}%`}></div></div>
-          <span>{feetLabel(entry.moved ?? 0, metric)} / {feetLabel(sheet.speed, metric)}</span>
+        <div class="move" class:over={(entry.moved ?? 0) > speed} title="Movement this turn against your speed (exhaustion, grappled, Dash)">
+          <div class="track"><div class="fill" style:width={`${Math.min(100, ((entry.moved ?? 0) / Math.max(1, speed)) * 100)}%`}></div></div>
+          <span>{feetLabel(entry.moved ?? 0, metric)} / {feetLabel(speed, metric)}</span>
         </div>
         {#if (sheet.extra_attack ?? 1) > 1}
           <span class="atk" title="Attacks of the Attack action">Atk {(entry as TurnEntry & { attacks?: number }).attacks ?? 0}/{sheet.extra_attack}</span>
@@ -237,6 +274,22 @@
         {/if}
       </div>
     {/if}
+
+    <div class="pop-wrap">
+      <button class="btn small" onclick={() => (actionsOpen = !actionsOpen)} aria-expanded={actionsOpen}>⚑ Actions ▾</button>
+      {#if actionsOpen}
+        <div class="pop panel">
+          <label class="check bonus-toggle"><input type="checkbox" bind:checked={asBonus} /> with the bonus action (Cunning Action…)</label>
+          {#each STANDARD as s (s.id)}
+            <button class="spell" onclick={() => standard(s)} title={s.hint}>
+              <span class="glyph">{s.label.split(' ')[0]}</span>
+              <span class="name">{s.label.slice(s.label.indexOf(' ') + 1)}</span>
+              <small class="muted">{s.hint}</small>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
 
     {#if legendary.length}
       <div class="pop-wrap">
@@ -422,6 +475,10 @@
   }
   .spell.dim {
     opacity: 0.55;
+  }
+  .bonus-toggle {
+    font-size: 0.75rem;
+    padding: 2px 6px 6px;
   }
   .end {
     margin-left: auto;
