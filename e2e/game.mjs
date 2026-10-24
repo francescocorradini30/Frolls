@@ -1156,6 +1156,41 @@ await pl.waitForFunction(() => !document.querySelector('.ribbon'), null, { timeo
 check('End combat removes the ribbon', (await pl.locator('.ribbon').count()) === 0)
 await gm.evaluate(() => window.__store.deleteObjects(['fl-p', 'fl-g']))
 
+
+// 59. Sheet in play mode: the player adds a Potion of Healing from the inventory picker,
+// drinks it (Enter = on yourself), and Undo on the card gives back both the potion and the HP.
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  s.createObjects([{ id: 'iv-h', page_id: s.page.id, kind: 'token', layer: 'objects', x: 1505, y: 1645, width: 70, height: 70, rotation: 0,
+    props: { name: 'Bree', represents: 'ab-hero', controlled_by: [ariaId] } }])
+}, ariaId)
+await gm.waitForFunction(() => window.__store.objects.has('iv-h'), null, { timeout: 3000 })
+await gm.evaluate(() => window.__store.applyHp(['iv-h'], 'damage', 20))
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.current === 10, null, { timeout: 3000 })
+await pl.evaluate(() => (window.__store.openCharacterId = 'ab-hero'))
+await pl.locator('.play').waitFor({ timeout: 3000 }).catch(() => {})
+check('the sheet opens in play mode', (await pl.locator('.play .stats').count()) === 1)
+await pl.locator('.play .tabs').getByText('Inventory').click()
+await pl.getByText('+ Add item').click()
+await pl.getByLabel('Search items').fill('potion of healing')
+await pl.locator('.picker .result').first().waitFor({ timeout: 3000 }).catch(() => {})
+await pl.locator('.picker .result').first().getByText('Add').click()
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.name === 'Potion of Healing'), null, { timeout: 3000 }).catch(() => {})
+check('the picker adds a Potion of Healing to the inventory', await pl.evaluate(() => window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.name === 'Potion of Healing')))
+await pl.locator('.inventory .item').filter({ hasText: 'Potion of Healing' }).getByText('Use').click()
+check('Use starts target mode for the potion', await pl.evaluate(() => window.__store.targeting?.action.kind === 'item'))
+await pl.keyboard.press('Enter')
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.current > 10, null, { timeout: 3000 }).catch(() => {})
+const drank = await pl.evaluate(() => { const sh = window.__store.character('ab-hero')?.sheet; return { hp: sh?.hp.current, left: sh?.inventory.filter((i) => i.name === 'Potion of Healing').length } })
+check('drinking heals and uses up the potion', drank.hp > 10 && drank.left === 0, JSON.stringify(drank))
+await pl.screenshot({ path: `${OUT}/pl-sheet-play.png` })
+const potionCard = await pl.evaluate(() => window.__store.chat.findLast((m) => m.roll?.card?.action === 'Potion of Healing')?.id)
+await pl.evaluate((id) => window.__store.send({ type: 'combat.undo', card_id: id }), potionCard)
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.current === 10, null, { timeout: 3000 }).catch(() => {})
+check('Undo gives back the potion and the hit points', await pl.evaluate(() => { const sh = window.__store.character('ab-hero')?.sheet; return sh?.hp.current === 10 && sh.inventory.some((i) => i.name === 'Potion of Healing') }))
+await pl.keyboard.press('Escape')
+await gm.evaluate(() => window.__store.deleteObjects(['iv-h']))
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

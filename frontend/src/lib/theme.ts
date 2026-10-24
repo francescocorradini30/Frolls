@@ -54,6 +54,9 @@ const cssTokens: Record<string, string> = {
   '--offline': palette.rose,
   '--whisper': palette.pink,
   '--gm': palette.sky,
+  /** To-hit chips (outline) and damage chips (filled) on sheets and cards. */
+  '--roll-attack': palette.violet,
+  '--roll-damage': palette.peach,
   '--gradient-accent': `linear-gradient(135deg, ${palette.violet} 0%, ${palette.periwinkle} 50%, ${palette.sky} 100%)`,
   '--gradient-surface': `linear-gradient(180deg, ${palette.ink800} 0%, ${palette.ink900} 100%)`,
   '--glow': `radial-gradient(ellipse at 15% 0%, rgb(162 125 255 / 0.18) 0%, transparent 55%), radial-gradient(ellipse at 90% 100%, rgb(92 200 255 / 0.12) 0%, transparent 55%)`,

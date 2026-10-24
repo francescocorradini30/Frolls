@@ -37,6 +37,13 @@ import type {
   ActAction,
   CardRow,
   CombatPrompt,
+  SheetAttack,
+  SheetItem,
+  SheetSpell,
+  SheetUse,
+  BuildInput,
+  BuildPreview,
+  CompendiumCatalog,
 } from '../net/protocol'
 import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
@@ -189,6 +196,18 @@ export class GameStore {
   /** Compendium: last results and the entry being read. */
   compendiumResults = $state<CompendiumItem[]>([])
   compendiumEntry = $state<CompendiumEntry | null>(null)
+  /** Results of the item picker (kept apart from the Compendium panel's). */
+  itemResults = $state<CompendiumItem[]>([])
+  /** Rules texts by ref (features, traits, feats, items), fetched once. */
+  ruleTexts = $state<Record<string, string>>({})
+  private textsAsked = new Set<string>()
+  /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
+  wizardFor = $state<string | null>(null)
+  catalog = $state<CompendiumCatalog | null>(null)
+  catalogV = ''
+  buildPreview = $state<BuildPreview | null>(null)
+  rolledScores = $state<number[] | null>(null)
+  private previewSeq = 0
 
   /** GM: actions are hidden from the players (only their results show on the map). */
   hiddenActions = $state(false)
@@ -342,6 +361,7 @@ export class GameStore {
         }
         this.me = msg.you
         this.options = msg.options
+        this.catalogV = msg.catalog_v
         this.game = msg.game
         this.emit('turn')
         this.players = msg.players
@@ -474,7 +494,23 @@ export class GameStore {
         for (const f of msg.folders ?? []) upsertById(this.folders, f)
         break
       case 'compendium.results':
-        this.compendiumResults = msg.items
+        if (msg.rid === 'items') this.itemResults = msg.items
+        else this.compendiumResults = msg.items
+        break
+      case 'char.build_preview.result':
+        // Only the answer to the latest preview counts.
+        if (msg.rid === String(this.previewSeq)) this.buildPreview = msg
+        break
+      case 'char.roll_abilities.result':
+        this.rolledScores = msg.values
+        break
+      case 'char.built':
+        this.wizardFor = null
+        this.buildPreview = null
+        this.openCharacterId = msg.character_id
+        break
+      case 'compendium.texts.result':
+        this.ruleTexts = { ...this.ruleTexts, ...msg.texts }
         break
       case 'compendium.entry':
         this.compendiumEntry = msg.entry
@@ -831,6 +867,8 @@ export class GameStore {
   startTargeting(t: Omit<Targeting, 'mode' | 'targets' | 'cover'> & { mode?: RollMode }): void {
     this.targetPick = null
     this.pickingSheetTarget = false
+    // The sheet window would cover the map: close it while targets are picked.
+    this.openCharacterId = null
     this.targeting = { ...t, mode: t.mode ?? 'normal', targets: [], cover: {} }
     this.emit('targeting')
   }
@@ -1020,6 +1058,109 @@ export class GameStore {
 
   openCompendium(kind: CompendiumKind, key: string): void {
     this.send({ type: 'compendium.get', kind, key })
+  }
+
+  /** The wizard catalog, fetched once per version (the browser caches it). */
+  async loadCatalog(): Promise<void> {
+    if (this.catalog) return
+    try {
+      const res = await fetch(`/api/compendium/catalog?v=${encodeURIComponent(this.catalogV)}`)
+      if (res.ok) this.catalog = (await res.json()) as CompendiumCatalog
+    } catch {
+      this.toast('Could not load the classes and species')
+    }
+  }
+
+  previewBuild(build: BuildInput, characterId: string | null, quick?: { cls: string; level: number }): void {
+    this.previewSeq += 1
+    this.send({
+      type: 'char.build_preview',
+      rid: String(this.previewSeq),
+      character_id: characterId,
+      build,
+      quick_class: quick?.cls ?? null,
+      quick_level: quick?.level ?? 1,
+    })
+  }
+
+  build(build: BuildInput, opts: { characterId: string | null; name: string; avatar: string | null; place: boolean }): void {
+    const at = this.viewCenter()
+    this.send({
+      type: 'char.build',
+      id: opts.characterId ? null : crypto.randomUUID(),
+      character_id: opts.characterId,
+      name: opts.name,
+      avatar: opts.avatar,
+      build,
+      place: opts.place && this.page && !opts.characterId ? { page_id: this.page.id, x: at.x, y: at.y } : null,
+    })
+  }
+
+  levelUp(characterId: string, classKey: string, hp: 'average' | 'roll', choices: Record<string, string[]>): void {
+    this.send({ type: 'char.level_up', character_id: characterId, class_key: classKey, hp, choices })
+  }
+
+  searchItems(query: string, category: string | null, rarity: string | null): void {
+    this.send({ type: 'compendium.search', rid: 'items', kind: 'item', query, category, rarity, limit: 120 })
+  }
+
+  /** Ask once for the rules texts of these refs (they arrive in `ruleTexts`). */
+  loadTexts(refs: string[]): void {
+    const missing = refs.filter((r) => r && !this.textsAsked.has(r)).slice(0, 50)
+    if (!missing.length) return
+    for (const r of missing) this.textsAsked.add(r)
+    this.send({ type: 'compendium.texts', refs: missing })
+  }
+
+  addItem(characterId: string, from: { ref?: string; base?: string; item?: SheetItem }, qty = 1): void {
+    this.send({ type: 'item.add', character_id: characterId, ref: from.ref ?? null, base: from.base ?? null, item: from.item ?? null, qty })
+  }
+
+  giveItem(fromCharacterId: string, itemId: string, qty: number, toTokenId: string): void {
+    this.send({ type: 'item.give', from_character_id: fromCharacterId, item_id: itemId, qty, to_token_id: toTokenId })
+  }
+
+  /** Target mode for an attack (melee reach, ranged range, area of a save action). */
+  startAttack(actorId: string, a: SheetAttack): void {
+    this.startTargeting({
+      actorId,
+      action: { kind: 'attack', id: a.id },
+      label: a.name,
+      multi: a.kind === 'save' || !!a.area,
+      range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
+      area:
+        a.area && ['sphere', 'cylinder', 'emanation'].includes(a.area.shape)
+          ? { cells: Math.max(1, Math.round(a.area.size_ft / 5)), emanation: a.area.shape === 'emanation' }
+          : undefined,
+    })
+  }
+
+  /** Target mode for a spell: circles follow the cursor, an emanation sits on the caster. */
+  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null): void {
+    const feet = sp.range_ft ?? null
+    const round = sp.area && ['sphere', 'cylinder', 'emanation'].includes(sp.area.shape)
+    this.startTargeting({
+      actorId,
+      action: { kind: 'spell', id: sp.id, slot },
+      label: sp.area && !round ? `${sp.name}: ${sp.area.size_ft} ft ${sp.area.shape}, pick the targets` : sp.name,
+      multi: !sp.attack || !!sp.area,
+      range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
+      allowNone: !sp.attack,
+      area: round && sp.area ? { cells: Math.max(1, Math.round(sp.area.size_ft / 5)), emanation: sp.area.shape === 'emanation' } : undefined,
+    })
+  }
+
+  /** Use an item or a feature: on yourself at once, otherwise pick the creature (Enter = yourself). */
+  startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string): void {
+    if (use.target === 'self') return this.act(actorId, { kind, id }, [])
+    this.startTargeting({
+      actorId,
+      action: { kind, id },
+      label: `${label}: click the creature (Enter = yourself)`,
+      multi: use.kind === 'save',
+      range: { reach: 5, normal: null, long: null },
+      allowNone: true,
+    })
   }
 
   /** GM: a compendium monster on the map (journal NPC + numbered token). */

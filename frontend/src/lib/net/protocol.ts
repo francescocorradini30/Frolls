@@ -450,6 +450,11 @@ export interface SheetSpell {
   range_ft?: number | null
   area?: Area | null
   extra_damage?: DamagePart[]
+  ref?: string
+  always_prepared?: boolean
+  /** Where it comes from (class, lineage, feat key); "" = added by hand. */
+  source?: string
+  auto?: boolean
 }
 
 /** Mirror of Effect in backend/app/rules5e/effects.py; lives in a token's `props.effects`. */
@@ -506,7 +511,12 @@ export interface Sheet {
   multiattack_note?: string
   legendary_uses?: number
   legendary_resistance?: number
-  spellcasting: { ability: AbilityKey | null; slots: Record<string, { max: number; used: number }> }
+  spellcasting: {
+    ability: AbilityKey | null
+    slots: Record<string, { max: number; used: number }>
+    /** Warlock Pact Magic: all slots of one level, back on a short rest. */
+    pact?: { level: number; max: number; used: number } | null
+  }
   spells: SheetSpell[]
   resources: SheetResource[]
   resistances: string[]
@@ -612,6 +622,87 @@ export interface SheetDerived {
   xp: number | null
   attacks: Record<string, { to_hit: number | null; dc: number | null; damage: string; parts?: [string, string][] }>
   hit_dice_total: number
+  /** How the AC is made (null: typed by hand). */
+  ac_formula: string | null
+  /** [weight carried, capacity] in lb. */
+  carrying: [number, number]
+  attuned: number
+}
+
+/** What the creation wizard chose (mirror of BuildInput in backend/app/game/protocol.py). */
+export interface BuildInput {
+  classes: { key: string; subclass: string; level: number }[]
+  background: string
+  species: string
+  lineage: string
+  base_scores: Record<AbilityKey, number> | null
+  method: 'array' | 'buy' | 'roll' | 'manual'
+  bg_increase: Partial<Record<AbilityKey, 1 | 2>>
+  choices: Record<string, string[]>
+  equipment: { class?: 'A' | 'B'; background?: 'A' | 'B' }
+  size: 'small' | 'medium' | null
+}
+
+/** One choice of a build (rules5e/build.py Choice). */
+export interface BuildChoice {
+  id: string
+  kind: 'pick' | 'abilities' | 'asi_or_feat'
+  label: string
+  level: number
+  count: number
+  options: { key: string; name: string; hint: string }[]
+  picked: string[]
+}
+
+export interface BuildPreview {
+  rid?: string
+  build: SheetBuild
+  sheet: Sheet
+  derived: SheetDerived
+  pending: BuildChoice[]
+  choices: BuildChoice[]
+  errors: { choice_id: string; message: string }[]
+}
+
+/** GET /api/compendium/catalog: what the wizard shows, without long texts. */
+export interface CompendiumCatalog {
+  classes: {
+    key: string
+    name: string
+    hit_die: number
+    caster: 'full' | 'half' | 'pact' | 'none'
+    spell_ability: AbilityKey | null
+    saves: AbilityKey[]
+    primary: string
+    skills: { count: number; options: string[] }
+    armor: string[]
+    weapons: string
+    tools: string
+    equipment: { A: [string, number][]; A_gp: number; B_gp: number }
+    features: { key: string; name: string; level: number; levels: number[] }[]
+    subclasses: { key: string; name: string }[]
+  }[]
+  species: {
+    key: string
+    name: string
+    sizes: ('small' | 'medium')[]
+    speed: number
+    traits: { key: string; name: string }[]
+    lineages: { key: string; name: string; notes: string }[]
+  }[]
+  backgrounds: {
+    key: string
+    name: string
+    abilities: AbilityKey[]
+    feat: string
+    feat_option: string
+    skills: string[]
+    tool: string
+    equipment: { A: [string, number][]; A_gp: number; B_gp: number }
+  }[]
+  feats: { key: string; name: string; category: string; prerequisite: string }[]
+  recommended: Record<string, { abilities: AbilityKey[]; background: string; skills: string[]; cantrips: string[]; spells: string[] }>
+  xp: number[]
 }
 
 export type CompendiumKind = 'monster' | 'spell' | 'item' | 'class' | 'species' | 'background' | 'feat'
@@ -629,8 +720,8 @@ export interface CompendiumItem {
   kind?: SheetItem['kind']
   rarity?: string | null
   attunement?: boolean
-  /** The item is a variant to put on a base item (a +1 Weapon). */
-  bases?: boolean
+  /** Base item keys of a variant to choose from (a +1 Weapon); null = none to choose. */
+  bases?: string[] | null
 }
 
 /** A whole compendium entry: a monster's NPC sheet, or a spell for a sheet. */
@@ -836,8 +927,14 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'fog.set'; page_id: string; enabled: boolean }
   | ({ type: 'fog.op'; page_id: string } & FogArea)
   | { type: 'fog.reset'; page_id: string; mode: 'reveal' | 'hide' }
-  | { type: 'compendium.search'; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; category?: string | null; rarity?: string | null; limit?: number }
+  | { type: 'compendium.search'; rid?: string; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; category?: string | null; rarity?: string | null; limit?: number }
   | { type: 'compendium.texts'; rid?: string; refs: string[] }
+  | { type: 'item.add'; character_id?: string | null; token_id?: string | null; ref?: string | null; base?: string | null; item?: SheetItem | null; qty?: number }
+  | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id: string }
+  | { type: 'char.build'; rid?: string; id?: string | null; character_id?: string | null; name?: string | null; avatar?: string | null; build: BuildInput; place?: { page_id: string; x: number; y: number } | null }
+  | { type: 'char.build_preview'; rid?: string; character_id?: string | null; build: BuildInput; quick_class?: string | null; quick_level?: number }
+  | { type: 'char.roll_abilities'; rid?: string }
+  | { type: 'char.level_up'; character_id: string; class_key: string; hp: 'average' | 'roll'; choices: Record<string, string[]> }
   | { type: 'compendium.get'; kind: CompendiumKind; key: string }
   | { type: 'compendium.add_monster'; key: string }
   | { type: 'compendium.place'; key: string; page_id: string; x: number; y: number; layer?: 'objects' | 'gm' }
@@ -951,6 +1048,9 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'compendium.entry'; kind: CompendiumKind; entry: CompendiumEntry }
   | { type: 'compendium.added'; rid?: string; character_id: string }
   | { type: 'compendium.texts.result'; rid?: string; texts: Record<string, string> }
+  | ({ type: 'char.build_preview.result' } & BuildPreview)
+  | { type: 'char.roll_abilities.result'; rid?: string; values: number[] }
+  | { type: 'char.built'; rid?: string; character_id: string }
   /** The message needs a target token, or answers to roll queries, before it can go out. */
   | { type: 'chat.needs'; rid?: string; target: boolean; queries: Query[] }
 )

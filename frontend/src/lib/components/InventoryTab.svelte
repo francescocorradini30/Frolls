@@ -1,0 +1,468 @@
+<script lang="ts">
+  import type { Character, Sheet, SheetItem } from '../net/protocol'
+  import { store } from '../state/game.svelte'
+  import { uid } from '../util/ids'
+  import { minimd } from '../util/minimd'
+
+  let { character }: { character: Character } = $props()
+
+  const sheet = $derived(character.sheet!)
+  const d = $derived(character.derived)
+  const editable = $derived(store.canEditCharacter(character))
+  const COINS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const
+  const KINDS = ['weapon', 'armor', 'shield', 'consumable', 'gear', 'tool', 'focus', 'ammo', 'wondrous'] as const
+  const ICON: Record<SheetItem['kind'], string> = {
+    weapon: '⚔', armor: '🛡', shield: '🛡', consumable: '🧪', gear: '🎒', tool: '🔧', focus: '🔮', ammo: '➶', wondrous: '✨',
+  }
+
+  let open = $state<string | null>(null)
+  let menu = $state<string | null>(null)
+  let picking = $state(false)
+  let query = $state('')
+  let category = $state('')
+  let rarity = $state('')
+  let bases = $state<Record<string, string>>({})
+
+  const equipped = $derived(sheet.inventory.filter((i) => i.equipped))
+  const carried = $derived(sheet.inventory.filter((i) => !i.equipped))
+  const attuned = $derived(sheet.inventory.filter((i) => i.attuned).length)
+  const encumbrance = $derived(store.option<boolean>('encumbrance'))
+  const overloaded = $derived(!!d?.carrying && d.carrying[0] > d.carrying[1])
+  /** Other characters' tokens on this page, to give an item to. */
+  const receivers = $derived.by(() => {
+    void store.objectsVersion
+    return [...store.objects.values()].filter(
+      (o) => o.kind === 'token' && o.props.represents && o.props.represents !== character.id,
+    )
+  })
+
+  function patch(change: (s: Sheet) => void) {
+    const next = structuredClone($state.snapshot(sheet)) as Sheet
+    change(next)
+    store.updateCharacter(character.id, { sheet: next })
+  }
+
+  function setItem(id: string, change: (i: SheetItem) => void) {
+    patch((s) => {
+      const it = s.inventory.find((x) => x.id === id)
+      if (it) change(it)
+    })
+  }
+
+  /** Equipping armor takes off the other armor; only one shield at a time. */
+  function toggleEquip(item: SheetItem) {
+    patch((s) => {
+      for (const it of s.inventory) {
+        if (it.id === item.id) it.equipped = !it.equipped
+        else if (!item.equipped && (item.kind === 'armor' || item.kind === 'shield') && it.kind === item.kind) it.equipped = false
+      }
+    })
+  }
+
+  function toggleAttune(item: SheetItem) {
+    if (!item.attuned && attuned >= 3) return store.toast('You can be attuned to at most 3 items')
+    setItem(item.id, (i) => (i.attuned = !i.attuned))
+  }
+
+  /** "+50", "-3" or a plain number. */
+  function setCoins(coin: (typeof COINS)[number], text: string) {
+    const t = text.trim()
+    const n = Math.round(Number(t))
+    if (!t || !Number.isFinite(n)) return
+    patch((s) => {
+      const v = /^[+-]/.test(t) ? s.currency[coin] + n : n
+      s.currency[coin] = Math.max(0, Math.min(10_000_000, v))
+    })
+  }
+
+  function charge(item: SheetItem, i: number) {
+    if (!item.charges || !editable) return
+    const left = item.charges.max - item.charges.used
+    setItem(item.id, (x) => {
+      if (x.charges) x.charges.used = Math.max(0, Math.min(x.charges.max, x.charges.used + (i < left ? 1 : -1)))
+    })
+  }
+
+  function use(item: SheetItem) {
+    const token = store.tokenFor(character.id)
+    if (!token) return store.toast(`Put a token of ${character.name} on this page to use ${item.name}`)
+    if (item.use) store.startUse(token, 'item', item.id, item.use, item.name)
+  }
+
+  function expand(item: SheetItem) {
+    open = open === item.id ? null : item.id
+    if (open && item.ref) store.loadTexts([item.ref])
+  }
+
+  function search() {
+    store.searchItems(query, category || null, rarity || null)
+  }
+
+  function pick(key: string, needsBase: boolean) {
+    if (needsBase && !bases[key]) return store.toast('Pick the base item first')
+    store.addItem(character.id, { ref: key, base: needsBase ? bases[key] : undefined })
+  }
+
+  function custom() {
+    const item: SheetItem = {
+      id: uid(), ref: '', name: query.trim() || 'Item', kind: (category || 'gear') as SheetItem['kind'], qty: 1, weight: 0,
+      equipped: false, attuned: false, requires_attunement: false, rarity: '', proficient: null, weapon: null, armor: null,
+      bonus_hit: 0, bonus_dmg: 0, bonus_ac: 0, bonus_save: 0, charges: null, use: null, notes: '',
+    }
+    store.addItem(character.id, { item })
+    picking = false
+  }
+
+  const baseName = (key: string) => key.replace(/^srd-2024_/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  const weight = (n: number) => (n ? `${Math.round(n * 10) / 10} lb` : '')
+
+  $effect(() => {
+    if (picking) search()
+  })
+</script>
+
+{#snippet row(item: SheetItem)}
+  <div class="item" class:open={open === item.id}>
+    <span class="icon" aria-hidden="true">{ICON[item.kind]}</span>
+    <button class="name" onclick={() => expand(item)} title="Show the details">
+      {item.name}{#if item.qty > 1}<small> ×{item.qty}</small>{/if}
+      {#if item.rarity}<small class="rarity">{item.rarity}</small>{/if}
+    </button>
+    {#if item.charges}
+      <span class="pips" title={`${item.charges.max - item.charges.used}/${item.charges.max} charges`}>
+        {#each Array.from({ length: item.charges.max }, (_, i) => i) as i (i)}
+          <button class="pip" class:on={i < item.charges.max - item.charges.used} disabled={!editable}
+            aria-label={`Charge ${i + 1}`} onclick={() => charge(item, i)}></button>
+        {/each}
+      </span>
+    {/if}
+    {#if item.use}
+      <button class="chip use" onclick={() => use(item)} disabled={!editable}
+        title={`${item.use.kind} ${item.use.formula}`}>Use{#if item.use.formula} <span class="dmg">{item.use.formula}</span>{/if}</button>
+    {/if}
+    {#if item.requires_attunement}
+      <button class="chip" class:on={item.attuned} disabled={!editable} onclick={() => toggleAttune(item)}
+        title={item.attuned ? 'Attuned: click to end the attunement' : 'Needs attunement to work'}>♦ {item.attuned ? 'attuned' : 'attune'}</button>
+    {/if}
+    {#if item.weapon || item.armor || item.kind === 'focus' || item.kind === 'wondrous'}
+      <button class="chip" class:on={item.equipped} disabled={!editable} onclick={() => toggleEquip(item)}
+        title={item.equipped ? 'Take it off' : 'Wear or wield it'}>◉ {item.equipped ? 'equipped' : 'equip'}</button>
+    {/if}
+    <span class="weight">{weight(item.weight * item.qty)}</span>
+    {#if editable}
+      <button class="mini" aria-label={`More for ${item.name}`} onclick={() => (menu = menu === item.id ? null : item.id)}>⋯</button>
+    {/if}
+  </div>
+  {#if menu === item.id}
+    <div class="menu">
+      <label>Qty <input type="number" min="0" max="9999" value={item.qty}
+        onchange={(e) => setItem(item.id, (i) => (i.qty = Math.max(0, Math.min(9999, Math.round(Number(e.currentTarget.value)) || 0))))} /></label>
+      <label>Give to
+        <select value="" aria-label="Give to"
+          onchange={(e) => {
+            const to = e.currentTarget.value
+            if (to) store.giveItem(character.id, item.id, item.qty, to)
+            menu = null
+          }}>
+          <option value="">— token —</option>
+          {#each receivers as t (t.id)}<option value={t.id}>{t.props.name || 'Token'}</option>{/each}
+        </select></label>
+      <button class="btn small danger" onclick={() => patch((s) => (s.inventory = s.inventory.filter((x) => x.id !== item.id)))}>Delete</button>
+    </div>
+  {/if}
+  {#if open === item.id}
+    <div class="details">
+      {#if item.weapon}<p class="muted">{item.weapon.damage} {item.weapon.damage_type}{item.weapon.versatile ? ` (${item.weapon.versatile} two-handed)` : ''}
+        · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && `mastery: ${item.weapon.mastery}`].filter(Boolean).join(', ')}
+        {#if item.weapon.range_normal}· range {item.weapon.range_normal}/{item.weapon.range_long} ft{/if}</p>{/if}
+      {#if item.armor}<p class="muted">AC {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
+        {item.armor.dex_cap === null ? '+ Dex' : item.armor.dex_cap ? `+ Dex (max ${item.armor.dex_cap})` : ''}
+        {#if item.armor.str_req}· Str {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · Stealth disadvantage{/if}</p>{/if}
+      {#if item.ref && store.ruleTexts[item.ref]}
+        <div class="md">{@html minimd(store.ruleTexts[item.ref])}</div>
+      {/if}
+      {#if editable}
+        <input value={item.notes} maxlength="2000" placeholder="Notes" aria-label="Notes"
+          onchange={(e) => setItem(item.id, (i) => (i.notes = e.currentTarget.value))} />
+      {:else if item.notes}<p>{item.notes}</p>{/if}
+    </div>
+  {/if}
+{/snippet}
+
+<div class="inventory">
+  <div class="top">
+    <div class="coins">
+      {#each COINS as c (c)}
+        <label class="coin" title="Type a number, or +50 / -3">
+          <span>{c}</span>
+          <input value={sheet.currency[c]} disabled={!editable} aria-label={c}
+            onchange={(e) => { setCoins(c, e.currentTarget.value); e.currentTarget.value = String(sheet.currency[c]) }} />
+        </label>
+      {/each}
+    </div>
+    <span class="muted" class:warn={attuned > 3}>Attuned {attuned}/3</span>
+    {#if encumbrance && d?.carrying}
+      <span class="load" class:warn={overloaded} title="Carried / capacity">
+        <span class="bar"><i style={`width:${Math.min(100, (d.carrying[0] / Math.max(1, d.carrying[1])) * 100)}%`}></i></span>
+        {d.carrying[0]}/{d.carrying[1]} lb
+      </span>
+    {/if}
+  </div>
+  {#if d?.ac_formula}<p class="muted ac">AC {sheet.ac} = {d.ac_formula}</p>{/if}
+
+  {#if equipped.length}<h5>Equipped</h5>{#each equipped as item (item.id)}{@render row(item)}{/each}{/if}
+  <h5>Carried</h5>
+  {#each carried as item (item.id)}{@render row(item)}{:else}<p class="muted">Nothing carried.</p>{/each}
+
+  {#if editable}
+    {#if picking}
+      <div class="picker">
+        <div class="search">
+          <input bind:value={query} placeholder="Search items…" aria-label="Search items" oninput={search} />
+          <select bind:value={category} aria-label="Kind" onchange={search}>
+            <option value="">All kinds</option>
+            {#each KINDS as k (k)}<option value={k}>{k}</option>{/each}
+          </select>
+          <select bind:value={rarity} aria-label="Rarity" onchange={search}>
+            <option value="">Any rarity</option>
+            {#each ['mundane', 'common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'] as r (r)}<option value={r}>{r}</option>{/each}
+          </select>
+          <button class="icon-btn" aria-label="Close" onclick={() => (picking = false)}>✕</button>
+        </div>
+        <div class="results">
+          {#each store.itemResults as r (r.key)}
+            <div class="result">
+              <span class="icon" aria-hidden="true">{ICON[r.kind ?? 'gear']}</span>
+              <span class="name">{r.name}{#if r.rarity}<small class="rarity">{r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
+              {#if r.bases}
+                <select value={bases[r.key] ?? ''} aria-label={`Base item for ${r.name}`}
+                  onchange={(e) => (bases = { ...bases, [r.key]: e.currentTarget.value })}>
+                  <option value="">base…</option>
+                  {#each r.bases as b (b)}<option value={b}>{baseName(b)}</option>{/each}
+                </select>
+              {/if}
+              <button class="btn small" onclick={() => pick(r.key, !!r.bases)}>Add</button>
+            </div>
+          {:else}
+            <p class="muted">No items found.</p>
+          {/each}
+        </div>
+        <button class="btn small" onclick={custom}>+ Custom item{query.trim() ? `: ${query.trim()}` : ''}</button>
+      </div>
+    {:else}
+      <button class="btn small" onclick={() => (picking = true)}>+ Add item</button>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .inventory {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .coins {
+    display: flex;
+    gap: 4px;
+  }
+  .coin {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .coin input {
+    width: 5ch;
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--text);
+    text-align: right;
+  }
+  .warn {
+    color: var(--danger);
+  }
+  .load {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+  }
+  .bar {
+    width: 80px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--gradient-accent);
+  }
+  .load.warn .bar i {
+    background: var(--danger);
+  }
+  .ac {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+  h5 {
+    margin: 8px 0 2px;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .item,
+  .result {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 8px;
+  }
+  .item:hover,
+  .item.open {
+    background: var(--surface-2);
+  }
+  .icon {
+    width: 1.4em;
+    text-align: center;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    overflow-wrap: anywhere;
+  }
+  .rarity {
+    margin-left: 6px;
+    color: var(--accent-3);
+  }
+  .chip {
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+  .chip.on {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .chip.use {
+    border-color: var(--roll-attack);
+    color: var(--text);
+  }
+  .dmg {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--roll-damage);
+    color: var(--accent-contrast);
+  }
+  .weight {
+    min-width: 4.5em;
+    text-align: right;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .pips {
+    display: flex;
+    gap: 2px;
+  }
+  .pip {
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    background: none;
+    cursor: pointer;
+  }
+  .pip.on {
+    background: var(--accent);
+  }
+  .mini {
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .menu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 4px 28px;
+    font-size: 0.8rem;
+  }
+  .menu input {
+    width: 6ch;
+  }
+  .details {
+    margin: 0 0 6px 28px;
+    font-size: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .details p {
+    margin: 0;
+  }
+  .md :global(table) {
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .md :global(td),
+  .md :global(th) {
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+  }
+  .md :global(p) {
+    margin: 0 0 6px;
+  }
+  .picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+  }
+  .search {
+    display: flex;
+    gap: 6px;
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+  }
+  .results {
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .result:hover {
+    background: var(--surface-3);
+  }
+</style>

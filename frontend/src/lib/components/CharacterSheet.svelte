@@ -5,6 +5,7 @@
   import { initials } from '../util/ids'
   import { pickFile, uploadImage } from '../util/upload'
   import Sheet5e from './Sheet5e.svelte'
+  import SheetPlay from './SheetPlay.svelte'
 
   let { character, onClose }: { character: Character; onClose: () => void } = $props()
 
@@ -24,10 +25,31 @@
   let confirmDelete = $state(false)
   let tab = $state<'sheet' | 'bio'>(start.sheet ? 'sheet' : 'bio')
 
+  // Play (click to roll and act) or Edit (every field), remembered per character.
+  const modeKey = `frolls.sheetMode.${start.id}`
+  let editing = $state(readMode())
+  function readMode(): boolean {
+    try {
+      return localStorage.getItem(modeKey) === 'edit'
+    } catch {
+      return false
+    }
+  }
+  function toggleEdit() {
+    editing = !editing
+    try {
+      localStorage.setItem(modeKey, editing ? 'edit' : 'play')
+    } catch {
+      /* private window: the mode is just not remembered */
+    }
+  }
+
   /** Add a 5e sheet with the server's defaults (it fills every field). */
   function createSheet(kind: 'pc' | 'npc') {
     store.updateCharacter(character.id, { sheet: { kind } as Sheet })
     tab = 'sheet'
+    // A new sheet is empty: start in Edit mode to fill it in.
+    if (!editing) toggleEdit()
   }
 
   const editable = $derived(store.canEditCharacter(character))
@@ -107,7 +129,16 @@
     aria-label="Character"
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') onClose()
+      // E toggles Play / Edit, without reaching the map's Eraser shortcut.
+      const field = (e.target as HTMLElement).closest('input, textarea, select')
+      if (!field && (e.key === 'e' || e.key === 'E') && tab === 'sheet' && editable && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault()
+        toggleEdit()
+      }
+      e.stopPropagation()
+    }}
   >
     <header>
       <div class="identity">
@@ -122,6 +153,17 @@
           <strong class="title">{name}</strong>
         {/if}
       </div>
+      {#if tab === 'sheet' && character.sheet && editable}
+        <button class="icon-btn" class:on={editing} aria-pressed={editing} title={editing ? 'Back to play mode (E)' : 'Edit the sheet (E)'}
+          aria-label="Edit mode" onclick={toggleEdit}>✎</button>
+      {/if}
+      {#if tab === 'sheet' && character.sheet?.kind === 'pc' && editable && !editing}
+        <span class="rests">
+          <button class="btn small" title="Spend one hit point die" onclick={() => store.sheetRest(character.id, 'hit_die')}>Hit die</button>
+          <button class="btn small" onclick={() => store.sheetRest(character.id, 'short')}>Short rest</button>
+          <button class="btn small" onclick={() => store.sheetRest(character.id, 'long')}>Long rest</button>
+        </span>
+      {/if}
       <button class="icon-btn" aria-label="Close" onclick={onClose}>✕</button>
     </header>
 
@@ -133,7 +175,9 @@
     {/if}
 
     {#if tab === 'sheet' && character.sheet}
-      <div class="body"><Sheet5e {character} /></div>
+      <div class="body">
+        {#if editing && editable}<Sheet5e {character} />{:else}<SheetPlay {character} />{/if}
+      </div>
     {:else}
     <div class="body">
       {#if !character.sheet && editable}
@@ -280,9 +324,19 @@
   }
   .dialog {
     width: min(560px, 100%);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
   }
   .dialog.wide {
-    width: min(780px, 100%);
+    width: min(980px, 100%);
+  }
+  .rests {
+    display: flex;
+    gap: 4px;
+  }
+  .icon-btn.on {
+    color: var(--accent);
   }
   .tabs {
     display: flex;
@@ -310,9 +364,6 @@
     padding: 8px;
     border: 1px dashed var(--border);
     border-radius: 8px;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
   }
   header,
   footer {
