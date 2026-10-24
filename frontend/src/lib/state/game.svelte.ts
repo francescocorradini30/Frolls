@@ -1,4 +1,6 @@
 import type {
+  CheckMode,
+  CheckRoll,
   Asset,
   Card,
   Character,
@@ -175,6 +177,8 @@ export class GameStore {
   folders = $state<JournalFolder[]>([])
   /** Character sheet open in the journal window, if any. */
   openCharacterId = $state<string | null>(null)
+  /** GM: tokens the Request roll dialog asks (null: closed). */
+  rollRequestFor = $state<string[] | null>(null)
   /** Token the sheet was opened from (its own HP and monster state show). */
   openTokenId = $state<string | null>(null)
   /** GM: journal character whose name the chat uses; null = my own name. */
@@ -1199,6 +1203,11 @@ export class GameStore {
 
   resetFog(mode: 'reveal' | 'hide'): void {
     if (this.page) this.send({ type: 'fog.reset', page_id: this.page.id, mode })
+  }
+
+  /** GM: ask tokens for a check or a save (one card; players roll from the prompt tray). */
+  requestCheck(tokenIds: string[], roll: CheckRoll, key: string, dc: number | null, mode: CheckMode, passive = false): void {
+    this.send({ type: 'check.request', token_ids: tokenIds, roll, key, dc, mode, passive })
   }
 
   sheetRest(characterId: string, kind: 'short' | 'long' | 'hit_die'): void {

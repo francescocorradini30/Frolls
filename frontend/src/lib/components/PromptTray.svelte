@@ -104,8 +104,13 @@
     {#each mine as { msg, row } (`${msg.id}:${row.token_id}`)}
       <div class="prompt panel">
         <div class="what">
-          <strong>{ABILITY[row.save ?? ''] ?? ''} save · DC {row.dc}</strong>
-          <span class="muted">{row.name} · {msg.roll?.card?.action}</span>
+          {#if msg.roll?.card?.kind === 'check'}
+            <strong>{msg.roll.card.action}{row.dc ? ` · DC ${row.dc}` : ''}</strong>
+            <span class="muted">{row.name} · asked by the GM</span>
+          {:else}
+            <strong>{ABILITY[row.save ?? ''] ?? ''} save · DC {row.dc}</strong>
+            <span class="muted">{row.name} · {msg.roll?.card?.action}</span>
+          {/if}
         </div>
         <div class="buttons">
           <button class="btn small" title="Disadvantage (Shift+D)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'disadvantage')}>Dis</button>

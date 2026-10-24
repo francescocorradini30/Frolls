@@ -1,3 +1,19 @@
+<script lang="ts" module>
+  export type Tab =
+    | 'chat'
+    | 'table'
+    | 'journal'
+    | 'compendium'
+    | 'macros'
+    | 'collections'
+    | 'library'
+    | 'players'
+    | 'page'
+    | 'history'
+    | 'rules'
+    | 'settings'
+</script>
+
 <script lang="ts">
   import { store } from '../state/game.svelte'
   import Chat from './Chat.svelte'
@@ -11,19 +27,8 @@
   import PlayersPanel from './PlayersPanel.svelte'
   import Settings from './Settings.svelte'
   import GameOptions from './GameOptions.svelte'
+  import GmPanel from './GmPanel.svelte'
 
-  type Tab =
-    | 'chat'
-    | 'journal'
-    | 'compendium'
-    | 'macros'
-    | 'collections'
-    | 'library'
-    | 'players'
-    | 'page'
-    | 'history'
-    | 'rules'
-    | 'settings'
   let {
     tab = $bindable('chat'),
     onToggleTracker,
@@ -43,6 +48,9 @@
     <button class:active={tab === 'library'} onclick={() => (tab = 'library')} title="Art library" aria-label="Art library">🖼</button>
     <button class:active={tab === 'players'} onclick={() => (tab = 'players')}>👥 {online}</button>
     {#if store.isGm}
+      <button class:active={tab === 'table'} onclick={() => (tab = 'table')} title="Table: party and encounters (G)" aria-label="Table"
+        >🛡</button
+      >
       <button class:active={tab === 'page'} onclick={() => (tab = 'page')} title="Page settings" aria-label="Page">🗺</button>
       <button class:active={tab === 'history'} onclick={() => (tab = 'history')} title="History" aria-label="History"
         >🕘</button
@@ -67,6 +75,8 @@
       <ArtLibraryPanel />
     {:else if tab === 'players'}
       <PlayersPanel />
+    {:else if tab === 'table' && store.isGm}
+      <GmPanel />
     {:else if tab === 'page' && store.isGm}
       <PageSettings />
     {:else if tab === 'history' && store.isGm}

@@ -208,6 +208,10 @@ export interface CardDamage {
 }
 
 /** What happened to one target of a combat action. */
+export type CheckRoll = 'skill' | 'check' | 'save'
+/** public: everyone sees the totals; gm: players see only their own; blind: only the GM sees the card. */
+export type CheckMode = 'public' | 'gm' | 'blind'
+
 export interface CardRow {
   token_id: string | null
   name: string
@@ -239,6 +243,8 @@ export interface CardRow {
   /** Healing rows. */
   healed?: number
   heal_kind?: 'healing' | 'temp'
+  /** Check rows: the players who control the token. */
+  players?: string[]
 }
 
 /** Structured chat card of a combat action (backend/app/game/cards.py). */
@@ -263,6 +269,10 @@ export interface CombatCard {
   duration?: string
   /** Save actions: what every target rolls against, and the damage rolled once. */
   save?: { ability: AbilityKey; dc: number; half: boolean; effect: string | null; name: string; damage?: CardDamage[] }
+  /** Roll requested by the GM (kind "check"). */
+  check?: { roll: CheckRoll; key: string; dc: number | null; mode: CheckMode }
+  /** Group result once every row is rolled (with a DC). */
+  group?: { passed: number; total: number; success: boolean } | null
 }
 
 export interface ChatMessage {
@@ -616,6 +626,10 @@ export interface SheetDerived {
   saves: Record<AbilityKey, number>
   skills: Record<string, number>
   passive_perception: number
+  passive_insight: number
+  passive_investigation: number
+  /** XP needed for the next level (null at level 20 and for NPCs). */
+  xp_next: number | null
   initiative: number
   spell_dc: number | null
   spell_attack: number | null
@@ -813,6 +827,15 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
+  | {
+      type: 'check.request'
+      token_ids: string[]
+      roll: CheckRoll
+      key: string
+      dc?: number | null
+      mode: CheckMode
+      passive?: boolean
+    }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
   | { type: 'combat.start'; token_ids: string[] }
   | { type: 'combat.apply_row'; card_id: number; target_id: string | null }

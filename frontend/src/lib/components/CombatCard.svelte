@@ -26,6 +26,7 @@
     rolled: { label: 'ROLLED', cls: 'rolled' },
     saved: { label: 'SAVED', cls: 'miss' },
     failed: { label: 'FAILED', cls: 'hit' },
+    passed: { label: 'PASS', cls: 'miss' },
     pending: { label: 'ROLL', cls: 'pending' },
     healed: { label: 'HEALED', cls: 'hit' },
     affected: { label: 'ON', cls: 'rolled' },
@@ -35,6 +36,11 @@
 
   /** Outcome badge of the whole card: the best result among its targets, or the save counts. */
   const badge = $derived.by(() => {
+    if (card.check) {
+      const waiting = card.rows.some((r) => r.outcome === 'pending')
+      if (card.group) return { label: `Group ${card.group.success ? '✓' : '✗'} ${card.group.passed}/${card.group.total}`, cls: card.group.success ? 'miss' : 'hit' }
+      return { label: card.check.dc ? `DC ${card.check.dc}` : card.check.mode === 'blind' ? 'BLIND' : 'CHECK', cls: waiting ? 'pending' : 'rolled' }
+    }
     if (card.save) {
       const failed = card.rows.filter((r) => r.outcome === 'failed').length
       const saved = card.rows.filter((r) => r.outcome === 'saved').length
@@ -78,6 +84,7 @@
   }
 
   const heading = $derived.by(() => {
+    if (card.check) return card.check.mode === 'blind' ? 'Blind roll' : card.check.mode === 'gm' ? 'GM asks (private)' : 'GM asks'
     if (!targets.length) return card.actor_name
     const names = targets.length > 2 ? `${targets.length} targets` : targets.map((r) => r.name).join(', ')
     return `${card.actor_name} → ${names}`
@@ -138,11 +145,15 @@
         {#if canRoll(r) && !undone}
           <button class="rollbtn" title="Roll the saving throw (Shift: advantage, Ctrl: disadvantage)"
             onclick={(e) => r.token_id && store.rollPending(msg.id, r.token_id, e.shiftKey ? 'advantage' : e.ctrlKey ? 'disadvantage' : 'normal')}
-            >🎲 {ABILITY[r.save ?? ''] ?? ''} save</button
+            >🎲 {card.check ? 'Roll' : `${ABILITY[r.save ?? ''] ?? ''} save`}</button
           >
         {:else}
-          <span class="mini pending">⏳ {ABILITY[r.save ?? ''] ?? ''} save</span>
+          <span class="mini pending">⏳ {card.check ? 'waiting' : `${ABILITY[r.save ?? ''] ?? ''} save`}</span>
         {/if}
+      {:else if card.check}
+        <span class="mini {OUTCOME[r.outcome]?.cls ?? 'rolled'}" data-outcome={r.outcome}
+          >{r.total != null ? r.total : ''}{r.outcome === 'passed' ? ' ✓' : r.outcome === 'failed' ? ' ✗' : ''}{r.notes?.length ? ` ${r.notes[0]}` : ''}</span
+        >
       {:else if r.outcome && OUTCOME[r.outcome] && (targets.length > 1 || card.save)}
         <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
       {/if}
@@ -210,7 +221,7 @@
         {@const d20 = roll(r.d20)}
         {#if d20}
           <div class="label">
-            {card.save ? `${ABILITY[card.save.ability]} save` : 'Attack'}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · DC ${r.dc}` : ''}{r.ac != null ? ` · AC ${r.ac}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
+            {card.check ? card.action : card.save ? `${ABILITY[card.save.ability]} save` : 'Attack'}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · DC ${r.dc}` : ''}{r.ac != null ? ` · AC ${r.ac}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
           </div>
           <RollView roll={d20} />
         {/if}

@@ -78,6 +78,20 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "group_check_rule",
+        "Automation",
+        "A group check succeeds when",
+        "A check the GM asks of several creatures with a DC gets a group result. The rules: "
+        "the group succeeds if at least half of them succeed.",
+        "half",
+        "choice",
+        (
+            ("half", "At least half succeed"),
+            ("all", "Everyone succeeds"),
+            ("none", "No group result"),
+        ),
+    ),
+    Option(
         "players_roll",
         "Automation",
         "Players roll their own saving throws",

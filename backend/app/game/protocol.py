@@ -911,6 +911,21 @@ class CombatRollRest(_Msg):
     card_id: Annotated[int, Field(ge=1)]
 
 
+class CheckRequest(_Msg):
+    """GM: ask tokens for an ability check, a skill check or a saving throw (one card).
+    public: everyone sees the results; gm: players see only their own total;
+    blind: the server rolls at once and only the GM sees the card."""
+
+    type: Literal["check.request"]
+    token_ids: Annotated[list[Id], Field(min_length=1, max_length=50)]
+    roll: Literal["skill", "check", "save"]
+    key: Annotated[str, Field(max_length=20)]
+    dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    mode: Literal["public", "gm", "blind"] = "public"
+    # Fill the results from passive scores (10 + bonus) without rolling.
+    passive: bool = False
+
+
 class CombatLegendaryResistance(_Msg):
     """GM: a monster that failed its save on a card succeeds instead."""
 
@@ -966,6 +981,7 @@ ClientMessage = Annotated[
     | CombatAddDamage
     | CombatRoll
     | CombatRollRest
+    | CheckRequest
     | CombatLegendaryResistance
     | CombatStart
     | CombatBegin

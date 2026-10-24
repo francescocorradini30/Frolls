@@ -1216,6 +1216,37 @@ await pl.locator('.play').waitFor({ timeout: 3000 }).catch(() => {})
 check('the sheet opens with the starting weapons as actions', (await pl.locator('.play .action', { hasText: 'Greatsword' }).count()) >= 1)
 await pl.keyboard.press('Escape')
 
+// GM tools, Party view: G opens the Table tab; Mira's row shows her AC and follows her hit points.
+await gm.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await gm.keyboard.press('g')
+const miraRow = gm.locator(`[data-testid="party-rows"] li[data-character="${miraId}"]`)
+await miraRow.waitFor({ timeout: 3000 }).catch(() => {})
+const miraAc = await gm.evaluate((id) => window.__store.character(id)?.sheet?.ac, miraId)
+check('G opens the Party view with the PC and its AC', (await miraRow.locator('[data-field="ac"]').textContent().catch(() => '')) === String(miraAc))
+await gm.evaluate((id) => { const c = window.__store.character(id); window.__store.send({ type: 'char.update', id, patch: { sheet: { ...JSON.parse(JSON.stringify(c.sheet)), hp: { ...c.sheet.hp, current: 3 } } } }) }, miraId)
+await miraRow.locator('.hp b.low').waitFor({ timeout: 3000 }).catch(() => {})
+check('the Party row follows the hit points live', (await miraRow.locator('.hp b').textContent().catch(() => '')) === '3')
+await gm.screenshot({ path: `${OUT}/gm-party.png` })
+
+// Roll requests: the GM asks Mira's token for Stealth; the player rolls it from the tray.
+const miraToken = await gm.evaluate((id) => [...window.__store.objects.values()].find((o) => o.props.represents === id)?.id, miraId)
+await gm.evaluate((t) => { window.__store.rollRequestFor = [t] }, miraToken)
+const req = gm.getByRole('dialog', { name: 'Request roll' })
+await req.getByLabel('Roll').fill('stea')
+await req.getByLabel('DC').fill('5')
+await req.getByRole('button', { name: 'Public' }).click()
+await req.getByRole('button', { name: /Ask Stealth/ }).click()
+const chip = pl.locator('.tray .prompt', { hasText: 'Stealth' })
+await chip.waitFor({ timeout: 3000 }).catch(() => {})
+check('a requested check reaches the player tray', (await chip.count()) === 1, String(await chip.count()))
+await pl.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await pl.keyboard.press('Enter')
+const checkDone = await gm.waitForFunction(() => { const c = window.__store.chat.findLast((m) => m.roll?.card?.kind === 'check')?.roll.card; return !!c && c.rows[0].outcome !== 'pending' }, null, { timeout: 3000 }).then(() => true, () => false)
+check('Enter rolls it and the GM card gets the result', checkDone)
+await gm.evaluate((t) => window.__store.requestCheck([t], 'skill', 'insight', 10, 'blind'), miraToken)
+await gm.waitForFunction(() => window.__store.chat.findLast((m) => m.roll?.card?.kind === 'check')?.roll.card.check.mode === 'blind', null, { timeout: 3000 }).catch(() => {})
+check('a blind check never reaches the player', await pl.evaluate(() => !window.__store.chat.some((m) => m.roll?.card?.check?.mode === 'blind')))
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

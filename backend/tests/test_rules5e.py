@@ -65,6 +65,8 @@ def test_derived_values() -> None:
     assert d["saves"] == {"str": 6, "dex": 2, "con": 5, "int": -1, "wis": 1, "cha": 0}
     assert d["skills"]["athletics"] == 6 and d["skills"]["perception"] == 7  # expertise
     assert d["passive_perception"] == 17
+    assert (d["passive_insight"], d["passive_investigation"]) == (11, 9)
+    assert d["xp_next"] == 14000  # level 5 -> 6
     assert d["initiative"] == 2
     assert (d["spell_dc"], d["spell_attack"]) == (12, 4)
     assert d["attacks"]["a"] == {

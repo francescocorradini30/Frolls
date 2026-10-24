@@ -10,12 +10,15 @@
   import Toolbar from './lib/components/Toolbar.svelte'
   import TopBar from './lib/components/TopBar.svelte'
   import TurnTracker from './lib/components/TurnTracker.svelte'
+  import RollRequest from './lib/components/RollRequest.svelte'
+  import type { Tab } from './lib/components/Sidebar.svelte'
   import { store } from './lib/state/game.svelte'
   import { clearIdentity, loadIdentity, saveIdentity, type Identity } from './lib/state/identity'
 
   let identity = $state<Identity | null>(loadIdentity())
   let zoom = $state(1)
-  let sidebarTab = $state<'chat' | 'journal' | 'compendium' | 'macros' | 'players' | 'page' | 'history' | 'settings'>('chat')
+  let sidebarTab = $state<Tab>('chat')
+  let tabBeforeTable: Tab = 'chat'
   let trackerOpen = $state(false)
   let map: MapView | undefined = $state()
   const openCharacter = $derived(store.character(store.openCharacterId))
@@ -44,11 +47,30 @@
     e.preventDefault()
   }
 
+  /** G toggles the GM's Table tab, back to the tab open before. */
+  function onKeyDown(e: KeyboardEvent) {
+    if ((e.key !== 'g' && e.key !== 'G') || e.ctrlKey || e.metaKey || e.altKey || !store.isGm) return
+    if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (e.shiftKey) {
+      // Shift+G: request a roll from the selected tokens.
+      const ids = store.selection.filter((id) => store.objects.get(id)?.kind === 'token')
+      if (ids.length) store.rollRequestFor = ids
+      return
+    }
+    if (sidebarTab === 'table') sidebarTab = tabBeforeTable
+    else {
+      tabBeforeTable = sidebarTab
+      sidebarTab = 'table'
+    }
+  }
+
   function leave() {
     clearIdentity()
     identity = null
   }
 </script>
+
+<svelte:window onkeydown={onKeyDown} />
 
 {#if !identity}
   <JoinDialog onJoin={join} />
@@ -85,6 +107,9 @@
   {/if}
   {#if store.effectTargets}
     <EffectDialog targets={store.effectTargets} onClose={() => (store.effectTargets = null)} />
+  {/if}
+  {#if store.rollRequestFor}
+    <RollRequest tokenIds={store.rollRequestFor} onClose={() => (store.rollRequestFor = null)} />
   {/if}
   {#if store.queryPrompt}
     {#key store.queryPrompt}

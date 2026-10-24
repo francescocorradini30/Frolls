@@ -497,6 +497,7 @@ def initiative(sheet: Sheet) -> int:
 def derive(raw: dict[str, Any]) -> dict[str, Any]:
     """Every computed value the sheet shows, from the stored base values."""
     from app.rules5e import build, inventory
+    from app.rules5e.class_rules import XP_TABLE
 
     sheet = Sheet.model_validate(raw)
     weight, capacity = inventory.carrying(sheet)
@@ -513,6 +514,10 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
         "saves": {a: save_bonus(sheet, a) for a in ABILITIES},
         "skills": {s: skill_bonus(sheet, s) for s in SKILLS},
         "passive_perception": 10 + skill_bonus(sheet, "perception"),
+        "passive_insight": 10 + skill_bonus(sheet, "insight"),
+        "passive_investigation": 10 + skill_bonus(sheet, "investigation"),
+        # XP needed for the next level (None at level 20 and for NPCs).
+        "xp_next": XP_TABLE[sheet.level] if sheet.kind == "pc" and sheet.level < 20 else None,
         "initiative": initiative(sheet),
         "spell_dc": spell_dc(sheet),
         "spell_attack": spell_attack(sheet),

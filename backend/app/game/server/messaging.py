@@ -127,17 +127,21 @@ class MessagingMixin(ServerBase):
                 self.option("npc_hp"),
                 self.option("show_monster_ac"),
                 self.option("hide_monster_rolls"),
+                player.id,
             )
         return data
 
     def _send_chat(self, row: ChatMessage, kind: str = "chat") -> None:
         """Send a new (`chat`) or changed (`chat.update`) message to whoever may see it;
         serialized once per distinct view."""
-        cache: dict[bool, str] = {}
+        cache: dict[bool | str, str] = {}
+        private = cards.private_check(row.roll)
         for c in self.connections:
             if not (c.player and self._chat_visible(c.player, row)):
                 continue
-            view = c.player.is_gm or not (row.roll and "card" in row.roll)
+            view: bool | str = c.player.is_gm or not (row.roll and "card" in row.roll)
+            if private and not view:
+                view = c.player.id
             if view not in cache:
                 cache[view] = json.dumps(
                     {"type": kind, "message": self._chat_for(c.player, row), "seq": self.seq},

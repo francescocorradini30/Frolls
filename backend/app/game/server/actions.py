@@ -18,6 +18,7 @@ from app.game import chat, permissions
 from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
+from app.game.server.checks import group_result
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import class_rules, geometry, resolve
 from app.rules5e import damage as damage5e
@@ -827,9 +828,11 @@ class ActionsMixin(ServerBase):
         if not todo:
             raise GameError("this saving throw was already rolled")
         names = ", ".join(r["name"] for r in todo)
-        async with self._action(
-            "combat.roll", f"{names}: save against {card['action']}", True
-        ) as cap:
+        is_check = card.get("kind") == "check"
+        summary = (
+            f"{names}: {card['action']}" if is_check else f"{names}: save against {card['action']}"
+        )
+        async with self._action("combat.roll", summary, True) as cap:
             cap.card_ids.append(row.id)
             cap.fold = []
             for r in todo:
@@ -838,11 +841,16 @@ class ActionsMixin(ServerBase):
                     r["outcome"] = "gone"
                     continue
                 card["rows"] = rows
-                await self._resolve_save_row(card, inline, r, target, mode)
+                if is_check:
+                    self._resolve_check_row(card, inline, r, target, mode)
+                else:
+                    await self._resolve_save_row(card, inline, r, target, mode)
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1
         card["rows"] = rows
         card["notes"] = [*card.get("notes", []), *notes]
+        if is_check:
+            card["group"] = group_result(rows, self.option("group_check_rule"))
         if self.seq == seq:
             card["seqs"] = [*card.get("seqs", []), seq]
         roll["inline"], roll["card"] = inline, card

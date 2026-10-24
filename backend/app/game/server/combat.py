@@ -193,26 +193,47 @@ class CombatMixin(ServerBase):
         self, obj: MapObject, ability: str, dc: int, mode: str = "normal"
     ) -> tuple[bool, str, dict[str, Any] | None]:
         """A saving throw of a token: its sheet, conditions and effects. (success, text, roll)."""
+        success, text, result = self._roll_test(obj, "save", ability, dc, mode)
+        return bool(success), text, result
+
+    def _roll_test(
+        self, obj: MapObject, roll: str, key: str, dc: int | None, mode: str = "normal"
+    ) -> tuple[bool | None, str, dict[str, Any] | None]:
+        """A d20 test of a token ("save", "check" of an ability, or "skill"): its sheet,
+        conditions, effects and exhaustion. (success or None without a DC, text, roll)."""
         sheet = self._sheet_for_token(obj)
-        bonus = sheet5e.save_bonus(sheet, ability) if sheet else 0
+        if roll == "skill":
+            ability = None
+            bonus = sheet5e.skill_bonus(sheet, key) if sheet else 0
+        else:
+            ability = key
+            if not sheet:
+                bonus = 0
+            elif roll == "save":
+                bonus = sheet5e.save_bonus(sheet, key)
+            else:
+                bonus = sheet5e.ability_mod(sheet, key)
+        kind = "save" if roll == "save" else "check"
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
-        adv, dis, dice, flat = effects5e.roll_changes(self._effects(obj), "save", ability)
+        adv, dis, dice, flat = effects5e.roll_changes(self._effects(obj), kind, ability)
         conditions = frozenset(obj.props.get("statuses") or [])
         test = rolls5e.d20_test(
-            "save",
-            mode,
+            kind,  # type: ignore[arg-type]
+            mode,  # type: ignore[arg-type]
             ability,
             conditions,
             extra_adv=adv,
             extra_dis=dis,  # type: ignore[arg-type]
         )
         if test.auto_fail:
-            return False, test.auto_fail, None
+            return (False if dc is not None else None), test.auto_fail, None
         result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty, dice)))
         total = int(result["total"])
+        label = "" if test.mode == "normal" else f" ({test.mode})"
+        if dc is None:
+            return None, f"{total}{label}", result
         success = total >= dc
-        mode = "" if test.mode == "normal" else f" ({test.mode})"
-        return success, f"{total}{mode} {'✓ success' if success else '✗ failure'}", result
+        return success, f"{total}{label} {'✓ success' if success else '✗ failure'}", result
 
     def _with_effects(
         self, obj: MapObject, effects: list[effects5e.Effect], dropped: list[effects5e.Effect]
