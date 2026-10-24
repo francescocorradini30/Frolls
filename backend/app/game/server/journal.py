@@ -28,6 +28,7 @@ from app.models import (
     MapObject,
     Player,
 )
+from app.rules5e import build as build5e
 
 
 class JournalMixin(ServerBase):
@@ -80,8 +81,9 @@ class JournalMixin(ServerBase):
     def _character_values(self, patch: p.CharacterPatch) -> dict[str, Any]:
         values = patch.model_dump(exclude_unset=True)
         if patch.sheet is not None:
-            # The whole sheet with every default filled in, not only the fields sent.
-            values["sheet"] = patch.sheet.model_dump()
+            # The whole sheet with every default filled in, and the values it derives from
+            # its inventory and build (AC, weapon attacks) written in.
+            values["sheet"] = build5e.normalize(patch.sheet).model_dump()
         for key in ("name", "bio", "gm_notes", "attributes", "archived"):
             if key in values and values[key] is None:
                 raise GameError(f"{key} cannot be empty")

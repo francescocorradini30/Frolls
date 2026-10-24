@@ -6,6 +6,7 @@ through the usual helpers inside an action capture = one event = one card = one 
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import select, update
@@ -137,8 +138,120 @@ class ActionsMixin(ServerBase):
             await self._cast(
                 player, actor, character, sheet, spell, msg.action.slot, False, targets, msg
             )
+        elif msg.action.kind in ("item", "feature"):
+            await self._act_use(player, actor, sheet, msg)
         else:
             raise GameError(f"{msg.action.kind} actions are not supported yet")
+
+    async def _act_use(
+        self, player: Player, actor: MapObject, sheet: Sheet, msg: p.CombatAct
+    ) -> None:
+        """Use an inventory item (a potion) or a feature (Second Wind): spend the quantity,
+        charge or resource, then heal, damage, force a save or add an effect; one card."""
+        assert self.capture is not None
+        character = self._represented(actor)
+        if character is None:
+            raise GameError("this token has no character sheet")
+        data = _copy_sheet(character.sheet)
+        name = actor.props.get("name") or character.name
+        if msg.action.kind == "item":
+            item = next((i for i in sheet.inventory if i.id == msg.action.id), None)
+            if item is None or item.use is None:
+                raise GameError("this item can't be used from here")
+            use, title = item.use, item.name
+            raw = next(i for i in data["inventory"] if i["id"] == item.id)
+            if item.charges is not None:
+                if raw["charges"]["used"] >= raw["charges"]["max"]:
+                    raise GameError(f"{item.name} has no charges left")
+                raw["charges"]["used"] += 1
+            elif use.consume:
+                raw["qty"] -= 1
+                if raw["qty"] <= 0:
+                    data["inventory"] = [i for i in data["inventory"] if i["id"] != item.id]
+            cost = use.cost
+            if item.ref.startswith("srd-2024_potion"):
+                cost = self.option_or("potion_action", "bonus")
+        else:
+            feature = next((f for f in sheet.features if f.id == msg.action.id), None)
+            if feature is None or feature.use is None:
+                raise GameError("this feature can't be used from here")
+            use, title, cost = feature.use, feature.name, feature.use.cost
+            if feature.resource_id and use.consume:
+                res = next((r for r in data["resources"] if r["id"] == feature.resource_id), None)
+                if res is None or res["used"] >= res["max"]:
+                    raise GameError(f"no uses of {feature.name} left")
+                res["used"] += 1
+        await self._set_sheet(character, data, f"{character.name} used {title}")
+        sheet = Sheet.model_validate(character.sheet)
+        self.capture.summary = f"{name} uses {title}"
+        targets = [t for t, _ in self._targets(player, msg)]
+        if use.target == "self" or not targets:
+            targets = [actor]
+        await self._spend(actor, "reaction" if msg.reaction else cost, sheet)
+        card = self._new_card(player, actor, "use", title, [], msg.hidden)
+        inline: list[dict[str, Any]] = []
+        formula = _use_formula(use.formula, sheet)
+        if use.kind in ("heal", "temp") and formula:
+            kind = "temp" if use.kind == "temp" else "healing"
+            for t in targets:
+                result = _roll(formula)
+                inline.append(result)
+                amount = max(0, int(result["total"]))
+                health, defenses = self._health(t)
+                out = damage5e.apply(health, kind, amount, None, defenses)
+                await self._write_health(t, out, f'{title} on "{t.props.get("name")}"')
+                row = {
+                    "token_id": t.id,
+                    "name": t.props.get("name") or "Token",
+                    "monster": self._is_monster(t),
+                    "outcome": "healed",
+                    "healed": amount,
+                    "heal_kind": kind,
+                    "notes": out.notes,
+                }
+                self._row_health(t, row)
+                card["rows"].append(row)
+        elif use.kind in ("save", "damage") and use.save:
+            save = {
+                "ability": use.save,
+                "dc": use.dc or 10,
+                "half": True,
+                "effect": use.effect,
+                "source_id": actor.id,
+                "concentrate": False,
+                "name": title,
+            }
+            parts = [(formula, use.damage_type)] if formula else []
+            await self._save_rows(card, inline, save, parts, targets)
+        elif use.kind == "damage" and formula:
+            result = _roll(formula)
+            inline.append(result)
+            total = max(0, int(result["total"]))
+            for t in targets:
+                row = {
+                    "token_id": t.id,
+                    "name": t.props.get("name") or "Token",
+                    "monster": self._is_monster(t),
+                    "outcome": "hit",
+                    "damage": [
+                        {"roll": len(inline) - 1, "formula": formula, "type": use.damage_type,
+                         "total": total}
+                    ],
+                }  # fmt: skip
+                await self._hurt(t, row, [(total, use.damage_type)], False, False)
+                card["rows"].append(row)
+        if use.effect and use.kind == "effect":
+            preset = effects5e.from_preset(use.effect, actor.id, False, use.dc)
+            await self._add_effect(preset, targets, actor)
+            for t in targets:
+                card["rows"].append(
+                    {"token_id": t.id, "name": t.props.get("name") or "Token",
+                     "monster": self._is_monster(t), "outcome": "affected",
+                     "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
+                )  # fmt: skip
+        if cost == "bonus":
+            card["notes"] = ["with the bonus action"]
+        await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _act_attack(
         self, player: Player, actor: MapObject, sheet: Sheet, attack: Attack, msg: p.CombatAct
@@ -1387,6 +1500,17 @@ def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> d
         "outcome": outcome,
         **extra,
     }
+
+
+def _use_formula(formula: str, sheet: Sheet) -> str:
+    """Fill "@level" and "@fighter" (class levels) in a Use formula ("1d10+@fighter")."""
+    levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
+
+    def value(m: re.Match[str]) -> str:
+        word = m.group(1)
+        return str(sheet.level if word == "level" else levels.get(word, 0))
+
+    return re.sub(r"@([a-z]+)", value, formula)
 
 
 def _copy_sheet(sheet: dict[str, Any] | None) -> dict[str, Any]:

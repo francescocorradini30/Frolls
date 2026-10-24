@@ -496,8 +496,16 @@ def initiative(sheet: Sheet) -> int:
 
 def derive(raw: dict[str, Any]) -> dict[str, Any]:
     """Every computed value the sheet shows, from the stored base values."""
+    from app.rules5e import inventory
+
     sheet = Sheet.model_validate(raw)
+    weight, capacity = inventory.carrying(sheet)
     return {
+        "ac_formula": inventory.armor_class(sheet).formula
+        if inventory.uses_inventory(sheet) or sheet.overrides.ac is not None
+        else None,
+        "carrying": [weight, capacity],
+        "attuned": inventory.attuned_count(sheet),
         "proficiency": proficiency(sheet),
         "modifiers": {a: ability_mod(sheet, a) for a in ABILITIES},
         "saves": {a: save_bonus(sheet, a) for a in ABILITIES},

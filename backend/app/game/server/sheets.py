@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import update
 
+from app import compendium
 from app.dice import DiceError
 from app.dice import roll as dice_roll
 from app.game import chat, permissions
@@ -26,8 +27,10 @@ from app.models import (
     MapObject,
     Player,
 )
+from app.rules5e import build as build5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
+from app.rules5e import inventory
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.data import ABILITIES, ABILITY_NAMES, SIZES, SKILLS
@@ -584,9 +587,16 @@ class SheetsMixin(ServerBase):
             label = "Hit point die"
         elif msg.kind == "short":
             for r in data["resources"]:
-                if r["reset"] == "short":
+                if r["reset"] == "short" or r.get("short_regain") == "all":
                     r["used"] = 0
-            fields = [["Restored", "resources that recharge on a short rest"]]
+                elif r.get("short_regain") == "one":
+                    r["used"] = max(0, r["used"] - 1)
+            if data["spellcasting"].get("pact"):
+                data["spellcasting"]["pact"]["used"] = 0
+            for item in data["inventory"]:
+                if item.get("charges") and item["charges"]["reset"] == "short":
+                    item["charges"]["used"] = 0
+            fields = [["Restored", "resources, Pact Magic slots and charges of a short rest"]]
             label = "Short rest"
         else:
             data["hp"]["current"], data["hp"]["temp"] = data["hp"]["max"], 0
@@ -598,9 +608,25 @@ class SheetsMixin(ServerBase):
             for r in data["resources"]:
                 if r["reset"] in ("short", "long"):
                     r["used"] = 0
+            if data["spellcasting"].get("pact"):
+                data["spellcasting"]["pact"]["used"] = 0
             fields = [
                 ["Restored", "hit points, hit point dice, spell slots and resources; exhaustion −1"]
             ]
+            for item in data["inventory"]:
+                ch = item.get("charges")
+                if not ch or ch["reset"] not in ("dawn", "long", "short") or not ch["used"]:
+                    continue
+                if ch["regain"]:
+                    result = chat.roll_to_dict(dice_roll(ch["regain"]))
+                    rolls.append(result)
+                    ch["used"] = max(0, ch["used"] - int(result["total"]))
+                    fields.append([item["name"], f"[[#{len(rolls) - 1}]] charges back"])
+                else:
+                    ch["used"] = 0
+            if data["build"]["species"].endswith("human"):
+                # Resourceful: Heroic Inspiration after every Long Rest.
+                data["heroic_inspiration"] = True
             label = "Long rest"
         await self._set_sheet(character, data, f'{label.lower()} of "{character.name}"')
         await self._sync_tokens(character)
@@ -619,4 +645,87 @@ class SheetsMixin(ServerBase):
         template = {"name": "default", "title": f"{character.name}: {label}", "fields": fields}
         await self._post_chat(
             player, character.name, "", {"main": None, "inline": rolls, "template": template}
+        )
+
+    # --- Inventory -------------------------------------------------------------
+
+    def _owned_character(
+        self, player: Player, character_id: str | None, token_id: str | None
+    ) -> Character:
+        """The character a player may change the inventory of (GM: any), by id or by token."""
+        if token_id:
+            character_id = self._get_object(token_id).props.get("represents")
+            if not character_id:
+                raise GameError("this token has no character sheet")
+        if not character_id:
+            raise GameError("pick a character")
+        character = self._get_character(character_id)
+        if not player.is_gm and character.player_id != player.id:
+            raise GameError("you can only change your own character")
+        if character.sheet is None:
+            raise GameError(f"{character.name} has no 5e sheet")
+        return character
+
+    async def _save_inventory(self, character: Character, sheet: Sheet, summary: str) -> None:
+        await self._set_sheet(character, build5e.normalize(sheet).model_dump(), summary)
+
+    @captured("item.add", "added an item")
+    async def on_item_add(self, conn: Connection, msg: p.ItemAdd) -> None:
+        player = conn.player
+        assert player is not None and self.capture is not None
+        character = self._owned_character(player, msg.character_id, msg.token_id)
+        new_id = str(uuid.uuid4())
+        if msg.item is not None:
+            item = msg.item.model_copy(update={"id": new_id, "qty": msg.qty})
+        elif msg.ref:
+            entry = compendium.get("item", msg.ref)
+            if entry is None:
+                raise GameError("not in the compendium")
+            bases = entry.get("bases") or []
+            base = None
+            if len(bases) > 1 or msg.base:
+                if msg.base not in bases:
+                    raise GameError(f"pick the base item for {entry['name']}")
+                base = compendium.get("item", msg.base)
+            item = inventory.item_from_entry(entry, new_id, msg.qty, base)
+        else:
+            raise GameError("nothing to add")
+        sheet = Sheet.model_validate(character.sheet)
+        if len(sheet.inventory) >= 200:
+            raise GameError("the inventory is full")
+        sheet.inventory = inventory.stack(sheet.inventory, item)
+        self.capture.summary = f"{character.name} gets {item.name}"
+        await self._save_inventory(character, sheet, self.capture.summary)
+
+    @captured("item.give", "gave an item", undoable=True)
+    async def on_item_give(self, conn: Connection, msg: p.ItemGive) -> None:
+        player = conn.player
+        assert player is not None and self.capture is not None
+        giver = self._owned_character(player, msg.from_character_id, None)
+        target = self._get_object(msg.to_token_id)
+        receiver = self.characters.get(target.props.get("represents") or "")
+        if receiver is None or receiver.sheet is None:
+            raise GameError("give it to a token with a character sheet")
+        if receiver.id == giver.id:
+            raise GameError("pick someone else")
+        src = Sheet.model_validate(giver.sheet)
+        item = next((i for i in src.inventory if i.id == msg.item_id), None)
+        if item is None:
+            raise GameError("item not found")
+        qty = min(msg.qty, item.qty)
+        given = item.model_copy(
+            update={"id": str(uuid.uuid4()), "qty": qty, "equipped": False, "attuned": False}
+        )
+        if qty >= item.qty:
+            src.inventory = [i for i in src.inventory if i.id != item.id]
+        else:
+            item.qty -= qty
+        dst = Sheet.model_validate(receiver.sheet)
+        dst.inventory = inventory.stack(dst.inventory, given)
+        label = f"{qty} × {item.name}" if qty > 1 else item.name
+        self.capture.summary = f"{giver.name} gives {label} to {receiver.name}"
+        await self._save_inventory(giver, src, self.capture.summary)
+        await self._save_inventory(receiver, dst, self.capture.summary)
+        await self._post_chat(
+            player, giver.name, f"gives {label} to {receiver.name}.", None, kind="emote"
         )

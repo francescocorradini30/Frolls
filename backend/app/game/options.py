@@ -162,6 +162,23 @@ CATALOG: tuple[Option, ...] = (
             ("manual", "By hand"),
         ),
     ),
+    Option(
+        "potion_action",
+        "House rules",
+        "Drinking or giving a potion takes",
+        "SRD 5.2: a Bonus Action. Many tables still play it as an action (the 2014 rule).",
+        "bonus",
+        "choice",
+        (("bonus", "A Bonus Action (SRD 5.2)"), ("action", "An action")),
+    ),
+    Option(
+        "encumbrance",
+        "Characters",
+        "Track carrying capacity",
+        "Strength × 15 lb (×2 Large, ½ Tiny), 50 coins weigh 1 lb. Over capacity, the sheet "
+        "warns and the character's Speed drops to 5 feet.",
+        False,
+    ),
 )
 
 # Drafted switches, moved into CATALOG as their features are built.
@@ -169,13 +186,6 @@ PLANNED: tuple[Option, ...] = (
     # --- Automation ---------------------------------------------------------
     # --- Combat -------------------------------------------------------------
     # --- House rules ----------------------------------------------------------
-    Option(
-        "potion_bonus_action",
-        "House rules",
-        "Drinking a potion is a Bonus Action",
-        "Giving a potion to someone else still takes an action.",
-        False,
-    ),
     # --- Visibility -----------------------------------------------------------
 )
 

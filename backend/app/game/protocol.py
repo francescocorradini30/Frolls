@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from app.rules5e.effects import Effect
-from app.rules5e.sheet import Sheet
+from app.rules5e.sheet import Item, Sheet
 
 MAX_PROPS_BYTES = 64_000
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")]
@@ -556,6 +556,29 @@ class SheetRoll(_Msg):
     gm_only: bool = False
 
 
+class ItemAdd(_Msg):
+    """Add an item to a character: from the compendium (`ref`, `base` for variants such as
+    "+1 Weapon") or a custom one (`item`). Target: the character, or the one a token represents."""
+
+    type: Literal["item.add"]
+    character_id: Id | None = None
+    token_id: Id | None = None
+    ref: Annotated[str, Field(max_length=80)] | None = None
+    base: Annotated[str, Field(max_length=80)] | None = None
+    item: Item | None = None
+    qty: Annotated[int, Field(ge=1, le=9999)] = 1
+
+
+class ItemGive(_Msg):
+    """Hand `qty` of an item to the character a token represents."""
+
+    type: Literal["item.give"]
+    from_character_id: Id
+    item_id: Annotated[str, Field(max_length=36)]
+    qty: Annotated[int, Field(ge=1, le=9999)] = 1
+    to_token_id: Id
+
+
 class SheetRest(_Msg):
     """Short or long rest, or spending one hit point die."""
 
@@ -911,6 +934,8 @@ ClientMessage = Annotated[
     | CompendiumSearch
     | CompendiumGet
     | CompendiumTexts
+    | ItemAdd
+    | ItemGive
     | CompendiumAddMonster
     | CompendiumPlace
     | CompendiumAddSpell

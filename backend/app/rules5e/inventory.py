@@ -1,0 +1,220 @@
+"""Inventory rules: Armor Class from worn armor, weapon attacks from equipped weapons, carrying.
+
+Pure functions over a Sheet. `materialize()` writes the results into the stored sheet
+(`ac`, attacks with `source` = item id) so combat, macros and tokens keep reading plain fields.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from app.rules5e.data import modifier
+from app.rules5e.sheet import Attack, Item, Sheet
+
+MAX_ATTUNED = 3
+# Feature refs that change these numbers (Fighting Style feats).
+ARCHERY = "srd-2024_archery"
+DEFENSE = "srd-2024_defense"
+
+
+@dataclass(frozen=True)
+class ArmorClass:
+    value: int
+    formula: str
+    overridden: bool = False
+
+
+def active(item: Item) -> bool:
+    """Worn or wielded, and attuned when the item needs it."""
+    return item.equipped and (item.attuned or not item.requires_attunement)
+
+
+def worn_armor(sheet: Sheet) -> tuple[Item | None, Item | None]:
+    """(body armor, shield) currently equipped; the best of each if several are."""
+    armor = [i for i in sheet.inventory if i.equipped and i.armor and i.kind == "armor"]
+    shields = [i for i in sheet.inventory if i.equipped and i.armor and i.kind == "shield"]
+    best = max(armor, key=lambda i: i.armor.base + i.bonus_ac, default=None)  # type: ignore[union-attr]
+    shield = max(shields, key=lambda i: i.bonus_ac, default=None)
+    return best, shield
+
+
+def has_feature(sheet: Sheet, ref: str) -> bool:
+    return any(f.ref == ref for f in sheet.features)
+
+
+def armor_class(sheet: Sheet, unarmored: list[tuple[str, int]] | None = None) -> ArmorClass:
+    """The best AC formula. `unarmored`: class formulas (Unarmored Defense) without shield."""
+    if sheet.overrides.ac is not None:
+        return ArmorClass(sheet.overrides.ac, "Set by hand", True)
+    dex = modifier(sheet.abilities.dex)
+    armor, shield = worn_armor(sheet)
+    if armor and armor.armor:
+        a = armor.armor
+        dex_part = dex if a.dex_cap is None else min(dex, a.dex_cap)
+        value = a.base + dex_part + armor.bonus_ac
+        parts = [f"{armor.name} {a.base + armor.bonus_ac}"]
+        if a.dex_cap != 0:
+            parts.append(f"Dex {dex_part:+d}")
+        if has_feature(sheet, DEFENSE):
+            value += 1
+            parts.append("Defense +1")
+    else:
+        options = [("Unarmored", 10 + dex), *(unarmored or [])]
+        label, value = max(options, key=lambda o: o[1])
+        parts = [f"{label} {value}"]
+    if shield and shield.armor:
+        bonus = shield.armor.base + shield.bonus_ac
+        value += bonus
+        parts.append(f"{shield.name} {bonus:+d}")
+    for item in sheet.inventory:
+        if item.kind not in ("armor", "shield") and item.bonus_ac and active(item):
+            value += item.bonus_ac
+            parts.append(f"{item.name} {item.bonus_ac:+d}")
+    return ArmorClass(value, " + ".join(parts))
+
+
+def weapon_trained(sheet: Sheet, item: Item, training: str | None) -> bool:
+    """Class weapon training: "simple", "martial", "martial_light", "martial_finesse_light";
+    None = a hand-made sheet (trained with everything)."""
+    if item.proficient is not None:
+        return item.proficient
+    w = item.weapon
+    if training is None or w is None or w.category == "simple" or training == "martial":
+        return True
+    if training == "martial_light":
+        return "light" in w.properties
+    if training == "martial_finesse_light":
+        return "light" in w.properties or "finesse" in w.properties
+    return False
+
+
+def weapon_attack(
+    sheet: Sheet, item: Item, training: str | None, versatile: bool = False
+) -> Attack:
+    """The attack an equipped weapon gives (`versatile`: wielded with two hands)."""
+    w = item.weapon
+    assert w is not None
+    str_mod, dex_mod = modifier(sheet.abilities.str), modifier(sheet.abilities.dex)
+    if not w.melee:
+        ability = "dex"
+    elif "finesse" in w.properties:
+        ability = "dex" if dex_mod > str_mod else "str"
+    else:
+        ability = "str"
+    magic = active(item) or not item.requires_attunement
+    bonus_hit = item.bonus_hit if magic else 0
+    bonus_dmg = item.bonus_dmg if magic else 0
+    if not w.melee and has_feature(sheet, ARCHERY):
+        bonus_hit += 2
+    die = w.versatile if versatile else w.damage
+    ranged = "thrown" in w.properties or not w.melee
+    return Attack(
+        id=f"{item.id[:33]}:2h" if versatile else item.id,
+        name=f"{item.name} (two-handed)" if versatile else item.name,
+        ability=ability,  # type: ignore[arg-type]
+        proficient=weapon_trained(sheet, item, training),
+        bonus=bonus_hit,
+        damage=f"{die}{bonus_dmg:+d}" if bonus_dmg else die,
+        damage_type=w.damage_type,
+        reach=(10 if "reach" in w.properties else 5) if w.melee else None,
+        range_normal=w.range_normal if ranged else None,
+        range_long=w.range_long if ranged else None,
+        mastery=w.mastery or None,
+        source=item.id,
+    )
+
+
+def weapon_attacks(sheet: Sheet, training: str | None = None) -> list[Attack]:
+    """One attack per equipped weapon (two for Versatile weapons), ids from the item id."""
+    out = []
+    for item in sheet.inventory:
+        if item.equipped and item.weapon is not None:
+            out.append(weapon_attack(sheet, item, training))
+            if item.weapon.versatile:
+                out.append(weapon_attack(sheet, item, training, versatile=True))
+    return out
+
+
+ITEM_FIELDS = (
+    "kind",
+    "weight",
+    "requires_attunement",
+    "weapon",
+    "armor",
+    "bonus_hit",
+    "bonus_dmg",
+    "bonus_ac",
+    "bonus_save",
+    "charges",
+    "use",
+)
+
+
+def item_from_entry(
+    entry: dict[str, Any], item_id: str, qty: int = 1, base: dict[str, Any] | None = None
+) -> Item:
+    """A sheet item from a compendium entry; `base` = the base item of a variant ("+1 Weapon"
+    on a Longsword), whose weapon or armor data the variant takes."""
+    data: dict[str, Any] = {k: entry[k] for k in ITEM_FIELDS if entry.get(k) is not None}
+    name = entry["name"]
+    if base is not None:
+        for k in ("weapon", "armor", "weight"):
+            if base.get(k) is not None:
+                data[k] = base[k]
+        data["kind"] = base["kind"]
+        name = f"{entry['name']} ({base['name']})"
+    return Item(
+        id=item_id,
+        ref=entry["key"],
+        name=name[:80],
+        qty=qty,
+        rarity=entry.get("rarity") or "",
+        **data,
+    )
+
+
+STACKABLE = ("consumable", "ammo", "gear")
+
+
+def stack(items: list[Item], new: Item) -> list[Item]:
+    """Add `new`, adding to the quantity of an identical stackable item if there is one."""
+    if new.kind in STACKABLE and new.charges is None:
+        for i in items:
+            if (i.ref, i.name, i.kind) == (new.ref, new.name, new.kind) and i.charges is None:
+                return [
+                    i.model_copy(update={"qty": min(9999, i.qty + new.qty)}) if x is i else x
+                    for x in items
+                ]
+    return [*items, new]
+
+
+def carrying(sheet: Sheet) -> tuple[float, int]:
+    """(weight carried in lb, capacity in lb): Str × 15, doubled for Large, halved for Tiny;
+    50 coins weigh 1 lb."""
+    coins = sum(sheet.currency.model_dump().values())
+    weight = sum(i.weight * i.qty for i in sheet.inventory) + coins / 50
+    size = {"tiny": 0.5, "large": 2, "huge": 4, "gargantuan": 8}.get(sheet.size, 1)
+    return round(weight, 1), int(sheet.abilities.str * 15 * size)
+
+
+def attuned_count(sheet: Sheet) -> int:
+    return sum(1 for i in sheet.inventory if i.attuned)
+
+
+def uses_inventory(sheet: Sheet) -> bool:
+    """AC comes from the inventory once some armor or shield is in it (hand-made sheets without
+    armor keep their typed AC)."""
+    return bool(sheet.build.classes) or any(i.armor for i in sheet.inventory)
+
+
+def materialize(
+    sheet: Sheet, training: str | None = None, unarmored: list[tuple[str, int]] | None = None
+) -> Sheet:
+    """Write inventory-driven values into the sheet: AC and weapon attacks."""
+    attacks = [a for a in sheet.attacks if not a.source]
+    attacks = weapon_attacks(sheet, training) + attacks
+    update: dict = {"attacks": attacks[:50]}
+    if uses_inventory(sheet) or sheet.overrides.ac is not None:
+        update["ac"] = max(0, min(40, armor_class(sheet, unarmored).value))
+    return sheet.model_copy(update=update)
