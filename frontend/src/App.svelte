@@ -7,6 +7,7 @@
   import EffectDialog from './lib/components/EffectDialog.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
   import Toasts from './lib/components/Toasts.svelte'
+  import ShowOverlay from './lib/components/ShowOverlay.svelte'
   import Toolbar from './lib/components/Toolbar.svelte'
   import TopBar from './lib/components/TopBar.svelte'
   import TurnTracker from './lib/components/TurnTracker.svelte'
@@ -50,8 +51,19 @@
     e.preventDefault()
   }
 
-  /** G toggles the GM's Table tab, back to the tab open before. */
+  /** G toggles the GM's Table tab, back to the tab open before; Shift+Z shows a picture. */
   function onKeyDown(e: KeyboardEvent) {
+    if (e.code === 'KeyP' && e.shiftKey && (e.ctrlKey || e.metaKey) && store.isGm) {
+      e.preventDefault()
+      store.send({ type: 'game.pause', paused: !store.paused })
+      return
+    }
+    if (e.code === 'KeyZ' && e.shiftKey && !e.ctrlKey && !e.metaKey && store.isGm) {
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const o = store.selection.length === 1 ? store.objects.get(store.selection[0]) : undefined
+      if (o?.props.image) store.showToPlayers({ image: o.props.image, title: o.props.name ?? '' })
+      return
+    }
     if ((e.key !== 'g' && e.key !== 'G') || e.ctrlKey || e.metaKey || e.altKey || !store.isGm) return
     if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (e.shiftKey) {
@@ -127,6 +139,7 @@
       <QueryDialog pending={store.queryPrompt} />
     {/key}
   {/if}
+  <ShowOverlay />
   <Toasts />
 {/if}
 

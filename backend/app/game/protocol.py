@@ -382,6 +382,29 @@ class HandoutPatch(BaseModel):
     archived: bool | None = None
 
 
+class ShowSet(_Msg):
+    """GM: show a picture or a handout to the players now (`to`: player ids; none = all)."""
+
+    type: Literal["show.set"]
+    image: Annotated[str, Field(max_length=500)] | None = None
+    handout_id: Id | None = None
+    title: Annotated[str, Field(max_length=120)] = ""
+    to: Annotated[list[Id], Field(max_length=50)] | None = None
+
+
+class GamePause(_Msg):
+    """GM: pause the game (players cannot move tokens) or resume it."""
+
+    type: Literal["game.pause"]
+    paused: bool
+
+
+class ShowClear(_Msg):
+    """GM: close what is shown, for everyone."""
+
+    type: Literal["show.clear"]
+
+
 class HandoutCreate(_Msg):
     type: Literal["handout.create"]
     id: Id
@@ -1076,6 +1099,9 @@ ClientMessage = Annotated[
     | CombatRollRest
     | CheckRequest
     | PartyAward
+    | ShowSet
+    | ShowClear
+    | GamePause
     | HandoutCreate
     | HandoutUpdate
     | HandoutDelete

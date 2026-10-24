@@ -160,6 +160,10 @@
         </div>
       {/if}
     {/if}
+    {#if store.isGm && first?.props.image && ids.length === 1}
+      <button onclick={() => act(() => store.showToPlayers({ image: first.props.image, title: first.props.name ?? '' }))}
+        title="Show this picture to every player (Shift+Z)">📣 Show to players</button>
+    {/if}
     {#if lockable.length}
       <button onclick={() => act(toggleLock)}>{locked ? '🔓 Unlock' : '🔒 Lock'}</button>
     {/if}

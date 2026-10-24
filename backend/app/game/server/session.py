@@ -135,6 +135,19 @@ class SessionMixin(ServerBase):
             self._page_snapshot(conn, self.player_page(player))
         self._send_undo_state(player.id)
         self._broadcast_players()
+        if self.showing and self._shown_to(player):
+            conn.send({"type": "show", "show": self.showing})
+        if self.paused:
+            conn.send({"type": "pause", "paused": True})
+
+    async def on_game_pause(self, conn: Connection, msg: p.GamePause) -> None:
+        self._require_gm(conn)
+        if self.paused == msg.paused:
+            return
+        self.paused = msg.paused
+        for c in self.connections:
+            if c.player:
+                c.send({"type": "pause", "paused": msg.paused})
 
     def _can_resume(self, player: Player, resume: p.Resume) -> bool:
         """The client's page state is still recoverable from the recent events."""

@@ -803,6 +803,17 @@ export interface Handout {
   archived: boolean
 }
 
+/** What the GM shows the players now (a picture, or a handout's picture and text). */
+export interface Shown {
+  id: string
+  /** Player ids; null = every player. */
+  to: string[] | null
+  title: string
+  image?: string | null
+  text?: string
+  handout_id?: string
+}
+
 export type HandoutPatch = Partial<Omit<Handout, 'id'>>
 
 export interface JournalFolder {
@@ -857,6 +868,9 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'handout.create'; id: string; handout: HandoutPatch }
   | { type: 'handout.update'; id: string; patch: HandoutPatch }
   | { type: 'handout.delete'; id: string }
+  | { type: 'show.set'; image?: string | null; handout_id?: string | null; title?: string; to?: string[] | null }
+  | { type: 'show.clear' }
+  | { type: 'game.pause'; paused: boolean }
   | { type: 'encounter.place'; id: string; page_id: string; x: number; y: number; layer: 'objects' | 'gm' }
   | { type: 'encounter.reveal'; id: string }
   | {
@@ -1116,6 +1130,8 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'history.update'; event_seq: number; reverted: boolean }
   | { type: 'journal.upsert'; characters?: Character[]; handouts?: Handout[]; folders?: JournalFolder[] }
   | { type: 'journal.removed'; character_ids?: string[]; handout_ids?: string[]; folder_ids?: string[] }
+  | { type: 'show'; show: Shown | null }
+  | { type: 'pause'; paused: boolean }
   | { type: 'macro.upsert'; macros: Macro[] }
   | { type: 'macro.removed'; ids: string[] }
   | { type: 'table.upsert'; tables: RollableTable[] }

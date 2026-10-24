@@ -1297,6 +1297,24 @@ await pl.waitForFunction((id) => !window.__store.handouts.some((h) => h.id === i
 check('unsharing removes it from the player', await pl.evaluate((id) => !window.__store.handouts.some((h) => h.id === id), handoutId))
 await gm.keyboard.press('Escape')
 
+// Show to players: a lightbox for the player, closed by the GM for everyone.
+await gm.evaluate((id) => window.__store.showToPlayers({ handoutId: id }), handoutId)
+const shown = pl.getByRole('dialog', { name: 'Shown by the GM' })
+await shown.waitFor({ timeout: 3000 }).catch(() => {})
+check('the player sees what the GM shows', (await shown.textContent().catch(() => ''))?.includes('Meet me at the mill.'))
+await gm.getByRole('button', { name: 'Close for all' }).click()
+await shown.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
+check('Close for all closes it for the player', (await shown.count()) === 0)
+
+// Pause: the player sees it and cannot move tokens.
+await gm.keyboard.press('Control+Shift+P')
+const cover = pl.getByRole('status', { name: 'Game paused' })
+await cover.waitFor({ timeout: 3000 }).catch(() => {})
+check('Ctrl+Shift+P pauses the game for the player', (await cover.count()) === 1)
+await gm.getByRole('button', { name: 'Resume' }).first().click()
+await cover.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
+check('Resume lifts the pause', (await cover.count()) === 0)
+
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

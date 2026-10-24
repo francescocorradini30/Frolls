@@ -69,6 +69,8 @@ class ObjectsMixin(ServerBase):
     async def on_obj_update(self, conn: Connection, msg: p.ObjectUpdate) -> None:
         player = conn.player
         assert player is not None
+        if self.paused and not player.is_gm:
+            raise GameError("the game is paused")
         planned: list[tuple[MapObject, dict[str, Any]]] = []
         for patch in msg.patches:
             obj = self._get_object(patch.id)
@@ -139,6 +141,8 @@ class ObjectsMixin(ServerBase):
     async def on_obj_preview(self, conn: Connection, msg: p.ObjectPreview) -> None:
         player = conn.player
         assert player is not None
+        if self.paused and not player.is_gm:
+            return
         items = []
         page_id: str | None = None
         for item in msg.items:

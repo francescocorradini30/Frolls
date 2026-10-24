@@ -1,4 +1,5 @@
 import type {
+  Shown,
   Handout,
   HandoutPatch,
   CheckMode,
@@ -182,6 +183,10 @@ export class GameStore {
   /** Journal: handouts (all for the GM, the shared ones for a player). */
   handouts = $state<Handout[]>([])
   openHandoutId = $state<string | null>(null)
+  /** What the GM shows now (players see it as an overlay, the GM as a pill). */
+  showing = $state<Shown | null>(null)
+  /** The GM paused the game: players cannot move tokens. */
+  paused = $state(false)
   /** GM: tokens the Request roll dialog asks (null: closed). */
   rollRequestFor = $state<string[] | null>(null)
   /** GM: the Award dialog (null: closed), prefilled with characters and XP. */
@@ -512,6 +517,12 @@ export class GameStore {
           this.history.push(msg.event)
           if (this.history.length > 200) this.history.splice(0, this.history.length - 200)
         }
+        break
+      case 'pause':
+        this.paused = msg.paused
+        break
+      case 'show':
+        this.showing = msg.show
         break
       case 'journal.upsert':
         for (const c of msg.characters ?? []) upsertById(this.characters, c)
@@ -1269,6 +1280,11 @@ export class GameStore {
     const id = crypto.randomUUID()
     this.send({ type: 'char.create', id, character: { name: 'New character', ...fields } })
     return id
+  }
+
+  /** GM: show a picture or a handout to the players (`to`: player ids; null = all). */
+  showToPlayers(what: { image?: string; handoutId?: string; title?: string }, to: string[] | null = null): void {
+    this.send({ type: 'show.set', image: what.image ?? null, handout_id: what.handoutId ?? null, title: what.title ?? '', to })
   }
 
   createHandout(fields: HandoutPatch = {}): string {

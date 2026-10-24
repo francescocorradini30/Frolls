@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Any
 
 from sqlalchemy import delete, update
@@ -136,6 +137,64 @@ class JournalMixin(ServerBase):
         for k, v in values.items():
             setattr(handout, k, v)
         self._broadcast_handout(handout, before)
+
+    def _shown_to(self, player: Player) -> bool:
+        to = (self.showing or {}).get("to")
+        return not player.is_gm and (to is None or player.id in to)
+
+    def _send_show(self, before: dict[str, Any] | None) -> None:
+        """Send what is shown to its players; close it for those who no longer get it."""
+        old_to = (before or {}).get("to")
+        for c in self.connections:
+            if not c.player:
+                continue
+            if c.player.is_gm:
+                c.send({"type": "show", "show": self.showing})
+            elif self.showing and self._shown_to(c.player):
+                c.send({"type": "show", "show": self.showing})
+            elif before and (old_to is None or c.player.id in old_to):
+                c.send({"type": "show", "show": None})
+
+    async def on_show_set(self, conn: Connection, msg: p.ShowSet) -> None:
+        self._require_gm(conn)
+        to = [pid for pid in dict.fromkeys(msg.to) if pid in self.players] if msg.to else None
+        show: dict[str, Any] = {"id": str(uuid.uuid4()), "to": to, "title": msg.title}
+        if msg.handout_id:
+            handout = self.handouts.get(msg.handout_id)
+            if handout is None:
+                raise GameError("handout does not exist")
+            show.update(
+                handout_id=handout.id,
+                title=msg.title or handout.name,
+                image=handout.image,
+                text=handout.text,
+            )
+            if self.option_or("show_adds_to_journal", False):
+                shared = list(handout.shared_with or [])
+                extra = ["all"] if to is None else [pid for pid in to if pid not in shared]
+                if extra and "all" not in shared:
+                    await self.on_handout_update(
+                        conn,
+                        p.HandoutUpdate(
+                            type="handout.update",
+                            id=handout.id,
+                            patch=p.HandoutPatch(
+                                shared_with=["all"] if to is None else shared + extra
+                            ),
+                        ),
+                    )
+        elif msg.image:
+            show.update(image=msg.image, text="")
+        else:
+            raise GameError("show a picture or a handout")
+        before, self.showing = self.showing, show
+        self._send_show(before)
+
+    async def on_show_clear(self, conn: Connection, msg: p.ShowClear) -> None:
+        self._require_gm(conn)
+        before, self.showing = self.showing, None
+        if before:
+            self._send_show(before)
 
     async def on_handout_delete(self, conn: Connection, msg: p.HandoutDelete) -> None:
         self._require_gm(conn)

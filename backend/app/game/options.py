@@ -97,6 +97,13 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "show_adds_to_journal",
+        "Visibility",
+        "Showing a handout shares it",
+        "On: a handout shown to players also appears in their journal, to read again later.",
+        False,
+    ),
+    Option(
         "group_check_rule",
         "Automation",
         "A group check succeeds when",

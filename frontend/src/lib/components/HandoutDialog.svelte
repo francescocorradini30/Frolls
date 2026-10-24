@@ -79,6 +79,8 @@
         <textarea rows="3" bind:value={notes} onblur={save} maxlength="20000"></textarea>
       </label>
       <div class="row end">
+        <button class="btn small primary" onclick={() => (save(), store.showToPlayers({ handoutId: handout.id }, shared.length && !shared.includes('all') ? shared : null))}
+          title="Open it on the players' screens now (the ones it is shared with, or everyone)">📣 Show to players</button>
         <button class="btn small" onclick={() => store.updateHandout(handout.id, { archived: !handout.archived })}
           >{handout.archived ? 'Restore' : 'Archive'}</button
         >

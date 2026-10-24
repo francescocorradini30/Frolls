@@ -118,6 +118,10 @@ class ServerBase:
         self.characters: dict[str, Character] = {}
         self.folders: dict[str, JournalFolder] = {}
         self.handouts: dict[str, Handout] = {}
+        # What the GM shows the players now ("show" message); kept in memory only.
+        self.showing: dict[str, Any] | None = None
+        # GM pause: players see "Game paused" and cannot move tokens (memory only).
+        self.paused = False
         self.macros: dict[str, Macro] = {}
         self.tables: dict[str, RollableTable] = {}
         self.decks: dict[str, Deck] = {}
@@ -184,6 +188,7 @@ class ServerBase:
             for c in self.characters.values():
                 if c.sheet and int(c.sheet.get("v", 1)) < SHEET_VERSION:
                     c.sheet = Sheet.model_validate(c.sheet).model_dump()
+            self.showing, self.paused = None, False
             self.handouts = {
                 h.id: h
                 for h in await s.scalars(select(Handout).where(Handout.game_id == game.id))
