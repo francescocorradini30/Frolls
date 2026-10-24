@@ -19,9 +19,9 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.models import ChatMessage, Event, MapObject, Player
+from app.rules5e import class_rules, geometry, resolve
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
-from app.rules5e import geometry, resolve
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Attack, Sheet
@@ -242,6 +242,12 @@ class ActionsMixin(ServerBase):
                 card["rows"].append(row)
         if use.effect and use.kind == "effect":
             preset = effects5e.from_preset(use.effect, actor.id, False, use.dc)
+            levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
+            if use.effect == "rage":
+                preset.melee_damage = class_rules.rage_damage(class_rules.Ctx(levels))
+            elif use.effect == "bardic_inspiration":
+                die = class_rules.step(levels.get("bard", 1), {1: 6, 5: 8, 10: 10, 15: 12})
+                preset.name = f"Bardic Inspiration (d{die})"
             await self._add_effect(preset, targets, actor)
             for t in targets:
                 card["rows"].append(

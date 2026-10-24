@@ -309,12 +309,15 @@ class SheetsMixin(ServerBase):
         character = self._represented(obj)
         sheet = character.sheet if character else None
         defenses = damage5e.Defenses()
+        resist = effects5e.resistances(effects5e.load(obj.props.get("effects")))
         if sheet:
             defenses = damage5e.Defenses(
-                frozenset(sheet["resistances"]),
+                frozenset(sheet["resistances"]) | resist,
                 frozenset(sheet["immunities"]),
                 frozenset(sheet["vulnerabilities"]),
             )
+        elif resist:
+            defenses = damage5e.Defenses(frozenset(resist), frozenset(), frozenset())
         pc = self._linked_pc(obj)
         if pc and pc.sheet:
             hp, saves = pc.sheet["hp"], pc.sheet["death_saves"]

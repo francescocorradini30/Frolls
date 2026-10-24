@@ -177,3 +177,33 @@ def test_player_cannot_add_to_others(client: TestClient) -> None:
         setup_hero(gm, page)
         pl.send_json({"type": "item.add", "character_id": "hero", "ref": "srd-2024_dagger"})
         assert "your own" in recv(pl, "error")["detail"]
+
+
+def test_rage_from_a_built_barbarian(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e import build as build5e
+
+    sheet = build5e.apply_build(Sheet(), build5e.quick_build("barbarian", 9)).model_dump()
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        create_character(gm, "bar", name="Brak", sheet=sheet)
+        gm.send_json(
+            {"type": "obj.create", "objects": [token(page, "b", represents="bar", name="Brak")]}
+        )
+        recv(gm, "obj.upsert")
+        rage = next(f for f in Sheet.model_validate(sheet).features if f.name == "Rage")
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b", "action": {"kind": "feature", "id": rage.id}}
+        )
+        card = next_card(gm)["roll"]["card"]
+        assert card["rows"][0]["effect"] == "Rage"
+        effects = server.objects["b"].props["effects"]
+        assert effects[0]["melee_damage"] == 3 and "slashing" in effects[0]["resist"]
+        brak = Sheet.model_validate(server.characters["bar"].sheet)
+        assert next(r for r in brak.resources if r.source == "rage").used == 1
+        # Resistance halves slashing damage while raging.
+        gm.send_json(
+            {"type": "combat.apply", "token_ids": ["b"], "amount": 10, "damage_type": "slashing"}
+        )
+        recv(gm, "chat")
+        after = Sheet.model_validate(server.characters["bar"].sheet)
+        assert after.hp.current == after.hp.max - 5

@@ -54,6 +54,12 @@ class Effect(BaseModel):
     # A condition it gives (status icon + its rules).
     condition: Annotated[str, Field(max_length=20)] | None = None
     repeat_save: RepeatSave | None = None
+    # Damage types the target resists while it lasts (Rage).
+    resist: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
+    # Advantage on Strength checks and saving throws (Rage).
+    str_advantage: bool = False
+    # Added to the damage of the target's Strength melee attacks (Rage).
+    melee_damage: Annotated[int, Field(ge=0, le=20)] = 0
 
 
 # Preset effects of common SRD 5.2 spells and actions. `rounds` = 1 minute = 10 rounds.
@@ -89,6 +95,11 @@ PRESETS: dict[str, dict[str, Any]] = {
     # Standard actions.
     "disengage": {"name": "Disengage", "duration": "this turn: no opportunity attacks",
                   "rounds": 1, "when": "start"},
+    "rage": {"name": "Rage", "duration": "10 minutes", "rounds": 100, "when": "end",
+             "resist": ["bludgeoning", "piercing", "slashing"], "str_advantage": True,
+             "melee_damage": 2},
+    "bardic_inspiration": {"name": "Bardic Inspiration", "rounds": 600,
+                           "duration": "1 hour: add the die to one d20 test"},
     "grappled": {"name": "Grappled", "duration": "until it escapes or is released",
                  "rounds": 1000, "when": "start", "condition": "grappled"},
 }  # fmt: skip
@@ -110,6 +121,9 @@ def from_preset(key: str, source: str | None, concentrating: bool, dc: int | Non
         advantage=p.get("advantage", []),
         disadvantage=p.get("disadvantage", []),
         dex_save_advantage=p.get("dex_save_advantage", False),
+        resist=p.get("resist", []),
+        str_advantage=p.get("str_advantage", False),
+        melee_damage=p.get("melee_damage", 0),
         attacked_with=p.get("attacked_with"),
         condition=p.get("condition"),
         repeat_save=repeat,
@@ -135,6 +149,8 @@ def roll_changes(
     for e in effects:
         if kind in e.advantage or (kind == "save" and ability == "dex" and e.dex_save_advantage):
             adv.append(f"advantage: {e.name}")
+        elif e.str_advantage and kind in ("check", "save") and ability == "str":
+            adv.append(f"advantage: {e.name}")
         if kind in e.disadvantage:
             dis.append(f"disadvantage: {e.name}")
         if kind in e.dice:
@@ -142,6 +158,14 @@ def roll_changes(
             dice += d if d.startswith("-") else f"+{d}"
         bonus += e.bonus.get(kind, 0)
     return adv, dis, dice, bonus
+
+
+def resistances(effects: list[Effect]) -> set[str]:
+    return {t for e in effects for t in e.resist}
+
+
+def melee_damage(effects: list[Effect]) -> int:
+    return sum(e.melee_damage for e in effects)
 
 
 def ac_bonus(effects: list[Effect]) -> int:

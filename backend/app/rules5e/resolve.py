@@ -169,9 +169,14 @@ def attack(
 
     damage: list[DamageRoll] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled"):
-        damage = roll_parts(
-            sheet5e.damage_parts(sheet, attack_), outcome == "critical hit", ctx.crit_rule, ctx.roll
+        parts = sheet5e.damage_parts(sheet, attack_)
+        bonus_dmg = (
+            effects5e.melee_damage(actor.effects) if melee and attack_.ability == "str" else 0
         )
+        if bonus_dmg and parts:
+            parts = [*parts, (str(bonus_dmg), attack_.damage_type)]
+            reasons.append(f"+{bonus_dmg} damage: Rage")
+        damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance
     )
