@@ -1,5 +1,6 @@
 <script lang="ts">
   import CharacterSheet from './lib/components/CharacterSheet.svelte'
+  import CharacterWizard from './lib/components/CharacterWizard.svelte'
   import JoinDialog from './lib/components/JoinDialog.svelte'
   import MapView from './lib/components/MapView.svelte'
   import QueryDialog from './lib/components/QueryDialog.svelte'
@@ -74,6 +75,12 @@
   {#if openCharacter}
     {#key openCharacter.id}
       <CharacterSheet character={openCharacter} onClose={() => (store.openCharacterId = null)} />
+    {/key}
+  {/if}
+  {#if store.wizardFor !== null}
+    {#key store.wizardFor}
+      <CharacterWizard character={store.wizardFor ? (store.character(store.wizardFor) ?? null) : null}
+        onClose={() => { store.wizardFor = null; store.buildPreview = null }} />
     {/key}
   {/if}
   {#if store.effectTargets}

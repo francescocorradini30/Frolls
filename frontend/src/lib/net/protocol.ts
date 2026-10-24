@@ -627,6 +627,7 @@ export interface SheetDerived {
   /** [weight carried, capacity] in lb. */
   carrying: [number, number]
   attuned: number
+  pending: number
 }
 
 /** What the creation wizard chose (mirror of BuildInput in backend/app/game/protocol.py). */
@@ -703,6 +704,7 @@ export interface CompendiumCatalog {
   feats: { key: string; name: string; category: string; prerequisite: string }[]
   recommended: Record<string, { abilities: AbilityKey[]; background: string; skills: string[]; cantrips: string[]; spells: string[] }>
   xp: number[]
+  item_names: Record<string, string>
 }
 
 export type CompendiumKind = 'monster' | 'spell' | 'item' | 'class' | 'species' | 'background' | 'feat'

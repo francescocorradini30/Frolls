@@ -496,7 +496,7 @@ def initiative(sheet: Sheet) -> int:
 
 def derive(raw: dict[str, Any]) -> dict[str, Any]:
     """Every computed value the sheet shows, from the stored base values."""
-    from app.rules5e import inventory
+    from app.rules5e import build, inventory
 
     sheet = Sheet.model_validate(raw)
     weight, capacity = inventory.carrying(sheet)
@@ -506,6 +506,8 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
         else None,
         "carrying": [weight, capacity],
         "attuned": inventory.attuned_count(sheet),
+        # Choices still to make in a built sheet (the header badge).
+        "pending": len(build.pending(sheet.build)) if sheet.build.classes else 0,
         "proficiency": proficiency(sheet),
         "modifiers": {a: ability_mod(sheet, a) for a in ABILITIES},
         "saves": {a: save_bonus(sheet, a) for a in ABILITIES},

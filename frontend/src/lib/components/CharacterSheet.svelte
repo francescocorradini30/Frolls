@@ -6,6 +6,7 @@
   import { pickFile, uploadImage } from '../util/upload'
   import Sheet5e from './Sheet5e.svelte'
   import SheetPlay from './SheetPlay.svelte'
+  import StatBlock from './StatBlock.svelte'
 
   let { character, onClose }: { character: Character; onClose: () => void } = $props()
 
@@ -24,6 +25,13 @@
   let uploading = $state(false)
   let confirmDelete = $state(false)
   let tab = $state<'sheet' | 'bio'>(start.sheet ? 'sheet' : 'bio')
+
+  let levelUp = $state(false)
+  let levelClass = $state(start.sheet?.build?.classes?.[0]?.key ?? '')
+  let levelHp = $state<'average' | 'roll'>('average')
+  $effect(() => {
+    if (levelUp) void store.loadCatalog()
+  })
 
   // Play (click to roll and act) or Edit (every field), remembered per character.
   const modeKey = `frolls.sheetMode.${start.id}`
@@ -153,6 +161,17 @@
           <strong class="title">{name}</strong>
         {/if}
       </div>
+      {#if tab === 'sheet' && character.sheet?.kind === 'pc' && editable && (store.isGm || store.option('player_creation'))}
+        {#if character.derived?.pending}
+          <button class="badge warn" title="Choices still to make" onclick={() => (store.wizardFor = character.id)}>⚠ {character.derived.pending} to choose</button>
+        {/if}
+        {#if character.sheet.build?.classes?.length}
+          <button class="btn small" onclick={() => (levelUp = !levelUp)} disabled={character.sheet.level >= 20}>Level up</button>
+          <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Change the build choices">Rebuild</button>
+        {:else}
+          <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Build this character with the SRD classes">Build…</button>
+        {/if}
+      {/if}
       {#if tab === 'sheet' && character.sheet && editable}
         <button class="icon-btn" class:on={editing} aria-pressed={editing} title={editing ? 'Back to play mode (E)' : 'Edit the sheet (E)'}
           aria-label="Edit mode" onclick={toggleEdit}>✎</button>
@@ -174,9 +193,31 @@
       </nav>
     {/if}
 
+    {#if levelUp && character.sheet?.build?.classes?.length}
+      {@const hpRule = store.option<string>('hp_on_level')}
+      <div class="levelup">
+        <label>Class
+          <select bind:value={levelClass} aria-label="Class to level up">
+            {#each character.sheet.build.classes as c (c.key)}<option value={c.key}>{c.key.replace('srd-2024_', '')} {c.level} → {c.level + 1}</option>{/each}
+            {#each (store.catalog?.classes ?? []).filter((c) => !character.sheet?.build.classes.some((x) => x.key === c.key)) as c (c.key)}
+              <option value={c.key}>{c.name} 1 (new class)</option>
+            {/each}
+          </select></label>
+        {#if store.isGm || hpRule === 'choice'}
+          <label><input type="radio" bind:group={levelHp} value="average" /> Average HP</label>
+          <label><input type="radio" bind:group={levelHp} value="roll" /> Roll HP</label>
+        {:else}<span class="muted">HP: {hpRule}</span>{/if}
+        <button class="btn small primary" onclick={() => {
+          const hp = store.isGm || hpRule === 'choice' ? levelHp : (hpRule as 'average' | 'roll')
+          store.levelUp(character.id, levelClass || character.sheet!.build.classes[0].key, hp, {})
+          levelUp = false
+        }}>Level up</button>
+        <span class="muted">New choices appear in ⚠ afterwards.</span>
+      </div>
+    {/if}
     {#if tab === 'sheet' && character.sheet}
       <div class="body">
-        {#if editing && editable}<Sheet5e {character} />{:else}<SheetPlay {character} />{/if}
+        {#if editing && editable}<Sheet5e {character} />{:else if character.sheet.kind === 'npc'}<StatBlock {character} tokenId={store.openTokenId} />{:else}<SheetPlay {character} />{/if}
       </div>
     {:else}
     <div class="body">
@@ -334,6 +375,23 @@
   .rests {
     display: flex;
     gap: 4px;
+  }
+  .badge.warn {
+    border: 1px solid var(--danger);
+    background: none;
+    color: var(--danger);
+    border-radius: 999px;
+    padding: 2px 8px;
+    cursor: pointer;
+  }
+  .levelup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
   }
   .icon-btn.on {
     color: var(--accent);

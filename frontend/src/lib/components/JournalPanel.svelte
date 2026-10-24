@@ -178,8 +178,13 @@
     <input class="search" type="search" placeholder="Search characters" bind:value={query} aria-label="Search characters" />
     {#if store.isGm}
       <div class="buttons">
-        <button class="btn small primary" onclick={newCharacter}>+ Character</button>
+        <button class="btn small primary" onclick={() => (store.wizardFor = '')} title="Build a character step by step">+ Character</button>
+        <button class="btn small" onclick={newCharacter} title="An empty journal entry">+ Blank</button>
         <button class="btn small" onclick={() => startNaming({ mode: 'new', parent: null })}>+ Folder</button>
+      </div>
+    {:else if store.option('player_creation')}
+      <div class="buttons">
+        <button class="btn small primary" onclick={() => (store.wizardFor = '')}>+ Create my character</button>
       </div>
     {/if}
   </div>

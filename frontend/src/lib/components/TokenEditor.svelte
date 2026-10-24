@@ -203,12 +203,12 @@
                 {#each characters as c (c.id)}<option value={c.id}>{c.name}{c.archived ? ' (archived)' : ''}</option>{/each}
               </select>
               {#if store.character(represents)}
-                <button class="btn small" onclick={() => (store.openCharacterId = represents)}>Open journal</button>
+                <button class="btn small" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open journal</button>
               {/if}
             </div>
           </div>
         {:else if store.character(represents)}
-          <button class="btn small journal-link" onclick={() => (store.openCharacterId = represents)}>Open character journal</button>
+          <button class="btn small journal-link" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open character journal</button>
         {/if}
 
         {#if store.isGm}

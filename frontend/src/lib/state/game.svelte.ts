@@ -174,6 +174,8 @@ export class GameStore {
   folders = $state<JournalFolder[]>([])
   /** Character sheet open in the journal window, if any. */
   openCharacterId = $state<string | null>(null)
+  /** Token the sheet was opened from (its own HP and monster state show). */
+  openTokenId = $state<string | null>(null)
   /** GM: journal character whose name the chat uses; null = my own name. */
   speakingAs = $state<string | null>(null)
   macros = $state<Macro[]>([])
@@ -206,6 +208,8 @@ export class GameStore {
   catalog = $state<CompendiumCatalog | null>(null)
   catalogV = ''
   buildPreview = $state<BuildPreview | null>(null)
+  /** Answer to the wizard's Quick build: the build with every choice filled. */
+  quickBuild = $state<BuildPreview | null>(null)
   rolledScores = $state<number[] | null>(null)
   private previewSeq = 0
 
@@ -498,8 +502,9 @@ export class GameStore {
         else this.compendiumResults = msg.items
         break
       case 'char.build_preview.result':
-        // Only the answer to the latest preview counts.
-        if (msg.rid === String(this.previewSeq)) this.buildPreview = msg
+        // Only the answer to the latest preview counts; Quick build has its own channel.
+        if (msg.rid === 'quick') this.quickBuild = msg
+        else if (msg.rid === String(this.previewSeq)) this.buildPreview = msg
         break
       case 'char.roll_abilities.result':
         this.rolledScores = msg.values
@@ -1072,10 +1077,10 @@ export class GameStore {
   }
 
   previewBuild(build: BuildInput, characterId: string | null, quick?: { cls: string; level: number }): void {
-    this.previewSeq += 1
+    if (!quick) this.previewSeq += 1
     this.send({
       type: 'char.build_preview',
-      rid: String(this.previewSeq),
+      rid: quick ? 'quick' : String(this.previewSeq),
       character_id: characterId,
       build,
       quick_class: quick?.cls ?? null,

@@ -533,7 +533,7 @@ check('change made while offline arrives', (await xOf(pl)) === 1015)
 
 // 29. Journal: the GM creates a character and gives it to the player
 await gm.getByRole('button', { name: 'Journal' }).click()
-await gm.getByRole('button', { name: '+ Character' }).click()
+await gm.getByRole('button', { name: '+ Blank' }).click()
 const sheet = gm.getByRole('dialog', { name: 'Character' })
 await sheet.waitFor({ timeout: 3000 })
 await sheet.getByLabel('Name', { exact: true }).fill('Aria the Ranger')
@@ -1190,6 +1190,31 @@ await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.cu
 check('Undo gives back the potion and the hit points', await pl.evaluate(() => { const sh = window.__store.character('ab-hero')?.sheet; return sh?.hp.current === 10 && sh.inventory.some((i) => i.name === 'Potion of Healing') }))
 await pl.keyboard.press('Escape')
 await gm.evaluate(() => window.__store.deleteObjects(['iv-h']))
+
+// 60. Creation wizard: the player opens it from the journal, uses Quick build for a Fighter,
+// names the character and creates it; the token appears for everyone and Actions shows the weapons.
+await pl.getByRole('button', { name: 'Journal' }).click()
+await pl.getByRole('button', { name: '+ Create my character' }).click()
+const wizard = pl.getByRole('dialog', { name: 'Character builder' })
+await wizard.waitFor({ timeout: 3000 })
+await wizard.locator('.card', { hasText: 'Fighter' }).first().waitFor({ timeout: 4000 }).catch(() => {})
+await wizard.locator('.card', { hasText: 'Fighter' }).first().click()
+await wizard.getByRole('button', { name: '⚡ Quick build' }).click()
+await wizard.getByLabel('Character name').waitFor({ timeout: 4000 }).catch(() => {})
+check('Quick build fills every choice and jumps to the last step', await wizard.getByLabel('Character name').isVisible())
+await pl.waitForFunction(() => window.__store.buildPreview?.pending.length === 0 && window.__store.buildPreview?.sheet.classes === 'Fighter 1', null, { timeout: 4000 }).catch(() => {})
+check('the preview shows a Fighter with nothing left to choose', await pl.evaluate(() => window.__store.buildPreview?.pending.length === 0 && window.__store.buildPreview?.sheet.ac >= 16))
+await wizard.getByLabel('Character name').fill('Mira')
+await pl.screenshot({ path: `${OUT}/pl-wizard.png` })
+await wizard.getByRole('button', { name: 'Create' }).click()
+await pl.waitForFunction(() => window.__store.characters.some((c) => c.name === 'Mira'), null, { timeout: 4000 }).catch(() => {})
+const miraId = await pl.evaluate(() => window.__store.characters.find((c) => c.name === 'Mira')?.id)
+check('the new character belongs to the player', await gm.evaluate((id) => window.__store.character(id)?.player_id === window.__store.players.find((p) => p.name === 'Aria')?.id, miraId))
+await gm.waitForFunction((id) => [...window.__store.objects.values()].some((o) => o.props.represents === id), miraId, { timeout: 4000 }).catch(() => {})
+check('its token appears on the map for the GM too', await gm.evaluate((id) => [...window.__store.objects.values()].some((o) => o.props.represents === id), miraId))
+await pl.locator('.play').waitFor({ timeout: 3000 }).catch(() => {})
+check('the sheet opens with the starting weapons as actions', (await pl.locator('.play .action', { hasText: 'Greatsword' }).count()) >= 1)
+await pl.keyboard.press('Escape')
 
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)

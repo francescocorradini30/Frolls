@@ -103,6 +103,13 @@ def catalog() -> dict[str, Any]:
             for k, v in rules.RECOMMENDED.items()
         },
         "xp": rules.XP_TABLE,
+        # Names of the items in the starting equipment packs.
+        "item_names": {
+            key: entries("item")[key]["name"]
+            for data in [*entries("class").values(), *entries("background").values()]
+            for key, _ in data["equipment"]["A"]
+            if key in entries("item")
+        },
     }
 
 
