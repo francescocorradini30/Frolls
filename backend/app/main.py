@@ -1,10 +1,12 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.account import router as account_router
 from app.api.assets import UPLOAD_DIR
@@ -15,6 +17,7 @@ from app.api.health import router as health_router
 from app.api.players import router as players_router
 from app.config import settings
 from app.game.server import server
+from app.i18n import tr
 from app.spa import SpaFiles
 from app.ws.game import router as game_router
 
@@ -28,6 +31,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def localized_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """API errors in the language the client asks for (Accept-Language)."""
+    locale = request.headers.get("accept-language", "")[:2].lower()
+    detail = tr(locale, exc.detail) if isinstance(exc.detail, str) else exc.detail
+    return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=exc.headers)
+
 
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(

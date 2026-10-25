@@ -106,3 +106,12 @@ def test_markers_are_written_per_reader() -> None:
     assert localize(line, "it") == {"title": "Ada sta morendo", "fields": [["Danni", "3"]]}
     assert localize(line, None) == {"title": "Ada is dying", "fields": [["Damage", "3"]]}
     assert L("takes {n} {type} damage", n=4, type=L("fire")) == "takes 4 fire damage"
+
+
+def test_api_errors_follow_accept_language(client: TestClient) -> None:
+    res = client.get("/api/invite/nope", headers={"Accept-Language": "it-IT,it;q=0.9"})
+    assert res.status_code == 404
+    assert res.json()["detail"] == "questo link d'invito non è più valido"
+    assert (
+        client.get("/api/invite/nope").json()["detail"] == "this invite link is not valid any more"
+    )

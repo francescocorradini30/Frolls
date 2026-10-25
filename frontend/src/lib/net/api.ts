@@ -1,5 +1,7 @@
 /** HTTP API: the session cookie (Discord, Google) or, in development, the tab's own token. */
 
+import { i18n } from '../i18n/index.svelte'
+
 // Development sign-in keeps its token per tab, so each tab can be a different user.
 const TOKEN = 'frolls.token'
 
@@ -49,7 +51,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { 'Accept-Language': i18n.locale }
   const token = devToken()
   if (token) headers.Authorization = `Bearer ${token}`
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'

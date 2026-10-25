@@ -1,4 +1,4 @@
-import { t } from '../i18n/index.svelte'
+import { i18n, t } from '../i18n/index.svelte'
 /** An uploaded image: the server stores pictures as WebP with a thumbnail
  *  (none for animated GIFs and SVGs); width/height after any scaling down. */
 export interface Uploaded {
@@ -11,7 +11,7 @@ export interface Uploaded {
 export async function uploadFile(file: File): Promise<Uploaded> {
   const body = new FormData()
   body.append('file', file)
-  const res = await fetch('/api/assets', { method: 'POST', body })
+  const res = await fetch('/api/assets', { method: 'POST', body, headers: { 'Accept-Language': i18n.locale } })
   if (!res.ok) {
     const detail = await res.json().catch(() => null)
     throw new Error(detail?.detail ?? t('upload.failed', { status: res.status }))

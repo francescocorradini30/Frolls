@@ -175,4 +175,19 @@ IT: dict[str, str] = {
     # Server
     "send hello first": "prima invia hello",
     "internal server error": "errore interno del server",
+    # HTTP API
+    "this sign-in is not available": "questo metodo di accesso non è disponibile",
+    "sign-in cancelled": "accesso annullato",
+    "not available": "non disponibile",
+    "Unsupported format: use PNG, JPG, WEBP, GIF or SVG": "Formato non supportato: usa PNG, JPG, WEBP, GIF o SVG",
+    "File too large (max 15 MB)": "File troppo grande (max 15 MB)",
+    "Not a valid image": "Non è un'immagine valida",
+    "game not found": "partita non trovata",
+    "only the game's owner can do that": "solo il proprietario della partita può farlo",
+    "the name cannot be empty": "il nome non può essere vuoto",
+    "this invite link is not valid any more": "questo link d'invito non è più valido",
+    "this game is archived": "questa partita è archiviata",
+    "sign-in expired, please try again": "accesso scaduto, riprova",
+    "sign-in failed": "accesso non riuscito",
+    "Not Found": "Non trovato",
 }
