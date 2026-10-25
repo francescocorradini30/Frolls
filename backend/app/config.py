@@ -1,8 +1,18 @@
+import os
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND = Path(__file__).resolve().parents[1]
+# Production settings: scripts/serve.py, publish.py and backup.py --production point
+# FROLLS_ENV_FILE here, so development (backend/.env) and production can share a machine.
+PRODUCTION_ENV = BACKEND / ".env.production"
+# Found wherever the process starts (the server, the scripts, scheduled tasks).
+ENV_FILE = Path(os.environ.get("FROLLS_ENV_FILE") or BACKEND / ".env")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="FROLLS_")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_prefix="FROLLS_")
 
     app_name: str = "Frolls"
     debug: bool = False
@@ -32,6 +42,19 @@ class Settings(BaseSettings):
     discord_client_secret: str = ""
     google_client_id: str = ""
     google_client_secret: str = ""
+
+    def unsafe(self) -> list[str]:
+        """Settings that must never reach a public (HTTPS) address; the app refuses to start."""
+        if not self.public_url.startswith("https://"):
+            return []
+        problems = []
+        if self.dev_login:
+            problems.append("FROLLS_DEV_LOGIN is on: anyone could sign in with just a name")
+        if not self.cookie_secure:
+            problems.append("FROLLS_COOKIE_SECURE is off: the session cookie could leak over HTTP")
+        if self.debug:
+            problems.append("FROLLS_DEBUG is on: errors would show tracebacks to players")
+        return problems
 
 
 settings = Settings()

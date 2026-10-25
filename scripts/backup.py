@@ -2,10 +2,14 @@
 
     python scripts/backup.py                 # dump now, keep 7 daily and 4 weekly
     python scripts/backup.py --restore-test  # restore the newest dump into a scratch database
+    python scripts/backup.py --schedule 04:30  # Windows: run it every day at 04:30
+    python scripts/backup.py --production ...  # the published game (backend/.env.production)
 
-The database is FROLLS_DATABASE_URL (default: the development database). Backups go to
-`backups/` (gitignored), or --dir. Run it daily from the host's scheduler (Task Scheduler on
-Windows, a cron job or systemd timer in production). Needs the PostgreSQL client tools on the
+The database and the uploads folder are the app's own settings (FROLLS_DATABASE_URL and
+FROLLS_UPLOAD_DIR, from the environment or backend/.env; with --production from
+backend/.env.production). Backups go to
+`backups/` (gitignored), or --dir. Run it daily from the host's scheduler: --schedule registers a Task Scheduler
+task on Windows, the Linux server uses the systemd timer in deploy/. Needs the PostgreSQL client tools on the
 PATH (or in the default Windows install folder).
 """
 
@@ -18,9 +22,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+if "--production" in sys.argv:
+    os.environ["FROLLS_ENV_FILE"] = str(Path(__file__).resolve().parents[1]
+                                        / "backend" / ".env.production")
+from app.config import settings
+
 ROOT = Path(__file__).resolve().parent.parent
-UPLOADS = ROOT / "backend" / "uploads"
-DEFAULT_URL = "postgresql+asyncpg://frolls:frolls@localhost:5432/frolls_dev"
+UPLOADS = Path(settings.upload_dir or ROOT / "backend" / "uploads")
 SCRATCH_DB = "frolls_restore_test"
 KEEP_DAILY = 7
 KEEP_WEEKLY = 4
@@ -118,13 +126,35 @@ def restore_test(url: str, out: Path) -> None:
         run([tool("dropdb"), *flags, "--if-exists", SCRATCH_DB], env)
 
 
+def schedule(at: str, out: Path, production: bool) -> None:
+    """Register (or replace) a daily Windows Task Scheduler task that runs this script."""
+    if sys.platform != "win32":
+        sys.exit("--schedule is for Windows; on Linux use deploy/frolls-backup.timer")
+    command = f'"{sys.executable}" "{Path(__file__).resolve()}" --dir "{out.resolve()}"'
+    if production:
+        command += " --production"
+    done = subprocess.run(
+        ["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", at, "/TN", "Frolls backup",
+         "/TR", command],
+        check=False, capture_output=True, text=True,
+    )
+    if done.returncode != 0:
+        sys.exit(f"schtasks failed: {done.stderr.strip() or done.stdout.strip()}")
+    print(f"scheduled: every day at {at} ({command})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--restore-test", action="store_true", help="test the newest backup")
     parser.add_argument("--dir", type=Path, default=ROOT / "backups", help="backup folder")
+    parser.add_argument("--schedule", metavar="HH:MM", help="Windows: back up every day then")
+    parser.add_argument("--production", action="store_true",
+                        help="use backend/.env.production (the published game)")
     args = parser.parse_args()
-    url = os.environ.get("FROLLS_DATABASE_URL", DEFAULT_URL)
-    if args.restore_test:
+    url = settings.database_url
+    if args.schedule:
+        schedule(args.schedule, args.dir, args.production)
+    elif args.restore_test:
         restore_test(url, args.dir)
     else:
         backup(url, args.dir)

@@ -1,0 +1,12 @@
+# Daily backup (database dump + uploads archive), then a restore test of that dump.
+# Started by frolls-backup.timer; installed by deploy/setup-server.sh.
+[Unit]
+Description=Frolls backup and restore test
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=frolls
+WorkingDirectory=/opt/frolls
+ExecStart=/opt/frolls/backend/.venv/bin/python scripts/backup.py --production --dir /var/lib/frolls/backups
+ExecStartPost=/opt/frolls/backend/.venv/bin/python scripts/backup.py --production --dir /var/lib/frolls/backups --restore-test

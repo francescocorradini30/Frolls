@@ -11,11 +11,13 @@ htmlcov/
 # Node
 node_modules/
 dist/
+dist-*/
 
 # Env
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # PyCharm: only the run configurations in .run/ are shared,
 # everything in .idea/ is machine-specific (SDK paths, module names)

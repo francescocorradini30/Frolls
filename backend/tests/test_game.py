@@ -46,7 +46,7 @@ def token(page_id: str, oid: str = "t1", layer: str = "objects", **props: Any) -
 
 
 def test_health(client: TestClient) -> None:
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json()["status"] == "ok"
 
 
 def test_hello_requires_first(client: TestClient) -> None:

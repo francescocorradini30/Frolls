@@ -35,9 +35,13 @@ Frolls is a virtual tabletop for playing fantasy roleplaying games online, 5e co
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) on your own map changes, or the ↶ ↷ buttons; the GM can revert anyone's change from the 🕘 History tab |
 | Token | double-click = settings, right-click = menu, `Del` deletes, arrows move, `Ctrl+C/V/D` copy/paste/duplicate, `Alt` while dragging disables snapping |
 
+## Hosting
+
+One small server runs everything: the backend serves the built app, Caddy adds HTTPS, PostgreSQL keeps the games and a nightly backup is checked by restoring it. See [docs/deploy.md](docs/deploy.md).
+
 ## Coming soon
 
-Handouts and journal permissions, 5e sheets for characters and NPCs with effects, durations and damage, SRD compendium, manual fog of war, rollable tables and card decks, accounts and multiple games.
+Italian translation, then dynamic lighting and vision.
 
 ## Legal notes
 

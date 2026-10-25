@@ -1,0 +1,10 @@
+# Every night at 04:30 (server time); a missed run (server off) happens at the next boot.
+[Unit]
+Description=Daily Frolls backup
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

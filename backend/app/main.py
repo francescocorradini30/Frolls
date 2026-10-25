@@ -21,6 +21,8 @@ from app.ws.game import router as game_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if problems := settings.unsafe():
+        raise RuntimeError("unsafe production settings: " + "; ".join(problems))
     await server.load()
     yield
 
