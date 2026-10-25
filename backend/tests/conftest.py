@@ -3,6 +3,8 @@ import os
 # Must run before app modules create the engine.
 os.environ["FROLLS_DATABASE_URL"] = "postgresql+asyncpg://frolls:frolls@localhost:5432/frolls_test"
 os.environ["FROLLS_DB_NULL_POOL"] = "true"
+# The open test table accepts self-declared players only with the development sign-in.
+os.environ["FROLLS_DEV_LOGIN"] = "true"
 
 import asyncio  # noqa: E402
 from collections.abc import Iterator  # noqa: E402
@@ -13,6 +15,7 @@ from sqlalchemy import text  # noqa: E402
 
 from app import models  # noqa: E402, F401
 from app.db import Base, engine  # noqa: E402
+from app.game import rooms  # noqa: E402
 from app.game.server import server  # noqa: E402
 
 
@@ -40,6 +43,7 @@ def client() -> Iterator[TestClient]:
 
     asyncio.run(_truncate())
     server.__init__()
+    rooms.reset()
     with TestClient(app) as c:
         yield c
 

@@ -5,9 +5,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.account import router as account_router
 from app.api.assets import UPLOAD_DIR
 from app.api.assets import router as assets_router
 from app.api.compendium import router as compendium_router
+from app.api.games import router as games_router
 from app.api.health import router as health_router
 from app.api.players import router as players_router
 from app.config import settings
@@ -35,5 +37,7 @@ app.include_router(health_router)
 app.include_router(assets_router)
 app.include_router(compendium_router)
 app.include_router(players_router)
+app.include_router(account_router)
+app.include_router(games_router)
 app.include_router(game_router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")

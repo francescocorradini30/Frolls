@@ -190,8 +190,7 @@ class ServerBase:
                     c.sheet = Sheet.model_validate(c.sheet).model_dump()
             self.showing, self.paused = None, False
             self.handouts = {
-                h.id: h
-                for h in await s.scalars(select(Handout).where(Handout.game_id == game.id))
+                h.id: h for h in await s.scalars(select(Handout).where(Handout.game_id == game.id))
             }
             self.folders = {
                 f.id: f
@@ -244,6 +243,15 @@ class ServerBase:
         return Page(id=str(uuid.uuid4()), game_id=self.game_id, **{**defaults, **fields})
 
     # --- Connections ---------------------------------------------------------
+
+    async def reload_players(self) -> None:
+        """Pick up players added outside the room (joined through an invite link)."""
+        if not self._loaded:
+            return
+        async with session_scope() as s:
+            for pl in await s.scalars(select(Player).where(Player.game_id == self.game_id)):
+                self.players.setdefault(pl.id, pl)
+        self._broadcast_players()
 
     async def serve(self, ws: WebSocket) -> None:
         if not self._loaded:

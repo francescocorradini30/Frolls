@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import compendium
+from app import auth, compendium
 from app.config import settings
 from app.db import session_scope
 from app.game import options, units
@@ -39,8 +39,27 @@ from app.models import (
 class SessionMixin(ServerBase):
     # --- Session -------------------------------------------------------------
 
+    async def _hello_identity(
+        self, conn: Connection, msg: p.Hello
+    ) -> tuple[p.PlayerInfo, str | None]:
+        """Who is joining: (player info, user id). In an owned game the player comes from the
+        database through the session; on the open test table a self-declared player is
+        accepted with the development sign-in."""
+        assert self.game is not None
+        user = await auth.user_for_token(msg.token or auth.token_of(conn.ws))
+        if self.game.owner_id is None:
+            if user is None and not settings.dev_login:
+                raise GameError("sign in first")
+            return msg.player, user.id if user else None
+        if user is None:
+            raise GameError("sign in first")
+        mine = next((pl for pl in self.players.values() if pl.user_id == user.id), None)
+        if mine is None:
+            raise GameError("you are not in this game: ask the GM for the invite link")
+        return p.PlayerInfo(id=mine.id, name=mine.name, color=mine.color, is_gm=mine.is_gm), user.id
+
     async def on_hello(self, conn: Connection, msg: p.Hello) -> None:
-        info = msg.player
+        info, user_id = await self._hello_identity(conn, msg)
         player_id = info.id
         if player_id not in self.players:
             # Joining with the name of an offline player takes that player back,
@@ -57,12 +76,16 @@ class SessionMixin(ServerBase):
             )
             if match is not None:
                 player_id = match.id
-        values = {"name": info.name, "color": info.color, "is_gm": info.is_gm}
+        values: dict[str, Any] = {"name": info.name, "color": info.color, "is_gm": info.is_gm}
+        if user_id:
+            values["user_id"] = user_id
         player = self.players.get(player_id)
         if player is None:
             player = Player(id=player_id, game_id=self.game_id, **values)
         else:
             player.name, player.color, player.is_gm = info.name, info.color, info.is_gm
+            if user_id:
+                player.user_id = user_id
         resume = msg.resume if msg.resume and self._can_resume(player, msg.resume) else None
         limit = settings.chat_history_limit
         async with session_scope() as s:

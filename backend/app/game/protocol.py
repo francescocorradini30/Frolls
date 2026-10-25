@@ -36,8 +36,11 @@ class Resume(BaseModel):
 
 class Hello(_Msg):
     type: Literal["hello"]
+    # For an owned game the server takes name, colour and role from the database.
     player: PlayerInfo
     resume: Resume | None = None
+    # Session token of the development sign-in (OAuth sends it as a cookie instead).
+    token: Annotated[str, Field(max_length=200)] | None = None
 
 
 class PlayerSettings(BaseModel):
@@ -47,7 +50,9 @@ class PlayerSettings(BaseModel):
     turn_autoselect: bool | None = None
     turn_chime: bool | None = None
     # GM checklist flags (page_seen, rules_seen, combat_started, hidden), sent whole.
-    onboarding: dict[Literal["page_seen", "rules_seen", "combat_started", "hidden"], bool] | None = None
+    onboarding: (
+        dict[Literal["page_seen", "rules_seen", "combat_started", "hidden"], bool] | None
+    ) = None
 
 
 class PlayerUpdate(_Msg):
