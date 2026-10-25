@@ -22,9 +22,12 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+# Before app.config loads: its settings are read once, at import.
+PRODUCTION_ENV = Path(__file__).resolve().parents[1] / "backend" / ".env.production"
 if "--production" in sys.argv:
-    os.environ["FROLLS_ENV_FILE"] = str(Path(__file__).resolve().parents[1]
-                                        / "backend" / ".env.production")
+    if not PRODUCTION_ENV.is_file():
+        sys.exit(f"{PRODUCTION_ENV} is missing")
+    os.environ["FROLLS_ENV_FILE"] = str(PRODUCTION_ENV)
 from app.config import settings
 
 ROOT = Path(__file__).resolve().parent.parent
