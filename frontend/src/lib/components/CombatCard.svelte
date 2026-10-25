@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CardRow, ChatMessage, CombatCard, Roll } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
   import { STATUSES } from '../util/statuses'
   import RollView from './RollView.svelte'
 
@@ -65,9 +66,9 @@
     return applyMode === 'manual' && !!o && store.controls(o)
   }
 
-  function editDamage(r: CardRow) {
+  async function editDamage(r: CardRow) {
     menuFor = null
-    const raw = prompt(`Damage ${r.name} takes from this action`, String(r.taken ?? 0))
+    const raw = await ui.ask(`Damage ${r.name} takes from this action`, String(r.taken ?? 0))
     const n = Math.round(Number(raw))
     if (raw !== null && Number.isFinite(n) && n >= 0 && r.token_id)
       store.send({ type: 'combat.override', card_id: msg.id, target_id: r.token_id, damage: n })

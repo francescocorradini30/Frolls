@@ -4,6 +4,13 @@
   --topbar-h: 48px;
   --toolbar-w: 52px;
   --sidebar-w: 340px;
+  /* Stacking: HUD < overlays < flyouts < menus < dialogs (+10 per stacked dialog) < toasts. */
+  --z-hud: 20;
+  --z-overlay: 40;
+  --z-flyout: 60;
+  --z-menu: 90;
+  --z-dialog: 120;
+  --z-toast: 300;
 
   color-scheme: dark;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

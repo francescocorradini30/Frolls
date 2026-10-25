@@ -3,6 +3,7 @@
   // hidden on the map and reveal it into combat.
   import type { Encounter } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
   import { uid } from '../util/ids'
 
   // Mirrors of ENCOUNTER_BUDGET and CR_XP in backend/app/rules5e/data.py.
@@ -86,8 +87,8 @@
     store.toast('Click the map where the monsters go (Esc cancels)')
   }
 
-  function remove() {
-    if (isSaved && confirm(`Delete "${draft.name}"?`)) {
+  async function remove() {
+    if (isSaved && (await ui.confirm(`Delete "${draft.name}"?`, { ok: 'Delete', danger: true }))) {
       store.send({ type: 'encounter.delete', id: draft.id })
       fresh()
     }

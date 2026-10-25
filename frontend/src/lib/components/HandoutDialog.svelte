@@ -2,7 +2,9 @@
   // A handout: the GM edits it and picks who sees it; a player reads it.
   import type { Handout } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
   import { pickFile, uploadImage } from '../util/upload'
+  import Dialog from './ui/Dialog.svelte'
 
   let { handout, onClose }: { handout: Handout; onClose: () => void } = $props()
 
@@ -40,16 +42,14 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog panel" role="dialog" aria-label="Handout" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && close()}>
-    <header>
-      {#if store.isGm}
-        <input class="title" bind:value={name} onblur={save} maxlength="120" aria-label="Handout name" />
-      {:else}
-        <strong class="title">📜 {handout.name}</strong>
-      {/if}
-      <button class="icon" aria-label="Close" onclick={close}>✕</button>
-    </header>
+<Dialog title="Handout" size="lg" onClose={close}>
+  {#snippet header()}
+    {#if store.isGm}
+      <input class="title" bind:value={name} onblur={save} maxlength="120" aria-label="Handout name" />
+    {:else}
+      <strong class="title">📜 {handout.name}</strong>
+    {/if}
+  {/snippet}
 
     {#if store.isGm}
       <div class="share" aria-label="Shared with">
@@ -84,50 +84,17 @@
         <button class="btn small" onclick={() => store.updateHandout(handout.id, { archived: !handout.archived })}
           >{handout.archived ? 'Restore' : 'Archive'}</button
         >
-        <button class="btn small danger" onclick={() => confirm(`Delete "${handout.name}"?`) && (store.deleteHandout(handout.id), onClose())}>Delete</button>
+        <button class="btn small danger" onclick={async () => (await ui.confirm(`Delete "${handout.name}"?`, { ok: 'Delete', danger: true })) && (store.deleteHandout(handout.id), onClose())}>Delete</button>
       </div>
     {:else if handout.text.trim()}
       <p class="text">{handout.text}</p>
     {/if}
-  </div>
-</div>
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    z-index: 55;
-  }
-  .dialog {
-    width: min(640px, 92vw);
-    max-height: 90vh;
-    overflow-y: auto;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    background: var(--gradient-surface);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
   .title {
-    flex: 1;
     font-size: 1.05rem;
     font-weight: 600;
-  }
-  .icon {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: 1rem;
   }
   .muted {
     color: var(--text-muted);

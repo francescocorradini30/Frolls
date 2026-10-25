@@ -2,6 +2,7 @@
   // Things waiting for me, derived from server state so they survive a reload: saving throws
   // of my tokens on combat cards. Never blocks: the GM can always roll the rest.
   import { store } from '../state/game.svelte'
+  import { isActivation, keyIsBusy } from '../util/keys'
 
   const ABILITY: Record<string, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' }
 
@@ -52,18 +53,19 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const el = e.target as HTMLElement
-    if (el.closest('input, textarea, select, [contenteditable="true"]') || store.targeting) return
+    if (keyIsBusy(e) || isActivation(e) || store.targeting) return
     const last = mine.at(-1)
     if (!last || !last.row.token_id || e.ctrlKey || e.metaKey || e.altKey) return
     const mode = e.key === 'Enter' ? 'normal' : e.key === 'a' || e.key === 'A' ? 'advantage' : e.key === 'd' || e.key === 'D' ? 'disadvantage' : null
     if (!mode || (mode !== 'normal' && !e.shiftKey)) return
+    // Captured before the map: Shift+D rolls with disadvantage and does not pick the draw tool.
     e.preventDefault()
+    e.stopImmediatePropagation()
     store.rollPending(last.msg.id, last.row.token_id, mode)
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydowncapture={onKey} />
 
 {#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave || store.prompts.length}
   <div class="tray" aria-live="polite">

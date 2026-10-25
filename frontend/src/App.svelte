@@ -8,6 +8,7 @@
   import Sidebar from './lib/components/Sidebar.svelte'
   import Toasts from './lib/components/Toasts.svelte'
   import ShowOverlay from './lib/components/ShowOverlay.svelte'
+  import ConfirmHost from './lib/components/ui/ConfirmHost.svelte'
   import Toolbar from './lib/components/Toolbar.svelte'
   import TopBar from './lib/components/TopBar.svelte'
   import TurnTracker from './lib/components/TurnTracker.svelte'
@@ -16,6 +17,7 @@
   import HandoutDialog from './lib/components/HandoutDialog.svelte'
   import type { Tab } from './lib/components/Sidebar.svelte'
   import { store } from './lib/state/game.svelte'
+  import { keyIsBusy } from './lib/util/keys'
   import { clearIdentity, loadIdentity, saveIdentity, type Identity } from './lib/state/identity'
 
   let identity = $state<Identity | null>(loadIdentity())
@@ -59,13 +61,13 @@
       return
     }
     if (e.code === 'KeyZ' && e.shiftKey && !e.ctrlKey && !e.metaKey && store.isGm) {
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (keyIsBusy(e)) return
       const o = store.selection.length === 1 ? store.objects.get(store.selection[0]) : undefined
       if (o?.props.image) store.showToPlayers({ image: o.props.image, title: o.props.name ?? '' })
       return
     }
     if ((e.key !== 'g' && e.key !== 'G') || e.ctrlKey || e.metaKey || e.altKey || !store.isGm) return
-    if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (keyIsBusy(e)) return
     if (e.shiftKey) {
       // Shift+G: request a roll from the selected tokens.
       const ids = store.selection.filter((id) => store.objects.get(id)?.kind === 'token')
@@ -140,6 +142,7 @@
     {/key}
   {/if}
   <ShowOverlay />
+  <ConfirmHost />
   <Toasts />
 {/if}
 

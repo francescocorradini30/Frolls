@@ -2,6 +2,7 @@
   // GM: ask tokens for a check or a save. Type to filter ("ste" → Stealth), Enter sends.
   import type { CheckMode, CheckRoll } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import Dialog from './ui/Dialog.svelte'
 
   let { tokenIds, onClose }: { tokenIds: string[]; onClose: () => void } = $props()
 
@@ -83,17 +84,18 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') onClose()
-    else if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
       e.preventDefault()
       send()
     }
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="dialog panel" role="dialog" aria-label="Request roll" tabindex="-1" onkeydown={onKey}>
+<Dialog title="Request roll" size="sm" {onClose}>
+  {#snippet header()}
     <h3>Request roll <span class="muted">· {tokenIds.length} {tokenIds.length === 1 ? 'token' : 'tokens'}</span></h3>
+  {/snippet}
+  <div class="form" role="presentation" onkeydown={onKey}>
     <input bind:this={input} bind:value={query} oninput={onInput} placeholder="Skill, ability or save (type to filter)" aria-label="Roll" />
     <div class="choices">
       {#each matches as c (c.roll + c.key)}
@@ -116,26 +118,13 @@
       <button class="btn primary" onclick={() => send()}>🎲 Ask {chosen.label}</button>
     </div>
   </div>
-</div>
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    z-index: 60;
-  }
-  .dialog {
-    width: 380px;
-    padding: 16px;
+  .form {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    background: var(--gradient-surface);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
   }
   h3 {
     margin: 0;

@@ -2,6 +2,7 @@
   import type { Character, MapObject, SheetAttack, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
   import { store } from '../state/game.svelte'
+  import { keyIsBusy } from '../util/keys'
 
   let { token }: { token: MapObject } = $props()
 
@@ -173,8 +174,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const el = e.target as HTMLElement
-    if (el.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (keyIsBusy(e)) return
     if (e.ctrlKey && e.key === 'Enter' && myTurn) {
       e.preventDefault()
       endTurn()

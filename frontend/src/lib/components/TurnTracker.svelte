@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TurnAction, TurnEntry } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
 
   let { onClose }: { onClose: () => void } = $props()
 
@@ -40,8 +41,8 @@
     store.send({ type: 'turn.update', id, value: value.trim() || '0' })
   }
 
-  function addCustom() {
-    const name = prompt('Entry name (e.g. "End of round", "Trap")')?.trim()
+  async function addCustom() {
+    const name = (await ui.ask('Entry name (e.g. "End of round", "Trap")'))?.trim()
     if (name) store.send({ type: 'turn.add', entry: { id: crypto.randomUUID(), object_id: null, name, value: '0' } })
   }
 
@@ -144,7 +145,7 @@
     {/if}
     {#if store.isGm && fighting}
       <button class="btn small danger" title="End the fight: summary, timed effects end, tracker cleared"
-        onclick={() => confirm('End the combat?') && store.send({ type: 'combat.end' })}>End combat</button>
+        onclick={async () => (await ui.confirm('End the combat?', { ok: 'End combat' })) && store.send({ type: 'combat.end' })}>End combat</button>
     {/if}
     {#if store.isGm}
       <button
@@ -157,7 +158,7 @@
       <button class="btn small" onclick={addCustom}>＋ Entry</button>
       <button
         class="btn small danger"
-        onclick={() => confirm('Clear the turn order?') && store.send({ type: 'turn.set', order: [], round: 0 })}
+        onclick={async () => (await ui.confirm('Clear the turn order?', { ok: 'Clear', danger: true })) && store.send({ type: 'turn.set', order: [], round: 0 })}
         >Clear</button
       >
     {/if}

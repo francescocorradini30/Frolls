@@ -3,6 +3,7 @@
   import type { Coin, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { uid } from '../util/ids'
+  import Dialog from './ui/Dialog.svelte'
 
   let { characterIds, xp: startXp, onClose }: { characterIds: string[]; xp: number; onClose: () => void } = $props()
 
@@ -67,9 +68,7 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="dialog panel" role="dialog" aria-label="Award" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && onClose()}>
-    <h3>Award</h3>
+<Dialog title="Award" size="md" {onClose}>
     <div class="chips">
       {#each party as c (c.id)}
         <button class:active={chosen.includes(c.id)} onclick={() => toggle(c.id)}>{c.name}</button>
@@ -116,38 +115,13 @@
       </div>
     {/each}
     <input bind:value={reason} placeholder="Reason (optional)" aria-label="Reason" />
-    <div class="buttons">
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" disabled={empty || !chosen.length} onclick={send}>Award</button>
-    </div>
-  </div>
-</div>
+  {#snippet actions()}
+    <button class="btn" onclick={onClose}>Cancel</button>
+    <button class="btn primary" disabled={empty || !chosen.length} onclick={send}>Award</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    z-index: 60;
-  }
-  .dialog {
-    width: 420px;
-    max-height: 90vh;
-    overflow-y: auto;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    background: var(--gradient-surface);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-  }
-  h3 {
-    margin: 0;
-    font-size: 1rem;
-  }
   .muted {
     color: var(--text-muted);
     font-size: 0.8rem;
@@ -209,10 +183,5 @@
     background: none;
     border: none;
     color: var(--text-muted);
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
   }
 </style>

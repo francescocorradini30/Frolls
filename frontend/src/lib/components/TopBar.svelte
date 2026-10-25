@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
 
   let { onLeave, onPageSettings }: { onLeave: () => void; onPageSettings: () => void } = $props()
 
@@ -30,15 +31,15 @@
     )
   }
 
-  function rename(id: string, current: string) {
+  async function rename(id: string, current: string) {
     menuFor = null
-    const name = prompt('Page name', current)?.trim()
+    const name = (await ui.ask('Page name', current))?.trim()
     if (name) store.send({ type: 'page.update', id, patch: { name } })
   }
 
-  function remove(id: string, name: string) {
+  async function remove(id: string, name: string) {
     menuFor = null
-    if (confirm(`Delete page "${name}" and all its contents?`)) {
+    if (await ui.confirm(`Delete page "${name}" and all its contents?`, { ok: 'Delete', danger: true })) {
       store.send({ type: 'page.delete', id })
     }
   }

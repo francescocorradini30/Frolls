@@ -3,6 +3,7 @@ import type { Layer, MapObject, ObjectPatch, Page, PreviewItem, Segment } from '
 import type { GameStore, Ping, RemoteMeasure, Tool } from '../state/game.svelte'
 import { canvasColors } from '../theme'
 import { uid } from '../util/ids'
+import { keyIsBusy } from '../util/keys'
 import { anchorCell, cellCenter, drawBackground, drawGrid, pagePixelSize, snapCenter, snapSize, type Point } from './grid'
 import { formatDistance, measure } from './measure'
 import { distanceFt, feetLabel, FEET_PER_CELL } from './rules'
@@ -1377,7 +1378,8 @@ export class Engine {
   // --- Keyboard -------------------------------------------------------------------
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (isTyping(e)) return
+    // Fields and open dialogs keep their keys: Backspace in a dialog never deletes tokens.
+    if (keyIsBusy(e) || e.defaultPrevented) return
     const s = this.store
     if (s.targeting && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const key = e.key.toLowerCase()
@@ -1468,7 +1470,7 @@ export class Engine {
       e.preventDefault()
       return
     }
-    if (mod) return
+    if (mod || e.shiftKey || e.altKey) return
     const shortcuts: Record<string, Tool> = { v: 'select', r: 'ruler', d: 'draw-free', t: 'text', e: 'eraser' }
     const tool = shortcuts[e.key.toLowerCase()]
     if (tool) s.tool = tool
@@ -1690,7 +1692,3 @@ function distToSegment(p: Point, x1: number, y1: number, x2: number, y2: number)
   return Math.hypot(p.x - (x1 + t * dx), p.y - (y1 + t * dy))
 }
 
-function isTyping(e: KeyboardEvent): boolean {
-  const t = e.target as HTMLElement | null
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
-}
