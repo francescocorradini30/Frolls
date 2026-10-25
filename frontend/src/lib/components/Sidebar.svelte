@@ -41,6 +41,13 @@
         ]
       : []),
   ])
+  // GM checklist: opening page settings or the game rules ticks those steps.
+  $effect(() => {
+    if (!store.isGm || ui.tab !== 'settings') return
+    const flags = store.settings.onboarding ?? {}
+    if (ui.settingsSub === 'page' && !flags.page_seen) store.updateSettings({ onboarding: { ...flags, page_seen: true } })
+    if (ui.settingsSub === 'rules' && !flags.rules_seen) store.updateSettings({ onboarding: { ...flags, rules_seen: true } })
+  })
   // A player never stays on a GM-only view.
   $effect(() => {
     if (!store.isGm && ui.tab === 'table') ui.tab = 'chat'

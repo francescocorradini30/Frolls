@@ -2,15 +2,17 @@
   import { store } from '../state/game.svelte'
   import { STATUS_ICON } from '../util/statuses'
   import EncounterBuilder from './EncounterBuilder.svelte'
+  import GmChecklist from './GmChecklist.svelte'
   import type { Character, Effect } from '../net/protocol'
 
-  type View = 'party' | 'encounter'
+  type View = 'party' | 'encounter' | 'checklist'
   type SortKey = 'name' | 'hp' | 'ac' | 'pp' | 'ins' | 'inv' | 'speed'
 
   const VIEW_KEY = 'frolls.gmView'
   function loadView(): View {
     try {
-      return localStorage.getItem(VIEW_KEY) === 'encounter' ? 'encounter' : 'party'
+      const v = localStorage.getItem(VIEW_KEY)
+      return v === 'encounter' || v === 'checklist' ? v : 'party'
     } catch {
       return 'party'
     }
@@ -138,6 +140,9 @@
   <div class="views" role="tablist">
     <button class:active={view === 'party'} onclick={() => (view = 'party')}>Party</button>
     <button class:active={view === 'encounter'} onclick={() => (view = 'encounter')}>Encounter</button>
+    {#if !store.settings.onboarding?.hidden}
+      <button class:active={view === 'checklist'} onclick={() => (view = 'checklist')}>Checklist</button>
+    {/if}
   </div>
 
   {#if view === 'party'}
@@ -216,6 +221,8 @@
         <button class="btn small" onclick={() => rest('long')} title="Long rest for these characters">Long rest</button>
       </footer>
     {/if}
+  {:else if view === 'checklist' && !store.settings.onboarding?.hidden}
+    <GmChecklist onEncounter={() => (view = 'encounter')} />
   {:else}
     <EncounterBuilder />
   {/if}

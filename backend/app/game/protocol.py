@@ -46,6 +46,8 @@ class PlayerSettings(BaseModel):
     # Select my token (and bring it into view) when my turn starts.
     turn_autoselect: bool | None = None
     turn_chime: bool | None = None
+    # GM checklist flags (page_seen, rules_seen, combat_started, hidden), sent whole.
+    onboarding: dict[Literal["page_seen", "rules_seen", "combat_started", "hidden"], bool] | None = None
 
 
 class PlayerUpdate(_Msg):

@@ -1236,6 +1236,11 @@ await gm.evaluate((id) => { const c = window.__store.character(id); window.__sto
 await miraRow.locator('.hp b.low').waitFor({ timeout: 3000 }).catch(() => {})
 check('the Party row follows the hit points live', (await miraRow.locator('.hp b').textContent().catch(() => '')) === '3')
 await gm.screenshot({ path: `${OUT}/gm-party.png` })
+await gm.locator('.views button', { hasText: 'Checklist' }).click()
+await gm.getByTestId('checklist').waitFor({ timeout: 3000 }).catch(() => {})
+check('the GM checklist ticks steps from the game state', await gm.evaluate(() => ['page', 'players', 'characters'].every((s) => document.querySelector(`[data-step="${s}"]`)?.classList.contains('done'))))
+await gm.screenshot({ path: `${OUT}/gm-checklist.png` })
+await gm.locator('.views button', { hasText: 'Party' }).click()
 
 // Shortcuts (?), command palette (Ctrl+K), credits, one-row sidebar.
 check('the sidebar tabs fit on one row', await gm.evaluate(() => document.querySelector('.sidebar .tabs').getBoundingClientRect().height < 60))

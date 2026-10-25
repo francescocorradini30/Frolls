@@ -40,6 +40,9 @@
   $effect(() => {
     const n = store.game?.turn_order.length ?? 0
     if (n > 0 && lastTurnCount === 0 && store.isGm) ui.trackerOpen = true
+    const flags = store.settings.onboarding ?? {}
+    if (store.isGm && (store.game?.settings.round ?? 0) > 0 && !flags.combat_started)
+      store.updateSettings({ onboarding: { ...flags, combat_started: true } })
     lastTurnCount = n
   })
 

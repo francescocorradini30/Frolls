@@ -303,7 +303,7 @@ export class GameStore {
 
   /** My personal settings, with defaults. */
   get settings(): Required<PlayerSettings> {
-    return { wheel: 'zoom', chat_timestamps: true, turn_autoselect: true, turn_chime: false, ...this.me?.settings }
+    return { wheel: 'zoom', chat_timestamps: true, turn_autoselect: true, turn_chime: false, onboarding: {}, ...this.me?.settings }
   }
 
   /** The character I play: players speak in chat with its name. */
