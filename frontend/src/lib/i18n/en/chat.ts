@@ -26,7 +26,7 @@ export const chat = {
   'chat.whisperToYou': 'whisper to you',
   'chat.toGm': 'roll to GM',
   'chat.ooc': 'out of character',
-  'roll.successes': (p: { n: number }) => (p.n === 1 ? 'success' : 'successes'),
+  'roll.successes': (p: { n: number }): string => (p.n === 1 ? 'success' : 'successes'),
   'players.you': (p: { name: string }) => `${p.name} (you)`,
   'players.currentPage': 'Current page',
   'players.online': 'online',

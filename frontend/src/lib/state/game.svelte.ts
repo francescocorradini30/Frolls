@@ -310,7 +310,7 @@ export class GameStore {
   }
 
   /** My personal settings, with defaults. */
-  get settings(): Required<PlayerSettings> {
+  get settings(): Required<Omit<PlayerSettings, 'locale'>> & Pick<PlayerSettings, 'locale'> {
     return { wheel: 'zoom', chat_timestamps: true, turn_autoselect: true, turn_chime: false, onboarding: {}, ...this.me?.settings }
   }
 
@@ -1005,17 +1005,17 @@ export class GameStore {
   }
 
   confirmTargeting(): void {
-    const t = this.targeting
-    if (!t) return
-    const targets = t.targets.length ? t.targets : this.lastTargetsOf(t.actorId)
-    if (!targets.length && !t.allowNone) {
+    const tg = this.targeting
+    if (!tg) return
+    const targets = tg.targets.length ? tg.targets : this.lastTargetsOf(tg.actorId)
+    if (!targets.length && !tg.allowNone) {
       this.toast(t('store.clickTarget'))
       return
     }
     this.targeting = null
     this.emit('targeting')
-    if (targets.length && !t.area) this.lastTargets.set(t.actorId, targets)
-    this.act(t.actorId, t.action, targets, { mode: t.mode, cover: t.cover, point: t.point })
+    if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */

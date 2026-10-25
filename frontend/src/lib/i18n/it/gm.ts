@@ -33,6 +33,7 @@ export const gm: typeof en = {
   'card.targets': (p) => `${p.n} bersagli`,
   'card.showDice': 'Mostra i dadi',
   'card.undoAction': 'Annulla questa azione',
+  'card.rollButton': 'Tira',
   'card.rollSave': 'Tira il tiro salvezza (Maiusc: vantaggio, Ctrl: svantaggio)',
   'card.waiting': 'in attesa',
   'card.save': (p) => `TS ${p.ability}`,

@@ -31,6 +31,7 @@ export const gm = {
   'card.targets': (p: { n: number }) => `${p.n} targets`,
   'card.showDice': 'Show the dice',
   'card.undoAction': 'Undo this action',
+  'card.rollButton': 'Roll',
   'card.rollSave': 'Roll the saving throw (Shift: advantage, Ctrl: disadvantage)',
   'card.waiting': 'waiting',
   'card.save': (p: { ability: string }) => `${p.ability} save`,

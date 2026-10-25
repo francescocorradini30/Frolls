@@ -46,7 +46,7 @@
       const saved = card.rows.filter((r) => r.outcome === 'saved').length
       const waiting = card.rows.some((r) => r.outcome === 'pending')
       return {
-        label: `${ABILITY[card.save.ability]} ${card.save.dc} · ${failed}✗ ${saved}✓`,
+        label: `${abilityShort(card.save.ability)} ${card.save.dc} · ${failed}✗ ${saved}✓`,
         cls: waiting ? 'pending' : 'rolled',
       }
     }
@@ -145,7 +145,7 @@
         {#if canRoll(r) && !undone}
           <button class="rollbtn" title={t('card.rollSave')}
             onclick={(e) => r.token_id && store.rollPending(msg.id, r.token_id, e.shiftKey ? 'advantage' : e.ctrlKey ? 'disadvantage' : 'normal')}
-            >🎲 {card.check ? 'Roll' : `${ABILITY[r.save ?? ''] ?? ''} save`}</button
+            >🎲 {card.check ? t('card.rollButton') : t('card.save', { ability: abilityShort(r.save ?? '') })}</button
           >
         {:else}
           <span class="mini pending">⏳ {card.check ? t('card.waiting') : t('card.save', { ability: abilityShort(r.save ?? '') })}</span>
