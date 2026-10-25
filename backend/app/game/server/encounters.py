@@ -89,7 +89,7 @@ class EncountersMixin(ServerBase):
         encounter = self._encounter(msg.id)
         page = self._get_page(msg.page_id)
         if sum(m["count"] for m in encounter["monsters"]) > MAX_TOKENS:
-            raise GameError(f"at most {MAX_TOKENS} tokens at once")
+            raise GameError("at most {MAX_TOKENS} tokens at once", MAX_TOKENS=MAX_TOKENS)
         g = page.grid_size
         cx, cy = (msg.x // g) * g, (msg.y // g) * g  # top-left corner of the clicked cell
         cells = spiral()

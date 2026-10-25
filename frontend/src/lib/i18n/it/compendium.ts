@@ -1,0 +1,25 @@
+import type { compendium as en } from '../en/compendium'
+
+export const compendium: typeof en = {
+  'comp.monsters': 'Mostri',
+  'comp.results': 'risultati',
+  'comp.addJournal': 'Aggiungi al journal',
+  'comp.addSpellTo': "Aggiungi l'incantesimo a",
+  'comp.addTo': 'Aggiungi a…',
+  'comp.addSpell': "Aggiungi l'incantesimo",
+  'comp.searchSpells': 'Cerca incantesimi',
+  'comp.search': 'Cerca nel compendio',
+  'comp.cr': 'Grado di sfida',
+  'comp.spellLevel': "Livello dell'incantesimo",
+  'comp.anyLevel': 'Qualsiasi livello',
+  'comp.openDrag': 'Apri · trascina sulla mappa per piazzarlo',
+  'comp.visible': 'I giocatori possono trovarlo: clicca per nasconderlo',
+  'comp.hidden': 'Nascosto ai giocatori: clicca per mostrarlo',
+  'comp.deleteOne': (p) => `Elimina ${p.name}`,
+  'comp.noHomebrew': 'Ancora nessun homebrew. Salva oggetti, incantesimi e PNG con "Salva tra gli homebrew".',
+  'comp.attribution': "Include materiale del System Reference Document 5.2 di Wizards of the Coast LLC, con licenza CC-BY-4.0 (creativecommons.org/licenses/by/4.0). Dati strutturati da Open5e. I contenuti SRD sono in inglese.",
+  'upload.failed': (p) => `Caricamento non riuscito (${p.status})`,
+  'upload.image': 'Immagine',
+  'upload.unreadable': "Impossibile leggere l'immagine",
+  'upload.stampFailed': "Impossibile creare l'immagine del token",
+}

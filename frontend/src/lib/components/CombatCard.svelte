@@ -2,7 +2,7 @@
   import type { CardRow, ChatMessage, CombatCard, Roll } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
-  import { STATUSES } from '../util/statuses'
+  import { STATUSES, statusLabel } from '../util/statuses'
   import RollView from './RollView.svelte'
   import { abilityShort, t } from '../i18n/index.svelte'
 
@@ -189,7 +189,7 @@
       {#if r.total != null && !r.token_id}<span class="num">{r.total}</span>{/if}
       {#if damageText(r)}<span class="dmg" class:applied={r.taken != null}>{damageText(r)}</span>{/if}
       {#if health(r)}<span class="hp">{health(r)}</span>{/if}
-      {#each r.added ?? [] as s (s)}<span class="status" title={s}>{icon(s)}</span>{/each}
+      {#each r.added ?? [] as s (s)}<span class="status" title={statusLabel(s)}>{icon(s)}</span>{/each}
       {#if r.conc}<span class="conc" title={t('card.concentration')}>◎ {r.conc}</span>{/if}
       {#if mine && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit')}
         {#if adding === r.token_id}

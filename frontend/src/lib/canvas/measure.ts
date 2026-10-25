@@ -1,3 +1,4 @@
+import { num } from '../i18n/index.svelte'
 import type { Page } from '../net/protocol'
 import { hexDistance, type Point } from './grid'
 
@@ -30,10 +31,9 @@ export function measure(page: Page, a: Point, b: Point): number {
   return cells * page.scale_number
 }
 
-const distanceFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 
 export function formatDistance(page: Page, value: number): string {
-  return `${distanceFormat.format(value)} ${page.scale_unit}`
+  return `${num(value, 1)} ${page.scale_unit}`
 }
 
 /** Convert a distance in page units to pixels. */

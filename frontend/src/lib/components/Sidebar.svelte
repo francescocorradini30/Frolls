@@ -28,12 +28,12 @@
   ])
   const toolSubs = $derived<{ id: ToolsSub; label: string; aria: string }[]>([
     { id: 'macros', label: `⚡ ${t('tab.macros')}`, aria: t('tab.macros') },
-    { id: 'collections', label: `🎴 ${t('tab.collections')}`, aria: t('tab.collections') },
+    { id: 'collections', label: `🎴 ${t('tab.collections')}`, aria: t('tab.collectionsAria') },
     { id: 'library', label: `🖼 ${t('tab.art')}`, aria: t('art.title') },
   ])
   const settingSubs = $derived<{ id: SettingsSub; label: string; aria: string }[]>([
-    { id: 'me', label: t('tab.me'), aria: t('cmd.tab-settings') },
-    { id: 'rules', label: `🎛 ${t('check.gameRules')}`, aria: t('check.gameRules') },
+    { id: 'me', label: t('tab.me'), aria: t('tab.meAria') },
+    { id: 'rules', label: `🎛 ${t('check.gameRules')}`, aria: t('tab.rulesAria') },
     { id: 'players', label: `👥 ${store.players.filter((p) => p.online).length}`, aria: t('cmd.tab-players') },
     ...(store.isGm
       ? [

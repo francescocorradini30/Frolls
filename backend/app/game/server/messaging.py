@@ -49,7 +49,7 @@ class MessagingMixin(ServerBase):
                 }
             )
         if not matches:
-            raise GameError(f'no player is named "{target}"')
+            raise GameError("no player is named \"{target}\"", target=target)
         return matches
 
     async def on_chat_send(self, conn: Connection, msg: p.ChatSend) -> None:
@@ -62,7 +62,7 @@ class MessagingMixin(ServerBase):
             conn.send({"type": "chat.needs", "rid": msg.rid, "target": True, "queries": []})
             return
         except macros.MacroError as e:
-            raise GameError(str(e)) from e
+            raise GameError(e.text, **e.params) from e
         if expanded.queries:
             # The sender answers all the questions in one dialog and sends again.
             queries = [q.as_dict() for q in expanded.queries]
@@ -71,7 +71,7 @@ class MessagingMixin(ServerBase):
         try:
             draft = chat.parse(expanded.text, is_gm=player.is_gm, tables=self._table_lookup(player))
         except chat.ChatError as e:
-            raise GameError(str(e)) from e
+            raise GameError(e.text, **e.params) from e
         recipients = self._resolve_whisper(draft.whisper_to) if draft.whisper_to else None
         roll: dict[str, Any] | None = None
         if draft.roll or draft.inline or draft.template:

@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from app.i18n import LocalizedError
+
 MAX_DEPTH = 10
 MAX_ANSWER_LENGTH = 500
 
@@ -30,7 +32,7 @@ QUERY_RE = re.compile(r"\?\{([^{}]*)\}")
 BOUND = "\x01"
 
 
-class MacroError(ValueError):
+class MacroError(LocalizedError, ValueError):
     pass
 
 
@@ -123,9 +125,10 @@ def _attributes(text: str, resolver: Resolver) -> str:
         parts = [p.strip() for p in m.group(1).split("|")]
         use_max = len(parts) == 3 and parts[2].lower() == "max"
         if len(parts) == 1:
-            raise MacroError(f"@{{{parts[0]}}} needs a character: write @{{selected|{parts[0]}}}")
+            raise MacroError("@{{{value}}} needs a character: write @{{selected|{value}}}",
+                value=parts[0])
         if len(parts) > 3 or (len(parts) == 3 and not use_max):
-            raise MacroError(f"invalid attribute call @{{{m.group(1)}}}")
+            raise MacroError("invalid attribute call @{{{value}}}", value=m.group(1))
         return resolver.attribute(parts[0], parts[1], use_max)
 
     for _ in range(MAX_DEPTH):

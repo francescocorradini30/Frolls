@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.svelte'
 /** An uploaded image: the server stores pictures as WebP with a thumbnail
  *  (none for animated GIFs and SVGs); width/height after any scaling down. */
 export interface Uploaded {
@@ -13,7 +14,7 @@ export async function uploadFile(file: File): Promise<Uploaded> {
   const res = await fetch('/api/assets', { method: 'POST', body })
   if (!res.ok) {
     const detail = await res.json().catch(() => null)
-    throw new Error(detail?.detail ?? `Upload failed (${res.status})`)
+    throw new Error(detail?.detail ?? t('upload.failed', { status: res.status }))
   }
   return (await res.json()) as Uploaded
 }
@@ -60,5 +61,5 @@ export function pickFiles(accept = 'image/*'): Promise<File[]> {
 
 /** File name without its extension, as a default name. */
 export function baseName(file: File): string {
-  return file.name.replace(/\.[^.]+$/, '') || 'Image'
+  return file.name.replace(/\.[^.]+$/, '') || t('upload.image')
 }

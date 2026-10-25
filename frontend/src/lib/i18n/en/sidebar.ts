@@ -49,4 +49,7 @@ export const sidebar = {
   'rr.passive': 'Passive',
   'rr.passiveTitle': 'Use 10 + bonus, nobody rolls',
   'rr.ask': (p: { what: string }) => `Ask ${p.what}`,
+  'tab.collectionsAria': 'Collections',
+  'tab.meAria': 'My Settings',
+  'tab.rulesAria': 'Game settings',
 }

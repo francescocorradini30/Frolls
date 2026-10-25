@@ -160,7 +160,7 @@
                 {/each}
               </div>
               <div class="row">
-                <button class="btn small" onclick={() => tableDraft?.items.push({ id: crypto.randomUUID(), name: '', weight: 1, image: null })}>+ Item</button>
+                <button class="btn small" onclick={() => tableDraft?.items.push({ id: crypto.randomUUID(), name: '', weight: 1, image: null })}>{t('coll.addItem')}</button>
                 <button class="btn small" disabled={uploading} onclick={itemsFromImages}>{uploading ? t('common.uploading') : t('coll.itemsFromPictures')}</button>
               </div>
               <div class="row">

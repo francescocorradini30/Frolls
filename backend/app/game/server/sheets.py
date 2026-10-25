@@ -46,7 +46,7 @@ class SheetsMixin(ServerBase):
         if not player.is_gm and character.player_id != player.id:
             raise GameError("you can only roll for your own character")
         if character.sheet is None:
-            raise GameError(f"{character.name} has no 5e sheet")
+            raise GameError("{name} has no 5e sheet", name=character.name)
         return character, Sheet.model_validate(character.sheet)
 
     def _token_for_roll(self, player: Player, token_id: str | None) -> MapObject | None:
@@ -84,7 +84,8 @@ class SheetsMixin(ServerBase):
             try:
                 result = chat.roll_to_dict(dice_roll(formula))
             except DiceError as e:
-                raise GameError(f"invalid formula {formula}: {e}") from e
+                raise GameError("invalid formula {formula}: {detail}",
+                    formula=formula, detail=e) from e
             rolls.append(result)
             return f"[[#{len(rolls) - 1}]]", result
 
@@ -197,7 +198,7 @@ class SheetsMixin(ServerBase):
             else:
                 label = f"{attack.name} damage" + (" (critical)" if msg.crit else "")
                 if not damage:
-                    raise GameError(f"{attack.name} has no damage")
+                    raise GameError("{name} has no damage", name=attack.name)
                 formula = rolls5e.critical(damage) if msg.crit else damage
                 marker, result = inline(formula)
                 fields.append([attack.damage_type.capitalize() or "Damage", marker])
@@ -517,7 +518,7 @@ class SheetsMixin(ServerBase):
     ) -> list[list[str]]:
         """Roll a death save for a player character at 0 HP and record it."""
         if sheet.hp.current > 0:
-            raise GameError(f"{character.name} is not at 0 hit points")
+            raise GameError("{name} is not at 0 hit points", name=character.name)
         result = chat.roll_to_dict(dice_roll("1d20"))
         nat = rolls5e.natural(result) or 0
         tokens = self._tokens_of(character)
@@ -666,7 +667,7 @@ class SheetsMixin(ServerBase):
         if not player.is_gm and character.player_id != player.id:
             raise GameError("you can only change your own character")
         if character.sheet is None:
-            raise GameError(f"{character.name} has no 5e sheet")
+            raise GameError("{name} has no 5e sheet", name=character.name)
         return character
 
     async def _save_inventory(self, character: Character, sheet: Sheet, summary: str) -> None:
@@ -689,7 +690,7 @@ class SheetsMixin(ServerBase):
         base = None
         if len(bases) > 1 or base_ref:
             if base_ref not in bases:
-                raise GameError(f"pick the base item for {entry['name']}")
+                raise GameError("pick the base item for {name}", name=entry['name'])
             base = self._entry("item", base_ref, player)
         return inventory.item_from_entry(entry, new_id, qty, base)
 

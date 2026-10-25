@@ -2,6 +2,7 @@
 // the cells under its token; distances are counted 5e-style (every diagonal one cell, 5 ft)
 // between the closest cells, so adjacent creatures are 5 ft apart. Keep the two in sync.
 import type { MapObject } from '../net/protocol'
+import { num } from '../i18n/index.svelte'
 
 export const FEET_PER_CELL = 5
 
@@ -35,5 +36,5 @@ export function distanceFt(a: Box, b: Box, cell: number): number {
 
 /** Feet in the game's units: 5 ft = 1.5 m. */
 export function feetLabel(feet: number, metric: boolean): string {
-  return metric ? `${Number((feet * 0.3).toFixed(1))} m` : `${feet} ft`
+  return metric ? `${num(Number((feet * 0.3).toFixed(1)), 1)} m` : `${feet} ft`
 }

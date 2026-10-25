@@ -170,7 +170,7 @@ try {
   check(`initial JavaScript under 500 KB gzipped (${kb.toFixed(0)} KB in ${scripts.length} files)`, kb < 500)
 
   // Page load: a fresh tab on a 20 Mbit/s line until the map and every token are drawn.
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } })
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, locale: 'en-US' })
   const page = await ctx.newPage()
   const net = await ctx.newCDPSession(page)
   await net.send('Network.enable')

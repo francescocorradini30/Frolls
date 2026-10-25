@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { abilityShort, sizeName, t } from '../i18n/index.svelte'
   import type { CompendiumKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
@@ -49,61 +50,61 @@
 
 <div class="compendium">
   <div class="seg" role="tablist">
-    {#if store.isGm}<button class:on={kind === 'monster'} role="tab" aria-selected={kind === 'monster'} onclick={() => choose('monster')}>Monsters</button>{/if}
-    <button class:on={kind === 'spell'} role="tab" aria-selected={kind === 'spell'} onclick={() => choose('spell')}>Spells</button>
-    {#if store.isGm}<button class:on={kind === 'homebrew'} role="tab" aria-selected={kind === 'homebrew'} onclick={() => choose('homebrew')}>🏠 Homebrew</button>{/if}
+    {#if store.isGm}<button class:on={kind === 'monster'} role="tab" aria-selected={kind === 'monster'} onclick={() => choose('monster')}>{t('comp.monsters')}</button>{/if}
+    <button class:on={kind === 'spell'} role="tab" aria-selected={kind === 'spell'} onclick={() => choose('spell')}>{t('play.spells')}</button>
+    {#if store.isGm}<button class:on={kind === 'homebrew'} role="tab" aria-selected={kind === 'homebrew'} onclick={() => choose('homebrew')}>🏠 {t('inv.homebrew')}</button>{/if}
   </div>
 
   {#if entry}
     <div class="entry">
-      <button class="link" onclick={() => (store.compendiumEntry = null)}>← results</button>
+      <button class="link" onclick={() => (store.compendiumEntry = null)}>← {t('comp.results')}</button>
       <h3>{entry.name}</h3>
       {#if entry.sheet}
         {@const s = entry.sheet}
-        <p class="muted">{entry.size} {entry.type} · CR {entry.cr}</p>
-        <div class="line">AC <b>{s.ac}</b> · HP <b>{s.hp.max}</b> · Speed <b>{s.speed} ft</b></div>
+        <p class="muted">{entry.size ? sizeName(entry.size) : ''} {entry.type} · {t('enc.cr', { cr: entry.cr ?? '' })}</p>
+        <div class="line">{t('gm.ac')} <b>{s.ac}</b> · {t('gm.hp')} <b>{s.hp.max}</b> · {t('gm.speedTitle')} <b>{s.speed} ft</b></div>
         <div class="scores">
-          {#each Object.entries(s.abilities) as [k, v] (k)}<span><small>{k.toUpperCase()}</small>{v} ({mod(v)})</span>{/each}
+          {#each Object.entries(s.abilities) as [k, v] (k)}<span><small>{abilityShort(k)}</small>{v} ({mod(v)})</span>{/each}
         </div>
         {#each s.features ?? [] as f (f.id)}<p class="text"><b>{f.name}.</b> {f.text}</p>{/each}
         {#if s.notes}<p class="text">{s.notes}</p>{/if}
         {#if store.isGm}
           <div class="row">
-            <button class="btn small primary" onclick={() => store.send({ type: 'compendium.add_monster', key: entry.key })}>Add to journal</button>
+            <button class="btn small primary" onclick={() => store.send({ type: 'compendium.add_monster', key: entry.key })}>{t('comp.addJournal')}</button>
             <span class="drag-hint muted" draggable="true" ondragstart={(e) => drag(e, entry.key)} role="button" tabindex="0">⠿ drag onto the map</span>
           </div>
         {/if}
       {:else if entry.spell}
         {@const sp = entry.spell}
-        <p class="muted">{sp.level === 0 ? 'Cantrip' : `Level ${sp.level}`} · {entry.school}{sp.concentration ? ' · concentration' : ''}{sp.ritual ? ' · ritual' : ''}</p>
+        <p class="muted">{sp.level === 0 ? t('s5.cantrip') : t('play.level', { n: sp.level })} · {entry.school}{sp.concentration ? ` · ${t('s5.concentration')}` : ''}{sp.ritual ? ` · ${t('s5.ritual')}` : ''}</p>
         {#if entry.classes?.length}<p class="muted small">{entry.classes.join(', ')}</p>{/if}
         <p class="text">{sp.description}</p>
         {#if sheets.length}
           <div class="row">
-            <select bind:value={addTo} aria-label="Add the spell to">
-              <option value="">Add to…</option>
+            <select bind:value={addTo} aria-label={t('comp.addSpellTo')}>
+              <option value="">{t('comp.addTo')}</option>
               {#each sheets as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
             </select>
             <button class="btn small primary" disabled={!addTo}
-              onclick={() => store.send({ type: 'compendium.add_spell', key: entry.key, character_id: addTo })}>Add spell</button>
+              onclick={() => store.send({ type: 'compendium.add_spell', key: entry.key, character_id: addTo })}>{t('comp.addSpell')}</button>
           </div>
         {/if}
       {/if}
     </div>
   {:else if kind !== 'homebrew'}
     <div class="filters">
-      <input type="search" placeholder={kind === 'monster' ? 'Search monsters' : 'Search spells'} bind:value={query}
-        aria-label="Search the compendium" />
+      <input type="search" placeholder={kind === 'monster' ? t('enc.search') : t('comp.searchSpells')} bind:value={query}
+        aria-label={t('comp.search')} />
       {#if kind === 'monster'}
-        <select bind:value={cr} aria-label="Challenge rating">
-          <option value="">Any CR</option>
-          {#each CRS as c (c)}<option value={c}>CR {c}</option>{/each}
+        <select bind:value={cr} aria-label={t('comp.cr')}>
+          <option value="">{t('enc.anyCr')}</option>
+          {#each CRS as c (c)}<option value={c}>{t('enc.cr', { cr: c })}</option>{/each}
         </select>
       {:else}
-        <select bind:value={level} aria-label="Spell level">
-          <option value="">Any level</option>
-          <option value="0">Cantrip</option>
-          {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<option value={String(l)}>Level {l}</option>{/each}
+        <select bind:value={level} aria-label={t('comp.spellLevel')}>
+          <option value="">{t('comp.anyLevel')}</option>
+          <option value="0">{t('s5.cantrip')}</option>
+          {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<option value={String(l)}>{t('play.level', { n: l })}</option>{/each}
         </select>
       {/if}
     </div>
@@ -112,13 +113,13 @@
         <li>
           <button class="result" draggable={kind === 'monster' && store.isGm} ondragstart={(e) => drag(e, item.key)}
             onclick={() => kind !== 'homebrew' && store.openCompendium(kind, item.key)}
-            title={kind === 'monster' && store.isGm ? 'Open · drag onto the map to place it' : 'Open'}>
-            <span class="name">{#if item.homebrew}<span title="Homebrew">🏠 </span>{/if}{item.name}</span>
-            <small class="muted">{kind === 'monster' ? `CR ${item.cr} · ${item.type}` : item.level === 0 ? 'cantrip' : `level ${item.level}`}</small>
+            title={kind === 'monster' && store.isGm ? t('comp.openDrag') : t('journal.open')}>
+            <span class="name">{#if item.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{item.name}</span>
+            <small class="muted">{kind === 'monster' ? `${t('enc.cr', { cr: item.cr ?? '' })} · ${item.type}` : item.level === 0 ? t('s5.cantrip') : t('play.level', { n: item.level ?? 0 })}</small>
           </button>
         </li>
       {:else}
-        <li class="muted empty">Nothing found.</li>
+        <li class="muted empty">{t('palette.none')}</li>
       {/each}
     </ul>
   {/if}
@@ -128,20 +129,19 @@
       {#each store.homebrew as h (h.key)}
         <li class="hb">
           <span class="name">{ICON[h.kind]} {h.name}</span>
-          <button class="mini" title={h.visible ? 'Players can find it: click to hide' : 'Hidden from players: click to show'}
+          <button class="mini" title={h.visible ? t('comp.visible') : t('comp.hidden')}
             aria-pressed={h.visible} onclick={() => store.saveHomebrew(h.kind, h.name, null, { key: h.key, visible: !h.visible })}>{h.visible ? '👁' : '🚫'}</button>
-          <button class="mini" title="Delete" aria-label={`Delete ${h.name}`} onclick={() => store.send({ type: 'homebrew.remove', key: h.key })}>🗑</button>
+          <button class="mini" title={t('common.delete')} aria-label={t('comp.deleteOne', { name: h.name })} onclick={() => store.send({ type: 'homebrew.remove', key: h.key })}>🗑</button>
         </li>
       {:else}
-        <li class="muted empty">No homebrew yet. Save items, spells and NPCs with "Save to homebrew".</li>
+        <li class="muted empty">{t('comp.noHomebrew')}</li>
       {/each}
     </ul>
   {/if}
 
   <p class="attribution muted">
-    Includes material from the System Reference Document 5.2 by Wizards of the Coast LLC, licensed CC-BY-4.0
-    (creativecommons.org/licenses/by/4.0). Data structured by Open5e.
-    <button class="link" onclick={() => (ui.creditsOpen = true)}>Credits</button>
+    {t('comp.attribution')}
+    <button class="link" onclick={() => (ui.creditsOpen = true)}>{t('join.credits')}</button>
   </p>
 </div>
 

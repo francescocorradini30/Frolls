@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.dice import DiceError, RollResult, TableItem, TableTermResult, is_dice_expression, roll
+from app.i18n import LocalizedError
 
 # Lowercase table name -> items: the tables the sender may roll.
 Tables = Mapping[str, Sequence[TableItem]]
@@ -31,7 +32,7 @@ TEMPLATE_RE = re.compile(r"&\{template:([\w-]+)\}")
 FIELD_RE = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
 
 
-class ChatError(ValueError):
+class ChatError(LocalizedError, ValueError):
     pass
 
 
@@ -90,7 +91,7 @@ def _roll(expr: str, tables: Tables | None = None) -> dict[str, Any]:
     try:
         return roll_to_dict(roll(expr, tables))
     except DiceError as e:
-        raise ChatError(f"Invalid roll: {e}") from e
+        raise ChatError("Invalid roll: {detail}", detail=e) from e
 
 
 def _split_roll_label(rest: str) -> tuple[str, str]:
@@ -216,4 +217,4 @@ def parse(text: str, is_gm: bool, tables: Tables | None = None) -> ChatDraft:
         content, inline, template = _body(rest, tables)
         return ChatDraft(kind="desc", content=content, inline=inline, template=template)
 
-    raise ChatError(f"Unknown command: /{command}")
+    raise ChatError("Unknown command: /{command}", command=command)

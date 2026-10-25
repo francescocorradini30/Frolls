@@ -89,7 +89,7 @@ class JournalMixin(ServerBase):
         values = patch.model_dump(exclude_unset=True)
         for key in ("name", "text", "gm_notes", "archived", "shared_with"):
             if key in values and values[key] is None:
-                raise GameError(f"{key} cannot be empty")
+                raise GameError("{key} cannot be empty", key=key)
         if "name" in values:
             values["name"] = values["name"].strip() or "Handout"
         if values.get("folder_id") is not None and values["folder_id"] not in self.folders:
@@ -104,7 +104,7 @@ class JournalMixin(ServerBase):
     async def on_handout_create(self, conn: Connection, msg: p.HandoutCreate) -> None:
         self._require_gm(conn)
         if msg.id in self.handouts:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         values = self._handout_values(msg.handout)
         handout = Handout(
             id=msg.id,
@@ -252,7 +252,7 @@ class JournalMixin(ServerBase):
             values["sheet"] = build5e.normalize(patch.sheet).model_dump()
         for key in ("name", "bio", "gm_notes", "attributes", "archived"):
             if key in values and values[key] is None:
-                raise GameError(f"{key} cannot be empty")
+                raise GameError("{key} cannot be empty", key=key)
         if "name" in values:
             values["name"] = values["name"].strip() or "Unnamed"
         if values.get("folder_id") is not None and values["folder_id"] not in self.folders:
@@ -264,7 +264,7 @@ class JournalMixin(ServerBase):
     async def on_char_create(self, conn: Connection, msg: p.CharacterCreate) -> None:
         self._require_gm(conn)
         if msg.id in self.characters:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         values = self._character_values(msg.character)
         character = Character(
             id=msg.id,
@@ -326,7 +326,7 @@ class JournalMixin(ServerBase):
             raise GameError("the GM assigns the characters in this game")
         character = self._get_character(msg.id)
         if character not in self._claimable():
-            raise GameError(f"{character.name} cannot be claimed")
+            raise GameError("{name} cannot be claimed", name=character.name)
         if not player.is_gm and self._own_character(player) is not None:
             raise GameError("you already play a character")
         async with self._commit(msg.type, f'{player.name} claimed "{character.name}"') as s:
@@ -369,7 +369,7 @@ class JournalMixin(ServerBase):
     async def on_folder_create(self, conn: Connection, msg: p.FolderCreate) -> None:
         self._require_gm(conn)
         if msg.id in self.folders:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         if msg.parent_id is not None and msg.parent_id not in self.folders:
             raise GameError("folder does not exist")
         folder = JournalFolder(
@@ -480,7 +480,7 @@ class JournalMixin(ServerBase):
         player = conn.player
         assert player is not None
         if msg.id in self.macros:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         macro = Macro(
             id=msg.id,
             game_id=self.game_id,

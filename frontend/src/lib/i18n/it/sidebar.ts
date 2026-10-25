@@ -51,4 +51,7 @@ export const sidebar: typeof en = {
   'rr.passive': 'Passiva',
   'rr.passiveTitle': 'Usa 10 + bonus, nessuno tira',
   'rr.ask': (p) => `Chiedi ${p.what}`,
+  'tab.collectionsAria': 'Raccolte',
+  'tab.meAria': 'Le mie impostazioni',
+  'tab.rulesAria': 'Impostazioni della partita',
 }

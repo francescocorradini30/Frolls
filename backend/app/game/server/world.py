@@ -211,7 +211,7 @@ class WorldMixin(ServerBase):
             raise GameError("not in the compendium")
         data = sheet.model_dump()
         if any(s["name"] == item["name"] for s in data["spells"]):
-            raise GameError(f"{character.name} already has {item['name']}")
+            raise GameError("{name} already has {name2}", name=character.name, name2=item['name'])
         spell = {**item["spell"], "id": str(uuid.uuid4())}
         data["spells"].append(spell)
         data = Sheet.model_validate(data).model_dump()
@@ -246,7 +246,7 @@ class WorldMixin(ServerBase):
         if any(
             t.name.casefold() == name.casefold() and t.id != table_id for t in self.tables.values()
         ):
-            raise GameError(f'there is already a table named "{name}"')
+            raise GameError("there is already a table named \"{name}\"", name=name)
         return name
 
     def _send_tables(self, upsert: list[RollableTable], removed: list[str]) -> None:
@@ -263,7 +263,7 @@ class WorldMixin(ServerBase):
     async def on_table_create(self, conn: Connection, msg: p.TableCreate) -> None:
         self._require_gm(conn)
         if msg.id in self.tables:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         table = RollableTable(
             id=msg.id,
             game_id=self.game_id,
@@ -317,7 +317,8 @@ class WorldMixin(ServerBase):
                 continue
             side = _rng.randrange(len(sides)) if msg.side is None else msg.side
             if side >= len(sides):
-                raise GameError(f"{_describe([obj])} has only {len(sides)} sides")
+                raise GameError("{value} has only {sides} sides",
+                    value=_describe([obj]), sides=len(sides))
             patches.append(p.ObjectPatch(id=obj.id, props={"side": side, "image": sides[side]}))
         if patches:
             await self.on_obj_update(conn, p.ObjectUpdate(type="obj.update", patches=patches))
@@ -368,7 +369,7 @@ class WorldMixin(ServerBase):
     async def on_deck_create(self, conn: Connection, msg: p.DeckCreate) -> None:
         self._require_gm(conn)
         if msg.id in self.decks:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         deck = Deck(
             id=msg.id,
             game_id=self.game_id,
@@ -489,7 +490,7 @@ class WorldMixin(ServerBase):
             if to not in self.players:
                 raise GameError("player does not exist")
             if len(deck.pile) < msg.count:
-                raise GameError(f"{name} has only {len(deck.pile)} cards left")
+                raise GameError("{name} has only {pile} cards left", name=name, pile=len(deck.pile))
             drawn = deck.pile[len(deck.pile) - msg.count :][::-1]
             hands = {**deck.hands, to: [*deck.hands.get(to, []), *drawn]}
             who = self.players[to].name
@@ -519,7 +520,8 @@ class WorldMixin(ServerBase):
             else:
                 self._require_gm(conn)
                 if len(deck.pile) < msg.count:
-                    raise GameError(f"{name} has only {len(deck.pile)} cards left")
+                    raise GameError("{name} has only {pile} cards left",
+                        name=name, pile=len(deck.pile))
                 played = deck.pile[len(deck.pile) - msg.count :][::-1]
                 values["pile"] = deck.pile[: len(deck.pile) - msg.count]
             holder = {cid: pid for pid, ids in deck.hands.items() for cid in ids}
@@ -633,7 +635,7 @@ class WorldMixin(ServerBase):
         player = conn.player
         assert player is not None
         if msg.id in self.assets:
-            raise GameError(f"id {msg.id} already in use")
+            raise GameError("id {id} already in use", id=msg.id)
         values = msg.model_dump(exclude={"type", "rid"})
         values["tags"] = _tags(values["tags"])
         values["folder"] = values["folder"].strip()

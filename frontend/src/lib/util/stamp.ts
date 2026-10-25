@@ -4,6 +4,7 @@
  */
 
 import { palette } from '../theme'
+import { t } from '../i18n/index.svelte'
 
 export const STAMP_SIZE = 512
 
@@ -150,7 +151,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('Could not read the image'))
+    img.onerror = () => reject(new Error(t('upload.unreadable')))
     img.src = src
   })
 }
@@ -161,6 +162,6 @@ export async function exportStamp(img: HTMLImageElement, o: StampOptions, name: 
   canvas.width = canvas.height = STAMP_SIZE
   drawStamp(canvas.getContext('2d')!, img, o)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('Could not create the token image')
+  if (!blob) throw new Error(t('upload.stampFailed'))
   return new File([blob], `${name.replace(/\.[^.]+$/, '') || 'token'}.png`, { type: 'image/png' })
 }

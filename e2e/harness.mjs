@@ -106,7 +106,7 @@ export async function launchBrowser(args = []) {
 
 /** A new browser tab (own context, so its own player) that joins the game. */
 export async function tab(browser, name, gm) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } })
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, locale: 'en-US' })
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
   page.on('console', (m) => m.type() === 'error' && errors.push(`${name} console: ${m.text()}`))

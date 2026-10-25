@@ -45,7 +45,8 @@ class CharactersMixin(ServerBase):
         if not player.is_gm and build.base_scores is not None:
             allowed = METHODS.get(self.option_or("ability_scores", "standard"), METHODS["standard"])
             if build.method not in allowed:
-                raise GameError(f"this game does not allow {build.method} ability scores")
+                raise GameError("this game does not allow {method} ability scores",
+                    method=build.method)
             if build.method == "roll":
                 rolled = sorted(getattr(self, "rolled_scores", {}).get(player.id, []))
                 if sorted(build.base_scores.model_dump().values()) != rolled:
@@ -138,7 +139,7 @@ class CharactersMixin(ServerBase):
             return
         new_id = msg.id or str(uuid.uuid4())
         if new_id in self.characters:
-            raise GameError(f"id {new_id} already in use")
+            raise GameError("id {new_id} already in use", new_id=new_id)
         sheet, _ = self._built_sheet(Sheet(), build, msg.build.size)
         sheet = equip_new(sheet, build, msg.build.equipment)
         sheet.hp.current = sheet.hp.max
@@ -205,7 +206,7 @@ class CharactersMixin(ServerBase):
         character = self._get_character(msg.character_id)
         self._may_build(player, character)
         if character.sheet is None:
-            raise GameError(f"{character.name} has no 5e sheet")
+            raise GameError("{name} has no 5e sheet", name=character.name)
         sheet = Sheet.model_validate(character.sheet)
         if not sheet.build.classes:
             raise GameError("level up works on characters made with the builder")
@@ -213,12 +214,13 @@ class CharactersMixin(ServerBase):
             raise GameError("already level 20")
         advancement = self.option_or("advancement", "free")
         if not player.is_gm and advancement == "xp" and sheet.xp < XP_TABLE[sheet.level]:
-            raise GameError(f"{character.name} needs {XP_TABLE[sheet.level]} XP to level up")
+            raise GameError("{name} needs {value} XP to level up",
+                name=character.name, value=XP_TABLE[sheet.level])
         if not player.is_gm and advancement == "milestone" and sheet.levels_granted < 1:
             raise GameError("the GM has not granted a level yet")
         rule = self.option_or("hp_on_level", "average")
         if not player.is_gm and rule != "choice" and msg.hp != rule:
-            raise GameError(f"hit points this game: {rule}")
+            raise GameError("hit points this game: {rule}", rule=rule)
         data = compendium.get("class", msg.class_key)
         if data is None:
             raise GameError("unknown class")

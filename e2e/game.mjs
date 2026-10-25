@@ -1389,7 +1389,7 @@ await again.close()
 // Accounts: sign in from the lobby, create a game, invite a second user.
 const root = BASE.replace(/game\/1$/, '')
 const lobby = async (name) => {
-  const page = await (await browser.newContext({ viewport: { width: 1400, height: 850 } })).newPage()
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 850 }, locale: 'en-US' })).newPage()
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
   await page.goto(root)
   await page.getByLabel('Development sign-in name').fill(name)

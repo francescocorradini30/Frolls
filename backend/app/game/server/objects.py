@@ -43,7 +43,7 @@ class ObjectsMixin(ServerBase):
         for data in msg.objects:
             self._get_page(data.page_id)
             if data.id in self.objects:
-                raise GameError(f"id {data.id} already in use")
+                raise GameError("id {id} already in use", id=data.id)
             if not permissions.can_create(player, data.model_dump()):
                 raise GameError("you cannot create this object")
             top += 1
@@ -241,7 +241,7 @@ class ObjectsMixin(ServerBase):
     async def _apply(self, changes: list[dict[str, Any]], frm: str, kind: str, summary: str) -> int:
         """Bring the objects from state `frm` to the other one, as a new event; returns its seq."""
         if reason := self._conflict(changes, frm):
-            raise GameError(f"cannot {kind}: {reason}")
+            raise GameError("cannot {kind}: {reason}", kind=kind, reason=reason)
         to = _other(frm)
         applied = [{"id": ch["id"], "before": ch[frm], "after": ch[to]} for ch in changes]
         ids = [ch["id"] for ch in changes]
@@ -298,7 +298,7 @@ class ObjectsMixin(ServerBase):
         if reason := self._conflict(stack[-1]["objects"], side):
             stack.pop()
             self._send_undo_state(player.id)
-            raise GameError(f"cannot {kind}: {reason}, so it was skipped")
+            raise GameError("cannot {kind}: {reason}, so it was skipped", kind=kind, reason=reason)
 
     async def on_undo(self, conn: Connection, msg: p.Undo) -> None:
         player = conn.player

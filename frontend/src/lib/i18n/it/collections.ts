@@ -74,4 +74,5 @@ export const collections: typeof en = {
   'pin.gmNotes': 'Note del GM (nascoste ai giocatori)',
   'pin.visible': 'I giocatori vedono questo segnaposto',
   'pin.showTitle': 'Mostra il titolo sulla mappa',
+  'coll.addItem': '+ Voce',
 }

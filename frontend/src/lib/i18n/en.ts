@@ -4,6 +4,7 @@ import { app } from './en/app'
 import { chat } from './en/chat'
 import { collections } from './en/collections'
 import { common } from './en/common'
+import { compendium } from './en/compendium'
 import { dialogs } from './en/dialogs'
 import { effects } from './en/effects'
 import { gm } from './en/gm'
@@ -18,6 +19,7 @@ import { settings } from './en/settings'
 import { sheet } from './en/sheet'
 import { sheet_edit } from './en/sheet-edit'
 import { sidebar } from './en/sidebar'
+import { store } from './en/store'
 import { token } from './en/token'
 import { tools } from './en/tools'
 import { wizard } from './en/wizard'
@@ -27,6 +29,7 @@ export const en = {
   ...chat,
   ...collections,
   ...common,
+  ...compendium,
   ...dialogs,
   ...effects,
   ...gm,
@@ -41,6 +44,7 @@ export const en = {
   ...sheet,
   ...sheet_edit,
   ...sidebar,
+  ...store,
   ...token,
   ...tools,
   ...wizard,

@@ -72,4 +72,5 @@ export const collections = {
   'pin.gmNotes': 'GM notes (hidden from players)',
   'pin.visible': 'Players can see this pin',
   'pin.showTitle': 'Show the title on the map',
+  'coll.addItem': '+ Item',
 }

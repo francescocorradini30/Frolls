@@ -56,7 +56,7 @@ import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
-import { i18n } from '../i18n/index.svelte'
+import { i18n, lookup, t } from '../i18n/index.svelte'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -592,7 +592,7 @@ export class GameStore {
         this.homebrew = msg.entries
         break
       case 'homebrew.saved':
-        this.toast('Saved to homebrew', 'success')
+        this.toast(t('store.savedHomebrew'), 'success')
         break
       case 'char.built':
         this.wizardFor = null
@@ -919,14 +919,14 @@ export class GameStore {
         })
       } else if (name === 'award') {
         // !award <xp> <character,ids>
-        if (!this.isGm) this.toast('Only the GM hands out rewards', 'error')
+        if (!this.isGm) this.toast(t('store.onlyGmAwards'), 'error')
         else this.awardFor = { xp: Number(args[0]) || 0, characterIds: (args[1] ?? '').split(',').filter(Boolean) }
       } else if (name === 'deathsave') {
         this.sheetRoll(args[0], 'death_save')
       } else if (name === 'apply') {
         // !apply damage <amount> <type|-> <token id|sel> [half]
         const ids = args[3] === 'sel' ? [...this.selection] : [args[3]]
-        if (!ids.length) this.toast('Select the tokens first')
+        if (!ids.length) this.toast(t('store.selectFirst'))
         else this.applyHp(ids, args[0] as HpChange, Number(args[1]), arg(2), args[4] === 'half')
       }
       return
@@ -1006,7 +1006,7 @@ export class GameStore {
     if (!t) return
     const targets = t.targets.length ? t.targets : this.lastTargetsOf(t.actorId)
     if (!targets.length && !t.allowNone) {
-      this.toast('Click a target first')
+      this.toast(t('store.clickTarget'))
       return
     }
     this.targeting = null
@@ -1176,7 +1176,7 @@ export class GameStore {
       const res = await fetch(`/api/compendium/catalog?v=${encodeURIComponent(this.catalogV)}`)
       if (res.ok) this.catalog = (await res.json()) as CompendiumCatalog
     } catch {
-      this.toast('Could not load the classes and species', 'error')
+      this.toast(t('store.catalogFailed'), 'error')
     }
   }
 
@@ -1255,7 +1255,7 @@ export class GameStore {
     this.startTargeting({
       actorId,
       action: { kind: 'spell', id: sp.id, slot },
-      label: sp.area && !round ? `${sp.name}: ${sp.area.size_ft} ft ${sp.area.shape}, pick the targets` : sp.name,
+      label: sp.area && !round ? t('store.spellArea', { name: sp.name, size: sp.area.size_ft, shape: lookup(`shape.${sp.area.shape}`) ?? sp.area.shape }) : sp.name,
       multi: !sp.attack || !!sp.area,
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
       allowNone: !sp.attack,
@@ -1269,7 +1269,7 @@ export class GameStore {
     this.startTargeting({
       actorId,
       action: { kind, id },
-      label: `${label}: click the creature (Enter = yourself)`,
+      label: t('store.useOn', { name: label }),
       multi: use.kind === 'save',
       range: { reach: 5, normal: null, long: null },
       allowNone: true,
@@ -1324,7 +1324,7 @@ export class GameStore {
 
   createCharacter(fields: CharacterPatch = {}): string {
     const id = crypto.randomUUID()
-    this.send({ type: 'char.create', id, character: { name: 'New character', ...fields } })
+    this.send({ type: 'char.create', id, character: { name: t('wiz.new'), ...fields } })
     return id
   }
 
@@ -1335,7 +1335,7 @@ export class GameStore {
 
   createHandout(fields: HandoutPatch = {}): string {
     const id = crypto.randomUUID()
-    this.send({ type: 'handout.create', id, handout: { name: 'New handout', ...fields } })
+    this.send({ type: 'handout.create', id, handout: { name: t('store.newHandout'), ...fields } })
     return id
   }
 

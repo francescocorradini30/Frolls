@@ -35,7 +35,7 @@ def _roll(formula: str) -> dict[str, Any]:
     try:
         return chat.roll_to_dict(dice_roll(formula))
     except DiceError as e:
-        raise GameError(f"invalid formula {formula}: {e}") from e
+        raise GameError("invalid formula {formula}: {detail}", formula=formula, detail=e) from e
 
 
 class ActionsMixin(ServerBase):
@@ -142,7 +142,7 @@ class ActionsMixin(ServerBase):
         elif msg.action.kind in ("item", "feature"):
             await self._act_use(player, actor, sheet, msg)
         else:
-            raise GameError(f"{msg.action.kind} actions are not supported yet")
+            raise GameError("{kind} actions are not supported yet", kind=msg.action.kind)
 
     async def _act_use(
         self, player: Player, actor: MapObject, sheet: Sheet, msg: p.CombatAct
@@ -163,7 +163,7 @@ class ActionsMixin(ServerBase):
             raw = next(i for i in data["inventory"] if i["id"] == item.id)
             if item.charges is not None:
                 if raw["charges"]["used"] >= raw["charges"]["max"]:
-                    raise GameError(f"{item.name} has no charges left")
+                    raise GameError("{name} has no charges left", name=item.name)
                 raw["charges"]["used"] += 1
             elif use.consume:
                 raw["qty"] -= 1
@@ -180,7 +180,7 @@ class ActionsMixin(ServerBase):
             if feature.resource_id and use.consume:
                 res = next((r for r in data["resources"] if r["id"] == feature.resource_id), None)
                 if res is None or res["used"] >= res["max"]:
-                    raise GameError(f"no uses of {feature.name} left")
+                    raise GameError("no uses of {name} left", name=feature.name)
                 res["used"] += 1
         await self._set_sheet(character, data, f"{character.name} used {title}")
         sheet = Sheet.model_validate(character.sheet)
@@ -878,11 +878,12 @@ class ActionsMixin(ServerBase):
         self.capture.summary = f"{name} casts {spell.name}"
         if spell.level > 0 and not (ritual and spell.ritual):
             if slot < spell.level:
-                raise GameError(f"{spell.name} needs a level {spell.level} slot or higher")
+                raise GameError("{name} needs a level {level} slot or higher",
+                    name=spell.name, level=spell.level)
             data = _copy_sheet(character.sheet)
             slots = data["spellcasting"]["slots"].get(str(slot))
             if not slots or slots["used"] >= slots["max"]:
-                raise GameError(f"no level {slot} spell slots left")
+                raise GameError("no level {slot} spell slots left", slot=slot)
             slots["used"] += 1
             await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
             sheet = Sheet.model_validate(character.sheet)

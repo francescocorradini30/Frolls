@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
-  import { STATUS_ICON } from '../util/statuses'
+  import { STATUS_ICON, statusLabel } from '../util/statuses'
   import EncounterBuilder from './EncounterBuilder.svelte'
   import GmChecklist from './GmChecklist.svelte'
   import type { Character, Effect } from '../net/protocol'
@@ -194,7 +194,7 @@
             <div class="sub">
               <span class="conds" class:none={!r.tokenId} title={r.tokenId ? '' : t('gm.noToken')}>
                 {#if r.concentrating}<span class="conc" title={t('gm.concentrating', { name: r.concentrating })}>◉</span>{/if}
-                {#each r.statuses as s (s)}<span title={s}>{STATUS_ICON.get(s) ?? '•'}</span>{/each}
+                {#each r.statuses as s (s)}<span title={statusLabel(s)}>{STATUS_ICON.get(s) ?? '•'}</span>{/each}
                 {#each r.effects as e (e.id)}<span class="effect" title={e.duration}>{e.name}</span>{/each}
               </span>
               <span class="slots">

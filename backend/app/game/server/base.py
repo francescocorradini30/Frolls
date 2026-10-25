@@ -42,6 +42,7 @@ from app.game.serialize import (
     page_dict,
     player_dict,
 )
+from app.i18n import LocalizedError, tr
 from app.models import (
     DEFAULT_GAME_ID,
     Asset,
@@ -80,7 +81,7 @@ _rng = secrets.SystemRandom()
 GM_ONLY_SETTINGS = frozenset({"encounters"})
 
 
-class GameError(Exception):
+class GameError(LocalizedError):
     pass
 
 
@@ -94,6 +95,11 @@ class Connection:
     queue: asyncio.Queue[str] = field(default_factory=lambda: asyncio.Queue(SEND_QUEUE_SIZE))
     # Last committed event seq, stamped on every message.
     seq: Callable[[], int] = lambda: 0
+
+    @property
+    def locale(self) -> str | None:
+        """The player's interface language: errors and notices are written in it."""
+        return (self.player.settings or {}).get("locale") if self.player else None
 
     def send(self, message: dict[str, Any]) -> None:
         self.send_raw(json.dumps({**message, "seq": self.seq()}, separators=(",", ":")))
@@ -285,7 +291,8 @@ class ServerBase:
             return
 
         if conn.player is None and not isinstance(msg, p.Hello):
-            conn.send({"type": "error", "rid": msg.rid, "detail": "send hello first"})
+            detail = tr(conn.locale, "send hello first")
+            conn.send({"type": "error", "rid": msg.rid, "detail": detail})
             return
 
         handler = getattr(self, "on_" + msg.type.replace(".", "_"))
@@ -302,11 +309,12 @@ class ServerBase:
                     finally:
                         self.actor = None
         except GameError as e:
-            conn.send({"type": "error", "rid": msg.rid, "detail": str(e)})
+            conn.send({"type": "error", "rid": msg.rid, "detail": e.localized(conn.locale)})
         except Exception:
             # Never let one bad message kill the connection.
             log.exception("error handling %s", msg.type)
-            conn.send({"type": "error", "rid": msg.rid, "detail": "internal server error"})
+            detail = tr(conn.locale, "internal server error")
+            conn.send({"type": "error", "rid": msg.rid, "detail": detail})
 
     # --- Helpers -------------------------------------------------------------
 
@@ -431,13 +439,13 @@ class ServerBase:
     def _get_object(self, obj_id: str) -> MapObject:
         obj = self.objects.get(obj_id)
         if obj is None:
-            raise GameError(f"object {obj_id} does not exist")
+            raise GameError("object {obj_id} does not exist", obj_id=obj_id)
         return obj
 
     def _get_page(self, page_id: str) -> Page:
         page = self.pages.get(page_id)
         if page is None:
-            raise GameError(f"page {page_id} does not exist")
+            raise GameError("page {page_id} does not exist", page_id=page_id)
         return page
 
     # --- Event log -----------------------------------------------------------
