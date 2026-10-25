@@ -64,7 +64,14 @@ def test_gm_tables_and_hidden_ones(client: TestClient) -> None:
         assert recv(gm, "chat")["message"]["roll"]["main"]["text"] == "Rain"
 
 
-def test_multi_sided_token(client: TestClient) -> None:
+def test_multi_sided_token(client: TestClient, monkeypatch) -> None:
+    from itertools import cycle
+
+    from app.game.server import world
+
+    # Random sides that always differ from the current one (an unchanged side sends nothing).
+    sides_seq = cycle([0, 1, 2])
+    monkeypatch.setattr(world._rng, "randrange", lambda n: next(sides_seq) % n)
     with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
         page = join(gm, "gm", "Master", gm=True)["page_id"]
         join(pl, "p1", "Aria")

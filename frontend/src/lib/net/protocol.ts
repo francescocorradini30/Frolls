@@ -12,6 +12,8 @@ export interface PlayerSettings {
   chat_timestamps?: boolean
   /** Select my token (and bring it into view) when my turn starts. */
   turn_autoselect?: boolean
+  /** A soft chime when my turn starts. */
+  turn_chime?: boolean
 }
 
 export interface Player {

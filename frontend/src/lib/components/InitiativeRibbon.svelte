@@ -56,6 +56,41 @@
     if (store.controls(o)) store.setSelection([o.id])
   }
 
+  /** One of my creatures acts now, or acts next (the "up next" chip). */
+  const mine = (id: string | null) => {
+    const e = id ? order.find((x) => x.id === id) : undefined
+    const o = e ? obj(e) : undefined
+    return !!o && !store.isGm && store.controls(o)
+  }
+  const myTurnNow = $derived(round > 0 && [...active].some((id) => mine(id)))
+  const upNext = $derived(round > 0 && !myTurnNow && mine(next))
+
+  // The browser tab says it too, for players looking at another window.
+  $effect(() => {
+    document.title = myTurnNow ? '● Your turn – Frolls' : 'Frolls'
+  })
+
+  /** A soft two-note chime (Web Audio), if the player turned it on. */
+  function chime() {
+    try {
+      const ctx = new AudioContext()
+      for (const [i, f] of [660, 880].entries()) {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.frequency.value = f
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.15)
+        gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + i * 0.15 + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.15 + 0.4)
+        osc.connect(gain).connect(ctx.destination)
+        osc.start(ctx.currentTime + i * 0.15)
+        osc.stop(ctx.currentTime + i * 0.15 + 0.45)
+      }
+      setTimeout(() => ctx.close(), 1000)
+    } catch {
+      /* no audio: the banner and the tab title are enough */
+    }
+  }
+
   // "Your turn": when one of my creatures becomes active.
   let banner = $state(false)
   let lastKey = ''
@@ -70,6 +105,7 @@
     if (!mine.length) return
     banner = true
     setTimeout(() => (banner = false), 1600)
+    if (store.settings.turn_chime) chime()
     const o = obj(mine[0])
     if (o && store.settings.turn_autoselect) {
       store.setSelection([o.id])
@@ -81,6 +117,7 @@
 {#if order.length && round > 0}
   <div class="ribbon panel" aria-label="Turn order">
     <span class="round">Round {round}</span>
+    {#if upNext}<span class="upnext" data-testid="up-next">You're up next</span>{/if}
     <div class="chips">
       {#each order as e (e.id)}
         {@const o = obj(e)}
@@ -118,6 +155,15 @@
 {/if}
 
 <style>
+  .upnext {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    border: 1px solid var(--success);
+    color: var(--success);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
   .ribbon {
     position: absolute;
     top: 10px;

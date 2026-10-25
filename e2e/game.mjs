@@ -1157,6 +1157,7 @@ check('the roll fills the tracker', await gm.evaluate(() => window.__store.game.
 await gm.evaluate(() => window.__store.send({ type: 'combat.begin' }))
 await pl.locator('.ribbon').waitFor({ timeout: 4000 }).catch(() => {})
 check('round 1 shows the initiative ribbon to everyone', (await pl.locator('.ribbon .chip').count()) === 2 && (await gm.locator('.ribbon .chip').count()) === 2)
+check('the player sees either Your turn in the tab title or the up-next chip', await pl.evaluate(() => document.title === '● Your turn – Frolls' || !!document.querySelector('[data-testid="up-next"]')))
 check('a turn divider appears in the chat', await pl.waitForFunction(() => window.__store.chat.some((m) => m.kind === 'turn'), null, { timeout: 3000 }).then(() => true, () => false))
 await pl.screenshot({ path: `${OUT}/pl-ribbon.png` })
 await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))

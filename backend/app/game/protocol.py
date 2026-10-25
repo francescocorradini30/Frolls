@@ -45,6 +45,7 @@ class PlayerSettings(BaseModel):
     chat_timestamps: bool | None = None
     # Select my token (and bring it into view) when my turn starts.
     turn_autoselect: bool | None = None
+    turn_chime: bool | None = None
 
 
 class PlayerUpdate(_Msg):

@@ -69,6 +69,14 @@
       />
       Select my token when my turn starts
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={!!store.settings.turn_chime}
+        onchange={(e) => store.updateSettings({ turn_chime: e.currentTarget.checked })}
+      />
+      Play a soft chime when my turn starts
+    </label>
 
     {#if store.isGm}
       <h4>Game</h4>
