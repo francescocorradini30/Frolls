@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.i18n import L, damage_name
+
 ApplyKind = Literal["damage", "healing", "temp"]
 
 
@@ -46,16 +48,16 @@ def adjust(
     notes: list[str] = []
     if half:
         amount //= 2
-        notes.append("half on a successful save")
+        notes.append(L("half on a successful save"))
     t = (damage_type or "").lower()
     if t and t in defenses.immunities:
-        return 0, [*notes, f"immune to {t}"]
+        return 0, [*notes, L("immune to {type}", type=damage_name(t))]
     if t and t in defenses.resistances:
         amount //= 2
-        notes.append(f"resistant to {t}")
+        notes.append(L("resistant to {type}", type=damage_name(t)))
     if t and t in defenses.vulnerabilities:
         amount *= 2
-        notes.append(f"vulnerable to {t}")
+        notes.append(L("vulnerable to {type}", type=damage_name(t)))
     return amount, notes
 
 
@@ -76,18 +78,18 @@ def apply(
         if amount > h.temp:
             h.temp = amount
         else:
-            out.notes.append("kept the higher temporary hit points")
+            out.notes.append(L("kept the higher temporary hit points"))
         return out
     if kind == "healing":
         if "dead" in h.conditions:
-            out.notes.append("the dead cannot be healed")
+            out.notes.append(L("the dead cannot be healed"))
             return out
         was_down = h.current == 0
         h.current = min(h.max, h.current + max(0, amount))
         if was_down and h.current > 0:
             h.successes = h.failures = 0
             out.removed |= {"unconscious"}
-            out.notes.append("back on their feet")
+            out.notes.append(L("back on their feet"))
         return out
 
     amount, notes = adjust(max(0, amount), damage_type, defenses or Defenses(), half)
@@ -108,7 +110,7 @@ def apply(
             _die(out, "massive damage")
         elif h.pc:
             h.failures = min(3, h.failures + (2 if critical else 1))
-            out.notes.append("death save failure" + ("s" if critical else ""))
+            out.notes.append(L("death save failures") if critical else L("death save failure"))
             if h.failures >= 3:
                 _die(out, "three failed death saves")
         return out
@@ -123,7 +125,7 @@ def apply(
     elif h.pc:
         h.successes = h.failures = 0
         out.added |= {"unconscious", "prone"}
-        out.notes.append("falls unconscious and starts making death saves")
+        out.notes.append(L("falls unconscious and starts making death saves"))
     else:
         _die(out, "drops to 0 hit points")
     return out
@@ -164,15 +166,15 @@ def death_save(health: Health, natural: int) -> Outcome:
     if natural == 20:
         h.current, h.successes, h.failures = 1, 0, 0
         out.removed |= {"unconscious"}
-        out.notes.append("natural 20: regains 1 hit point")
+        out.notes.append(L("natural 20: regains 1 hit point"))
     elif natural >= 10:
         h.successes = min(3, h.successes + 1)
-        out.notes.append("success")
+        out.notes.append(L("success"))
         if h.successes >= 3:
-            out.notes.append("stable")
+            out.notes.append(L("stable"))
     else:
         h.failures = min(3, h.failures + (2 if natural == 1 else 1))
-        out.notes.append("natural 1: two failures" if natural == 1 else "failure")
+        out.notes.append(L("natural 1: two failures") if natural == 1 else L("failure"))
         if h.failures >= 3:
             _die(out, "three failed death saves")
     return out
@@ -181,10 +183,10 @@ def death_save(health: Health, natural: int) -> Outcome:
 def bloodied_state(current: int, maximum: int) -> str:
     """What players see of a monster's health when the GM shows only its state."""
     if maximum <= 0 or current >= maximum:
-        return "Unhurt"
+        return L("Unhurt")
     if current <= 0:
-        return "Down"
+        return L("Down")
     ratio = current / maximum
     if ratio > 0.5:
-        return "Wounded"
-    return "Bloodied" if ratio > 0.25 else "Near death"
+        return L("Wounded")
+    return L("Bloodied") if ratio > 0.25 else L("Near death")

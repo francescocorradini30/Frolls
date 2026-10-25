@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.i18n import L
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry
 from app.rules5e import rolls as rolls5e
@@ -106,22 +107,24 @@ def attack(
     if melee:
         reach = attack_.reach or 5
         if distance > reach:
-            warnings.append(f"out of reach ({distance} ft, reach {reach} ft)")
+            warnings.append(
+                L("out of reach ({distance} ft, reach {reach} ft)", distance=distance, reach=reach)
+            )
     else:
         normal = attack_.range_normal or 0
         long = attack_.range_long or normal
         if distance > long:
-            warnings.append(f"beyond long range ({distance} ft)")
+            warnings.append(L("beyond long range ({distance} ft)", distance=distance))
         elif distance > normal:
-            extra_dis.append("disadvantage: beyond normal range")
+            extra_dis.append(L("disadvantage: beyond normal range"))
         if ctx.threatened:
-            extra_dis.append("disadvantage: a hostile creature is next to the attacker")
+            extra_dis.append(L("disadvantage: a hostile creature is next to the attacker"))
 
     flank_bonus = 0
     if melee and ctx.flanking != "off" and near:
         if any(geometry.flanked(actor.box, ally, target.box, ctx.cell) for ally in ctx.allies):
             if ctx.flanking == "advantage":
-                extra_adv.append("advantage: flanking")
+                extra_adv.append(L("advantage: flanking"))
             else:
                 flank_bonus = 2
 
@@ -163,7 +166,7 @@ def attack(
         auto = near and bool(target.conditions & set(rolls5e.AUTO_CRIT))
         outcome = "critical hit" if auto else "hit"
         if auto:
-            reasons.append("critical: the target is paralyzed or unconscious, within 5 ft")
+            reasons.append(L("critical: the target is paralyzed or unconscious, within 5 ft"))
     else:
         outcome = "miss"
 

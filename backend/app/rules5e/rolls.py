@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.i18n import L, status_name
+
 Mode = Literal["normal", "advantage", "disadvantage"]
 TestKind = Literal["attack", "check", "save", "initiative"]
 
@@ -42,8 +44,8 @@ def d20_test(
 ) -> D20Test:
     """Mode of a d20 test from the request, the conditions of actor and target, and other
     reasons (effects) passed in `extra_adv` / `extra_dis`."""
-    adv: list[str] = ["advantage: chosen"] if requested == "advantage" else []
-    dis: list[str] = ["disadvantage: chosen"] if requested == "disadvantage" else []
+    adv: list[str] = [L("advantage: chosen")] if requested == "advantage" else []
+    dis: list[str] = [L("disadvantage: chosen")] if requested == "disadvantage" else []
     adv += extra_adv or []
     dis += extra_dis or []
     auto_fail = None
@@ -53,9 +55,9 @@ def d20_test(
 
     if kind == "attack":
         for c in actor & {"blinded", "frightened", "poisoned", "prone", "restrained"}:
-            on(c, dis, f"disadvantage: attacker is {c}")
+            on(c, dis, L("disadvantage: attacker is {condition}", condition=status_name(c)))
         if "invisible" in actor:
-            on("invisible", adv, "advantage: attacker is invisible")
+            on("invisible", adv, L("advantage: attacker is invisible"))
         for c in target & {
             "blinded",
             "paralyzed",
@@ -64,33 +66,33 @@ def d20_test(
             "stunned",
             "unconscious",
         }:
-            on(c, adv, f"advantage: target is {c}")
+            on(c, adv, L("advantage: target is {condition}", condition=status_name(c)))
         if "invisible" in target:
-            on("invisible", dis, "disadvantage: target is invisible")
+            on("invisible", dis, L("disadvantage: target is invisible"))
         if "prone" in target:
             if within_5ft:
-                on("prone", adv, "advantage: target is prone, within 5 ft")
+                on("prone", adv, L("advantage: target is prone, within 5 ft"))
             else:
-                on("prone", dis, "disadvantage: target is prone, beyond 5 ft")
+                on("prone", dis, L("disadvantage: target is prone, beyond 5 ft"))
     elif kind == "check":
         for c in actor & {"frightened", "poisoned"}:
-            on(c, dis, f"disadvantage: {c}")
+            on(c, dis, L("disadvantage: {condition}", condition=status_name(c)))
     elif kind == "save":
         if ability == "dex" and "restrained" in actor:
-            on("restrained", dis, "disadvantage: restrained")
+            on("restrained", dis, L("disadvantage: restrained"))
         if ability in ("str", "dex"):
             failing = sorted(actor & set(AUTO_FAIL_STR_DEX))
             if failing:
-                auto_fail = f"automatic failure: {failing[0]}"
+                auto_fail = L("automatic failure: {condition}", condition=status_name(failing[0]))
     elif kind == "initiative":
         if "invisible" in actor:
-            on("invisible", adv, "advantage: invisible")
+            on("invisible", adv, L("advantage: invisible"))
         if "incapacitated" in actor:
-            on("incapacitated", dis, "disadvantage: incapacitated")
+            on("incapacitated", dis, L("disadvantage: incapacitated"))
 
     if adv and dis:
         mode: Mode = "normal"
-        reasons = [*adv, *dis, "advantage and disadvantage cancel out"]
+        reasons = [*adv, *dis, L("advantage and disadvantage cancel out")]
     elif adv:
         mode, reasons = "advantage", adv
     elif dis:

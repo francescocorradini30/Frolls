@@ -19,7 +19,7 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
-from app.i18n import freeze
+from app.i18n import L, freeze
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import class_rules, geometry, resolve
 from app.rules5e import damage as damage5e
@@ -249,7 +249,7 @@ class ActionsMixin(ServerBase):
                 preset.melee_damage = class_rules.rage_damage(class_rules.Ctx(levels))
             elif use.effect == "bardic_inspiration":
                 die = class_rules.step(levels.get("bard", 1), {1: 6, 5: 8, 10: 10, 15: 12})
-                preset.name = f"Bardic Inspiration (d{die})"
+                preset.name = L("Bardic Inspiration (d{die})", die=die)
             await self._add_effect(preset, targets, actor)
             for t in targets:
                 card["rows"].append(
@@ -258,7 +258,7 @@ class ActionsMixin(ServerBase):
                      "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
                 )  # fmt: skip
         if cost == "bonus":
-            card["notes"] = ["with the bonus action"]
+            card["notes"] = [L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _act_attack(
@@ -309,7 +309,7 @@ class ActionsMixin(ServerBase):
         for row, (a, _, _) in zip(rows, plan, strict=True):
             row["attack"] = a.name
         await self._spend(actor, "reaction" if msg.reaction else "action", sheet)
-        card = self._new_card(player, actor, "attack", "Multiattack", rows, msg.hidden)
+        card = self._new_card(player, actor, "attack", L("Multiattack"), rows, msg.hidden)
         card["reasons"], card["warnings"] = reasons, warnings + more
         card["notes"] = self.capture.fold
         self.capture.fold = None
@@ -398,7 +398,7 @@ class ActionsMixin(ServerBase):
             await self._add_effect(
                 effects5e.from_preset("help", actor.id, False, None), targets, actor
             )
-            rows = [_simple_row(self, t, "affected", effect="Helped") for t in targets]
+            rows = [_simple_row(self, t, "affected", effect=L("Helped")) for t in targets]
         elif what == "stand_up":
             statuses = set(actor.props.get("statuses") or []) - {"prone"}
             await self._set_props({actor.id: {"statuses": sorted(statuses) or None}}, "stand", "")
@@ -425,7 +425,7 @@ class ActionsMixin(ServerBase):
                 if what == "grapple":
                     effect = effects5e.from_preset("grappled", actor.id, False, None)
                     await self._add_effect(effect, [target], actor)
-                    row["added"], row["effect"] = ["grappled"], "Grappled"
+                    row["added"], row["effect"] = ["grappled"], L("Grappled")
                 else:
                     statuses = sorted(set(target.props.get("statuses") or []) | {"prone"})
                     await self._set_props({target.id: {"statuses": statuses}}, "shove", "")
@@ -439,7 +439,7 @@ class ActionsMixin(ServerBase):
         card["notes"] = self.capture.fold
         self.capture.fold = None
         if cost == "bonus":
-            card["notes"] = [*card["notes"], "with the bonus action"]
+            card["notes"] = [*card["notes"], L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
 
     def _bump_entry(self, actor: MapObject, key: str, amount: int = 1) -> None:
@@ -552,20 +552,25 @@ class ActionsMixin(ServerBase):
         warnings: list[str] = []
         if attack.recharge:
             if state["charged"].get(attack.id) is False:
-                warnings.append(f"{attack.name} has not recharged")
+                warnings.append(L("{name} has not recharged", name=attack.name))
             state["charged"][attack.id] = False
         if attack.uses:
             used = state["uses"].get(attack.id, 0) + 1
             if used > attack.uses.max:
                 warnings.append(
-                    f"{attack.name}: no uses left ({attack.uses.max}/{attack.uses.reset})"
+                    L(
+                        "{name}: no uses left ({max}/{reset})",
+                        name=attack.name,
+                        max=attack.uses.max,
+                        reset=L(attack.uses.reset),
+                    )
                 )
             state["uses"][attack.id] = used
         if attack.cost == "legendary":
             top = sheet.legendary_uses + (1 if state["lair"] else 0)
             state["legendary_used"] += attack.legendary_cost
             if state["legendary_used"] > top:
-                warnings.append(f"no legendary actions left ({top} per round)")
+                warnings.append(L("no legendary actions left ({n} per round)", n=top))
         self._touch_object(actor, "props")
         actor.props = {**actor.props, "npc": state}
         return warnings
@@ -586,7 +591,9 @@ class ActionsMixin(ServerBase):
                 rolls.append(
                     [
                         attack.name,
-                        f"{face}: {'recharged' if face >= attack.recharge else 'not yet'}",
+                        L("{face}: recharged", face=face)
+                        if face >= attack.recharge
+                        else L("{face}: not yet", face=face),
                     ]
                 )
         if not rolls and not state["legendary_used"]:
@@ -594,7 +601,8 @@ class ActionsMixin(ServerBase):
         state["legendary_used"] = 0
         await self._set_props({obj.id: {"npc": state}}, "npc.turn", "recharge")
         if rolls:
-            await self._card(obj, f"{obj.props.get('name') or 'Token'}: recharge", rolls, True)
+            name = obj.props.get("name") or "Token"
+            await self._card(obj, L("{name}: recharge", name=name), rolls, True)
 
     # --- Saving throws ---------------------------------------------------------------
 
@@ -789,7 +797,7 @@ class ActionsMixin(ServerBase):
         r.pop("effect", None)
         r.pop("before", None)
         r["lr"] = self._legendary_resistance_left(self.objects[target.id])
-        r["notes"] = [*r.get("notes", []), "Legendary Resistance: succeeds instead"]
+        r["notes"] = [*r.get("notes", []), L("Legendary Resistance: succeeds instead")]
         self._row_health(self.objects[target.id], r)
         card["rows"] = rows
         if self.seq == seq:
@@ -879,8 +887,11 @@ class ActionsMixin(ServerBase):
         self.capture.summary = f"{name} casts {spell.name}"
         if spell.level > 0 and not (ritual and spell.ritual):
             if slot < spell.level:
-                raise GameError("{name} needs a level {level} slot or higher",
-                    name=spell.name, level=spell.level)
+                raise GameError(
+                    "{name} needs a level {level} slot or higher",
+                    name=spell.name,
+                    level=spell.level,
+                )
             data = _copy_sheet(character.sheet)
             slots = data["spellcasting"]["slots"].get(str(slot))
             if not slots or slots["used"] >= slots["max"]:
@@ -894,8 +905,11 @@ class ActionsMixin(ServerBase):
                 await self._spend(caster, "reaction" if msg and msg.reaction else cost, sheet)
             if spell.concentration:
                 await self._start_concentration(caster, spell.name)
-        level = "cantrip" if spell.level == 0 else f"level {slot}"
-        title = f"{spell.name} ({level})"
+        title = (
+            L("{name} (cantrip)", name=spell.name)
+            if spell.level == 0
+            else L("{name} (level {level})", name=spell.name, level=slot)
+        )
         card = (
             self._new_card(player, caster, "spell", title, [], bool(msg and msg.hidden))
             if caster
@@ -959,7 +973,11 @@ class ActionsMixin(ServerBase):
                      "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
                 )  # fmt: skip
         if spell.duration:
-            card["duration"] = spell.duration + (" (concentration)" if spell.concentration else "")
+            card["duration"] = (
+                L("{duration} (concentration)", duration=L(spell.duration))
+                if spell.concentration
+                else L(spell.duration)
+            )
         if spell.description:
             card["text"] = spell.description
         if caster and msg:
@@ -1498,14 +1516,14 @@ class ActionsMixin(ServerBase):
 
 
 STANDARD = {
-    "dash": "Dash",
-    "disengage": "Disengage",
-    "dodge": "Dodge",
-    "help": "Help",
-    "stand_up": "Stand up",
-    "grapple": "Grapple",
-    "shove": "Shove",
-    "other": "Other action",
+    "dash": L("Dash"),
+    "disengage": L("Disengage"),
+    "dodge": L("Dodge"),
+    "help": L("Help"),
+    "stand_up": L("Stand up"),
+    "grapple": L("Grapple"),
+    "shove": L("Shove"),
+    "other": L("Other action"),
 }
 
 
