@@ -4,6 +4,7 @@
   import { store } from '../state/game.svelte'
   import { TOKEN_COLORS } from '../theme'
   import ColorSwatches from './ColorSwatches.svelte'
+  import Dialog from './ui/Dialog.svelte'
 
   let { obj, onClose }: { obj: MapObject; onClose: () => void } = $props()
 
@@ -42,84 +43,35 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="dialog panel"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Map pin"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
-  >
-    <header>
-      <strong>{icon} Map pin</strong>
-      <button class="icon-btn" aria-label="Close" onclick={onClose}>✕</button>
-    </header>
-    <div class="body">
-      <label class="field"><span>Title</span><input bind:value={title} maxlength="120" placeholder="The Prancing Pony" /></label>
-      <div class="field">
-        <span>Icon</span>
-        <div class="icons">
-          {#each ICONS as i (i)}
-            <button class="icon" class:on={icon === i} aria-label={`Icon ${i}`} onclick={() => (icon = i)}>{i}</button>
-          {/each}
-        </div>
-      </div>
-      <div class="field"><span>Colour</span><ColorSwatches value={color} onchange={(c) => (color = c)} /></div>
-      <label class="field"><span>Notes (players see them)</span><textarea rows="4" bind:value={notes}></textarea></label>
-      <label class="field"><span>GM notes (hidden from players)</span><textarea rows="3" bind:value={gmNotes}></textarea></label>
-      <label class="check"><input type="checkbox" bind:checked={visible} /> Players can see this pin</label>
-      <label class="check"><input type="checkbox" bind:checked={showTitle} /> Show the title on the map</label>
+<Dialog title="Map pin" {onClose}>
+  {#snippet header()}
+    <strong>{icon} Map pin</strong>
+  {/snippet}
+  <label class="field"><span>Title</span><input bind:value={title} maxlength="120" placeholder="The Prancing Pony" /></label>
+  <div class="field">
+    <span>Icon</span>
+    <div class="icons">
+      {#each ICONS as i (i)}
+        <button class="icon" class:on={icon === i} aria-label={`Icon ${i}`} onclick={() => (icon = i)}>{i}</button>
+      {/each}
     </div>
-    <footer>
-      <button class="btn danger" onclick={remove}>Delete</button>
-      <span class="spacer"></span>
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" onclick={save}>Save</button>
-    </footer>
   </div>
-</div>
+  <div class="field"><span>Colour</span><ColorSwatches value={color} onchange={(c) => (color = c)} /></div>
+  <label class="field"><span>Notes (players see them)</span><textarea rows="4" bind:value={notes}></textarea></label>
+  <label class="field"><span>GM notes (hidden from players)</span><textarea rows="3" bind:value={gmNotes}></textarea></label>
+  <label class="check"><input type="checkbox" bind:checked={visible} /> Players can see this pin</label>
+  <label class="check"><input type="checkbox" bind:checked={showTitle} /> Show the title on the map</label>
+  {#snippet actions()}
+    <button class="btn danger" onclick={remove}>Delete</button>
+    <span class="spacer"></span>
+    <button class="btn" onclick={onClose}>Cancel</button>
+    <button class="btn primary" onclick={save}>Save</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--backdrop);
-  }
-  .dialog {
-    width: min(440px, 100%);
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-  }
-  header,
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-  }
-  header {
-    justify-content: space-between;
-    border-bottom: 1px solid var(--border);
-  }
-  footer {
-    border-top: 1px solid var(--border);
-  }
   .spacer {
     flex: 1;
-  }
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
-    overflow-y: auto;
   }
   .field {
     display: flex;

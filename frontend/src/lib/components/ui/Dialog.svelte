@@ -8,7 +8,9 @@
   let {
     title,
     size = 'md',
+    width,
     onClose,
+    onkey,
     closeOnBackdrop = true,
     hideTitle = false,
     children,
@@ -17,7 +19,11 @@
   }: {
     title: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
+    /** A width in px instead of the size presets. */
+    width?: number
     onClose: () => void
+    /** The dialog's own keys, before Escape and Tab are handled. */
+    onkey?: (e: KeyboardEvent) => void
     closeOnBackdrop?: boolean
     hideTitle?: boolean
     children: Snippet
@@ -46,6 +52,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    onkey?.(e)
+    if (e.defaultPrevented) return
     if (e.key === 'Escape') {
       if (!ui.isTop(id)) return
       e.stopPropagation()
@@ -70,7 +78,8 @@
 
 <div class="backdrop" role="presentation" style:z-index="calc(var(--z-dialog) + {ui.depth(id) * 10})"
   onclick={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose()}>
-  <div bind:this={box} class="dialog panel {size}" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={onKey}>
+  <div bind:this={box} class="dialog panel {size}" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={onKey}
+    style:width={width ? `${width}px` : undefined}>
     {#if !hideTitle || header}
       <header>
         {#if header}{@render header()}{:else}<h3>{title}</h3>{/if}

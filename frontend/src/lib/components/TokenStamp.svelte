@@ -12,6 +12,7 @@
     type StampResult,
   } from '../util/stamp'
   import { uploadImage } from '../util/upload'
+  import Dialog from './ui/Dialog.svelte'
 
   let {
     source,
@@ -128,161 +129,107 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={onCancel}>
-  <div
-    class="dialog panel"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Token stamp"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => {
-      e.stopPropagation()
-      if (e.key === 'Escape') onCancel()
-    }}
-  >
-    <header>
-      <strong>Frame your token</strong>
-      <button class="icon-btn" aria-label="Close" onclick={onCancel}>✕</button>
-    </header>
+<Dialog title="Token stamp" width={720} onClose={onCancel} closeOnBackdrop={false}>
+  {#snippet header()}
+    <strong>Frame your token</strong>
+  {/snippet}
 
-    <div class="body">
-      <div class="stage">
-        <canvas
-          bind:this={canvas}
-          style:width="{VIEW_PX}px"
-          style:height="{VIEW_PX}px"
-          aria-label="Token preview: drag to move the picture, scroll to zoom"
-          onpointerdown={onPointerDown}
-          onpointermove={onPointerMove}
-          onpointerup={() => (drag = null)}
-          onpointercancel={() => (drag = null)}
-          onwheel={onWheel}
-        ></canvas>
-        <p class="muted hint">Drag to move · scroll to zoom</p>
-      </div>
+  <div class="stage">
+    <canvas
+      bind:this={canvas}
+      style:width="{VIEW_PX}px"
+      style:height="{VIEW_PX}px"
+      aria-label="Token preview: drag to move the picture, scroll to zoom"
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={() => (drag = null)}
+      onpointercancel={() => (drag = null)}
+      onwheel={onWheel}
+    ></canvas>
+    <p class="muted hint">Drag to move · scroll to zoom</p>
+  </div>
 
-      <div class="controls">
-        <label class="field">
-          <span>Zoom</span>
-          <input type="range" min="0.2" max="6" step="0.01" bind:value={opts.zoom} aria-label="Zoom" />
-        </label>
-        <label class="field">
-          <span>Rotation: {Math.round(opts.rotation)}°</span>
-          <input
-            type="range"
-            min="-180"
-            max="180"
-            step="1"
-            bind:value={opts.rotation}
-            ondblclick={() => (opts.rotation = 0)}
-            title="Double click to reset"
-            aria-label="Rotation"
-          />
-        </label>
-        <button type="button" class="btn small" onclick={reset}>Reset position</button>
+  <div class="controls">
+    <label class="field">
+      <span>Zoom</span>
+      <input type="range" min="0.2" max="6" step="0.01" bind:value={opts.zoom} aria-label="Zoom" />
+    </label>
+    <label class="field">
+      <span>Rotation: {Math.round(opts.rotation)}°</span>
+      <input
+        type="range"
+        min="-180"
+        max="180"
+        step="1"
+        bind:value={opts.rotation}
+        ondblclick={() => (opts.rotation = 0)}
+        title="Double click to reset"
+        aria-label="Rotation"
+      />
+    </label>
+    <button type="button" class="btn small" onclick={reset}>Reset position</button>
 
-        <div class="field">
-          <span>Border</span>
-          <div class="segmented">
-            {#each BORDERS as b (b.value)}
-              <button type="button" class:on={opts.border === b.value} onclick={() => (opts.border = b.value)}>{b.label}</button>
-            {/each}
-          </div>
-        </div>
-
-        {#if opts.border !== 'none'}
-          <div class="field">
-            <span>Border color</span>
-            <div class="swatches">
-              {#each STAMP_BORDER_COLORS as c (c)}
-                <button
-                  type="button"
-                  class="swatch"
-                  class:active={opts.borderColor === c}
-                  style:background={c}
-                  aria-label={`Border color ${c}`}
-                  onclick={() => (opts.borderColor = c)}
-                ></button>
-              {/each}
-              <input type="color" bind:value={opts.borderColor} aria-label="Custom border color" />
-            </div>
-          </div>
-        {/if}
-
-        <div class="field">
-          <span>Background</span>
-          <div class="row">
-            <label class="check">
-              <input
-                type="checkbox"
-                checked={opts.background !== null}
-                onchange={(e) => (opts.background = e.currentTarget.checked ? backgroundColor : null)}
-              />
-              Fill behind the picture
-            </label>
-            {#if opts.background !== null}
-              <input
-                type="color"
-                bind:value={backgroundColor}
-                oninput={(e) => (opts.background = e.currentTarget.value)}
-                aria-label="Background color"
-              />
-            {/if}
-          </div>
-        </div>
+    <div class="field">
+      <span>Border</span>
+      <div class="segmented">
+        {#each BORDERS as b (b.value)}
+          <button type="button" class:on={opts.border === b.value} onclick={() => (opts.border = b.value)}>{b.label}</button>
+        {/each}
       </div>
     </div>
 
-    <footer>
-      <button class="btn" onclick={onCancel}>Cancel</button>
-      <button class="btn" onclick={() => finish(false)} disabled={!img || busy} title="Use the picture as it is">Use original</button>
-      <button class="btn primary" onclick={() => finish(true)} disabled={!img || busy}>
-        {busy ? 'Saving…' : initial ? 'Update token' : 'Create token'}
-      </button>
-    </footer>
+    {#if opts.border !== 'none'}
+      <div class="field">
+        <span>Border color</span>
+        <div class="swatches">
+          {#each STAMP_BORDER_COLORS as c (c)}
+            <button
+              type="button"
+              class="swatch"
+              class:active={opts.borderColor === c}
+              style:background={c}
+              aria-label={`Border color ${c}`}
+              onclick={() => (opts.borderColor = c)}
+            ></button>
+          {/each}
+          <input type="color" bind:value={opts.borderColor} aria-label="Custom border color" />
+        </div>
+      </div>
+    {/if}
+
+    <div class="field">
+      <span>Background</span>
+      <div class="row">
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={opts.background !== null}
+            onchange={(e) => (opts.background = e.currentTarget.checked ? backgroundColor : null)}
+          />
+          Fill behind the picture
+        </label>
+        {#if opts.background !== null}
+          <input
+            type="color"
+            bind:value={backgroundColor}
+            oninput={(e) => (opts.background = e.currentTarget.value)}
+            aria-label="Background color"
+          />
+        {/if}
+      </div>
+    </div>
   </div>
-</div>
+
+  {#snippet actions()}
+    <button class="btn" onclick={onCancel}>Cancel</button>
+    <button class="btn" onclick={() => finish(false)} disabled={!img || busy} title="Use the picture as it is">Use original</button>
+    <button class="btn primary" onclick={() => finish(true)} disabled={!img || busy}>
+      {busy ? 'Saving…' : initial ? 'Update token' : 'Create token'}
+    </button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 110;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--backdrop);
-  }
-  .dialog {
-    width: min(720px, 100%);
-    max-height: 92vh;
-    display: flex;
-    flex-direction: column;
-  }
-  header,
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-  }
-  header {
-    border-bottom: 1px solid var(--border);
-    justify-content: space-between;
-  }
-  footer {
-    border-top: 1px solid var(--border);
-    justify-content: flex-end;
-  }
-  .body {
-    display: flex;
-    gap: 18px;
-    padding: 16px;
-    overflow-y: auto;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
   .stage {
     display: flex;
     flex-direction: column;

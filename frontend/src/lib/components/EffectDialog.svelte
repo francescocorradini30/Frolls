@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { store } from '../state/game.svelte'
   import { EFFECT_PRESETS } from '../util/effects'
+  import Dialog from './ui/Dialog.svelte'
 
   let { targets, onClose }: { targets: string[]; onClose: () => void } = $props()
 
@@ -41,87 +42,47 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="dialog panel"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Add effect"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
-  >
-    <header><strong>Add effect</strong><span class="muted">on {targetNames}</span></header>
-    <div class="body">
-      <label class="field">
-        <span>Effect</span>
-        <select bind:value={preset} aria-label="Effect">
-          {#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
-        </select>
-      </label>
-      <p class="note muted">{chosen.note}</p>
-      <label class="field">
-        <span>Created by (its turns time the effect)</span>
-        <select bind:value={sourceId} aria-label="Created by">
-          <option value="">— nobody (until removed) —</option>
-          {#each sources as o (o.id)}<option value={o.id}>{o.props.name || 'Token'}</option>{/each}
-        </select>
-      </label>
-      {#if chosen.concentration}
-        <label class="check"><input type="checkbox" bind:checked={concentrate} /> Needs concentration</label>
-      {/if}
-      {#if chosen.save}
-        <label class="field">
-          <span>Save DC (repeated at the end of each of its turns)</span>
-          <input type="number" min="1" max="40" bind:value={dc} aria-label="Save DC" />
-        </label>
-      {/if}
-    </div>
-    <footer>
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" onclick={apply}>Apply</button>
-    </footer>
-  </div>
-</div>
+<Dialog title="Add effect" size="sm" {onClose}>
+  {#snippet header()}
+    <h3>Add effect <span class="muted">on {targetNames}</span></h3>
+  {/snippet}
+  <label class="field">
+    <span>Effect</span>
+    <select bind:value={preset} aria-label="Effect">
+      {#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
+    </select>
+  </label>
+  <p class="note muted">{chosen.note}</p>
+  <label class="field">
+    <span>Created by (its turns time the effect)</span>
+    <select bind:value={sourceId} aria-label="Created by">
+      <option value="">— nobody (until removed) —</option>
+      {#each sources as o (o.id)}<option value={o.id}>{o.props.name || 'Token'}</option>{/each}
+    </select>
+  </label>
+  {#if chosen.concentration}
+    <label class="check"><input type="checkbox" bind:checked={concentrate} /> Needs concentration</label>
+  {/if}
+  {#if chosen.save}
+    <label class="field">
+      <span>Save DC (repeated at the end of each of its turns)</span>
+      <input type="number" min="1" max="40" bind:value={dc} aria-label="Save DC" />
+    </label>
+  {/if}
+  {#snippet actions()}
+    <button class="btn" onclick={onClose}>Cancel</button>
+    <button class="btn primary" onclick={apply}>Apply</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 105;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--backdrop);
+  h3 {
+    margin: 0;
+    font-size: 1rem;
   }
-  .dialog {
-    width: min(400px, 100%);
-    display: flex;
-    flex-direction: column;
-  }
-  header,
-  footer {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 10px 14px;
-  }
-  header {
-    border-bottom: 1px solid var(--border);
-    flex-wrap: wrap;
-  }
-  header .muted {
+  h3 .muted {
+    font-weight: 400;
     font-size: 0.8rem;
-  }
-  footer {
-    border-top: 1px solid var(--border);
-    justify-content: flex-end;
-  }
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px;
   }
   .note {
     margin: -4px 0 0;

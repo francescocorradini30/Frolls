@@ -7,6 +7,7 @@
   import type { StampResult, StoredStamp } from '../util/stamp'
   import { pickFile, pickFiles, uploadImage } from '../util/upload'
   import TokenStamp from './TokenStamp.svelte'
+  import Dialog from './ui/Dialog.svelte'
 
   let { obj, onClose }: { obj: MapObject; onClose: () => void } = $props()
 
@@ -154,153 +155,140 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={onClose}>
-  <div
-    class="dialog panel"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Token settings"
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
-  >
-    <header>
-      <strong>{isToken ? 'Token' : 'Image'}: {name || 'unnamed'}</strong>
-      <button class="icon-btn" aria-label="Close" onclick={onClose}>✕</button>
-    </header>
+<Dialog title="Token settings" width={520} {onClose}>
+  {#snippet header()}
+    <strong>{isToken ? 'Token' : 'Image'}: {name || 'unnamed'}</strong>
+  {/snippet}
 
-    {#if isToken}
-      <nav class="tabs">
-        <button class:active={tab === 'base'} onclick={() => (tab = 'base')}>Details</button>
-        <button class:active={tab === 'bars'} onclick={() => (tab = 'bars')}>Bars</button>
-        <button class:active={tab === 'status'} onclick={() => (tab = 'status')}>Statuses</button>
-        {#if !isCard}<button class:active={tab === 'sides'} onclick={() => (tab = 'sides')}>Sides</button>{/if}
-      </nav>
-    {/if}
+  {#if isToken}
+    <nav class="tabs">
+      <button class:active={tab === 'base'} onclick={() => (tab = 'base')}>Details</button>
+      <button class:active={tab === 'bars'} onclick={() => (tab = 'bars')}>Bars</button>
+      <button class:active={tab === 'status'} onclick={() => (tab = 'status')}>Statuses</button>
+      {#if !isCard}<button class:active={tab === 'sides'} onclick={() => (tab = 'sides')}>Sides</button>{/if}
+    </nav>
+  {/if}
 
-    <div class="body">
-      {#if tab === 'base'}
-        <div class="preview-row">
-          <div class="preview" style:background={image ? `center / contain no-repeat url(${image})` : color}></div>
-          <div class="col">
-            <button class="btn small" onclick={chooseImage} disabled={uploading}>
-              {uploading ? 'Uploading…' : 'Upload image'}
-            </button>
-            {#if image && isToken}<button class="btn small" onclick={editImage}>Edit token</button>{/if}
-            {#if image}<button class="btn small" onclick={removeImage}>Remove image</button>{/if}
-            {#if !image}<label class="row"><input type="color" bind:value={color} /> color</label>{/if}
-          </div>
-        </div>
-
-        <label class="field"><span>Name</span><input bind:value={name} maxlength="120" /></label>
-
-        {#if store.isGm && isToken}
-          <div class="field">
-            <span>Represents character</span>
-            <div class="row">
-              <select value={represents} onchange={(e) => link(e.currentTarget.value)} aria-label="Represents character">
-                <option value="">None</option>
-                {#each characters as c (c.id)}<option value={c.id}>{c.name}{c.archived ? ' (archived)' : ''}</option>{/each}
-              </select>
-              {#if store.character(represents)}
-                <button class="btn small" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open journal</button>
-              {/if}
-            </div>
-          </div>
-        {:else if store.character(represents)}
-          <button class="btn small journal-link" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open character journal</button>
-        {/if}
-
-        {#if store.isGm}
-          <label class="field">
-            <span>Layer</span>
-            <select bind:value={layer}>
-              <option value="map">Map</option>
-              <option value="objects">Objects & Tokens</option>
-              <option value="gm">GM (hidden from players)</option>
-            </select>
-          </label>
-
-          {#if isToken}
-            <div class="field">
-              <span>Controlled by</span>
-              <div class="chips">
-                <button class="chip" class:on={controlledBy.includes('all')} onclick={() => (controlledBy = toggle(controlledBy, 'all'))}>
-                  All players
-                </button>
-                {#each players as pl (pl.id)}
-                  <button
-                    class="chip"
-                    class:on={controlledBy.includes(pl.id)}
-                    class:offline={!pl.online}
-                    data-player-id={pl.id}
-                    title={pl.online ? 'Online' : 'Offline'}
-                    onclick={() => (controlledBy = toggle(controlledBy, pl.id))}
-                  >
-                    <i style:background={pl.color}></i>{pl.name}
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-
-          <label class="field">
-            <span>GM Notes (hidden from players)</span>
-            <textarea rows="3" bind:value={gmNotes}></textarea>
-          </label>
-        {/if}
-      {:else if tab === 'bars'}
-        {#each bars as bar, i (i)}
-          <div class="bar-row">
-            <span class="swatch" style:background={BARS[i].color}></span>
-            <strong>{BARS[i].label}</strong>
-            <input type="number" placeholder="value" bind:value={bar.value} aria-label={`${BARS[i].label} value`} />
-            <span>/</span>
-            <input type="number" placeholder="max" bind:value={bar.max} aria-label={`${BARS[i].label} max`} />
-          </div>
-        {/each}
-      {:else if tab === 'sides'}
-        <p class="muted hint">
-          A multi-sided token switches between these pictures: a coin, a door open or shut, a creature that
-          changes shape. Right-click the token to pick a side or a random one.
-        </p>
-        <div class="sides">
-          {#each sides as side, i (i)}
-            <div class="side" class:current={side === image}>
-              <button class="side-pic" title="Show this side" aria-label={`Show side ${i + 1}`} onclick={() => showSide(side)}
-                style:background-image={`url(${side})`}></button>
-              <div class="side-tools">
-                <span>{i + 1}</span>
-                <button class="icon-btn" aria-label="Move left" onclick={() => moveSide(i, -1)}>‹</button>
-                <button class="icon-btn" aria-label="Move right" onclick={() => moveSide(i, 1)}>›</button>
-                <button class="icon-btn" aria-label={`Remove side ${i + 1}`} onclick={() => (sides = sides.filter((_, k) => k !== i))}>✕</button>
-              </div>
-            </div>
-          {/each}
-        </div>
-        <div class="row">
-          <button class="btn small" onclick={addSides} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload sides'}</button>
-          {#if image && !sides.includes(image)}
-            <button class="btn small" onclick={() => (sides = [...sides, image])}>Add current image</button>
-          {/if}
-        </div>
-      {:else}
-        <div class="statuses">
-          {#each STATUSES as s (s.id)}
-            <button class="status" class:on={statuses.includes(s.id)} title={s.label} onclick={() => (statuses = toggle(statuses, s.id))}>
-              <span>{s.icon}</span><small>{s.label}</small>
-            </button>
-          {/each}
-        </div>
-      {/if}
+  {#if tab === 'base'}
+    <div class="preview-row">
+      <div class="preview" style:background={image ? `center / contain no-repeat url(${image})` : color}></div>
+      <div class="col">
+        <button class="btn small" onclick={chooseImage} disabled={uploading}>
+          {uploading ? 'Uploading…' : 'Upload image'}
+        </button>
+        {#if image && isToken}<button class="btn small" onclick={editImage}>Edit token</button>{/if}
+        {#if image}<button class="btn small" onclick={removeImage}>Remove image</button>{/if}
+        {#if !image}<label class="row"><input type="color" bind:value={color} /> color</label>{/if}
+      </div>
     </div>
 
-    <footer>
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" onclick={save}>Save</button>
-    </footer>
-  </div>
-</div>
+    <label class="field"><span>Name</span><input bind:value={name} maxlength="120" /></label>
+
+    {#if store.isGm && isToken}
+      <div class="field">
+        <span>Represents character</span>
+        <div class="row">
+          <select value={represents} onchange={(e) => link(e.currentTarget.value)} aria-label="Represents character">
+            <option value="">None</option>
+            {#each characters as c (c.id)}<option value={c.id}>{c.name}{c.archived ? ' (archived)' : ''}</option>{/each}
+          </select>
+          {#if store.character(represents)}
+            <button class="btn small" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open journal</button>
+          {/if}
+        </div>
+      </div>
+    {:else if store.character(represents)}
+      <button class="btn small journal-link" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open character journal</button>
+    {/if}
+
+    {#if store.isGm}
+      <label class="field">
+        <span>Layer</span>
+        <select bind:value={layer}>
+          <option value="map">Map</option>
+          <option value="objects">Objects & Tokens</option>
+          <option value="gm">GM (hidden from players)</option>
+        </select>
+      </label>
+
+      {#if isToken}
+        <div class="field">
+          <span>Controlled by</span>
+          <div class="chips">
+            <button class="chip" class:on={controlledBy.includes('all')} onclick={() => (controlledBy = toggle(controlledBy, 'all'))}>
+              All players
+            </button>
+            {#each players as pl (pl.id)}
+              <button
+                class="chip"
+                class:on={controlledBy.includes(pl.id)}
+                class:offline={!pl.online}
+                data-player-id={pl.id}
+                title={pl.online ? 'Online' : 'Offline'}
+                onclick={() => (controlledBy = toggle(controlledBy, pl.id))}
+              >
+                <i style:background={pl.color}></i>{pl.name}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <label class="field">
+        <span>GM Notes (hidden from players)</span>
+        <textarea rows="3" bind:value={gmNotes}></textarea>
+      </label>
+    {/if}
+  {:else if tab === 'bars'}
+    {#each bars as bar, i (i)}
+      <div class="bar-row">
+        <span class="swatch" style:background={BARS[i].color}></span>
+        <strong>{BARS[i].label}</strong>
+        <input type="number" placeholder="value" bind:value={bar.value} aria-label={`${BARS[i].label} value`} />
+        <span>/</span>
+        <input type="number" placeholder="max" bind:value={bar.max} aria-label={`${BARS[i].label} max`} />
+      </div>
+    {/each}
+  {:else if tab === 'sides'}
+    <p class="muted hint">
+      A multi-sided token switches between these pictures: a coin, a door open or shut, a creature that
+      changes shape. Right-click the token to pick a side or a random one.
+    </p>
+    <div class="sides">
+      {#each sides as side, i (i)}
+        <div class="side" class:current={side === image}>
+          <button class="side-pic" title="Show this side" aria-label={`Show side ${i + 1}`} onclick={() => showSide(side)}
+            style:background-image={`url(${side})`}></button>
+          <div class="side-tools">
+            <span>{i + 1}</span>
+            <button class="icon-btn" aria-label="Move left" onclick={() => moveSide(i, -1)}>‹</button>
+            <button class="icon-btn" aria-label="Move right" onclick={() => moveSide(i, 1)}>›</button>
+            <button class="icon-btn" aria-label={`Remove side ${i + 1}`} onclick={() => (sides = sides.filter((_, k) => k !== i))}>✕</button>
+          </div>
+        </div>
+      {/each}
+    </div>
+    <div class="row">
+      <button class="btn small" onclick={addSides} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload sides'}</button>
+      {#if image && !sides.includes(image)}
+        <button class="btn small" onclick={() => (sides = [...sides, image])}>Add current image</button>
+      {/if}
+    </div>
+  {:else}
+    <div class="statuses">
+      {#each STATUSES as s (s.id)}
+        <button class="status" class:on={statuses.includes(s.id)} title={s.label} onclick={() => (statuses = toggle(statuses, s.id))}>
+          <span>{s.icon}</span><small>{s.label}</small>
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  {#snippet actions()}
+    <button class="btn" onclick={onClose}>Cancel</button>
+    <button class="btn primary" onclick={save}>Save</button>
+  {/snippet}
+</Dialog>
 
 {#if stamping}
   <TokenStamp source={stamping.source} initial={stamping.initial} onDone={stamped} onCancel={() => (stamping = null)} />
@@ -342,36 +330,6 @@
     font-size: 0.75rem;
     color: var(--text-muted);
   }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--backdrop);
-  }
-  .dialog {
-    width: min(520px, 100%);
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-  }
-  header,
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-  }
-  header {
-    border-bottom: 1px solid var(--border);
-    justify-content: space-between;
-  }
-  footer {
-    border-top: 1px solid var(--border);
-    justify-content: flex-end;
-  }
   .tabs {
     display: flex;
     gap: 2px;
@@ -389,13 +347,6 @@
   .tabs button.active {
     color: var(--text);
     border-bottom-color: var(--accent);
-  }
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px;
-    overflow-y: auto;
   }
   .preview-row {
     display: flex;
