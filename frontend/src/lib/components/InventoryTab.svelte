@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { abilityShort, damageType, lookup, num, t } from '../i18n/index.svelte'
   import type { Character, Sheet, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { uid } from '../util/ids'
@@ -65,17 +66,17 @@
   }
 
   function toggleAttune(item: SheetItem) {
-    if (!item.attuned && attuned >= 3) return store.toast('You can be attuned to at most 3 items')
+    if (!item.attuned && attuned >= 3) return store.toast(t('inv.attuneMax'))
     setItem(item.id, (i) => (i.attuned = !i.attuned))
   }
 
   /** "+50", "-3" or a plain number. */
   function setCoins(coin: (typeof COINS)[number], text: string) {
-    const t = text.trim()
-    const n = Math.round(Number(t))
-    if (!t || !Number.isFinite(n)) return
+    const txt = text.trim()
+    const n = Math.round(Number(txt))
+    if (!txt || !Number.isFinite(n)) return
     patch((s) => {
-      const v = /^[+-]/.test(t) ? s.currency[coin] + n : n
+      const v = /^[+-]/.test(txt) ? s.currency[coin] + n : n
       s.currency[coin] = Math.max(0, Math.min(10_000_000, v))
     })
   }
@@ -90,7 +91,7 @@
 
   function use(item: SheetItem) {
     const token = store.tokenFor(character.id)
-    if (!token) return store.toast(`Put a token of ${character.name} on this page to use ${item.name}`)
+    if (!token) return store.toast(t('play.needToken', { character: character.name, name: item.name }))
     if (item.use) store.startUse(token, 'item', item.id, item.use, item.name)
   }
 
@@ -104,7 +105,7 @@
   }
 
   function pick(key: string, needsBase: boolean) {
-    if (needsBase && !bases[key]) return store.toast('Pick the base item first')
+    if (needsBase && !bases[key]) return store.toast(t('inv.pickBase'))
     store.addItem(character.id, { ref: key, base: needsBase ? bases[key] : undefined })
   }
 
@@ -119,7 +120,7 @@
   }
 
   const baseName = (key: string) => key.replace(/^srd-2024_/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  const weight = (n: number) => (n ? `${Math.round(n * 10) / 10} lb` : '')
+  const weight = (n: number) => (n ? `${num(Math.round(n * 10) / 10)} lb` : '')
 
   $effect(() => {
     if (picking) search()
@@ -129,68 +130,68 @@
 {#snippet row(item: SheetItem)}
   <div class="item" class:open={open === item.id}>
     <span class="icon" aria-hidden="true">{ICON[item.kind]}</span>
-    <button class="name" onclick={() => expand(item)} title="Show the details">
+    <button class="name" onclick={() => expand(item)} title={t('inv.details')}>
       {item.name}{#if item.qty > 1}<small> ×{item.qty}</small>{/if}
       {#if item.rarity}<small class="rarity">{item.rarity}</small>{/if}
     </button>
     {#if item.charges}
-      <span class="pips" title={`${item.charges.max - item.charges.used}/${item.charges.max} charges`}>
+      <span class="pips" title={t('inv.charges', { left: item.charges.max - item.charges.used, max: item.charges.max })}>
         {#each Array.from({ length: item.charges.max }, (_, i) => i) as i (i)}
           <button class="pip" class:on={i < item.charges.max - item.charges.used} disabled={!editable}
-            aria-label={`Charge ${i + 1}`} onclick={() => charge(item, i)}></button>
+            aria-label={t('inv.chargeN', { n: i + 1 })} onclick={() => charge(item, i)}></button>
         {/each}
       </span>
     {/if}
     {#if item.use}
       <button class="chip use" onclick={() => use(item)} disabled={!editable}
-        title={`${item.use.kind} ${item.use.formula}`}>Use{#if item.use.formula} <span class="dmg">{item.use.formula}</span>{/if}</button>
+        title={`${item.use.kind} ${item.use.formula}`}>{t('play.use')}{#if item.use.formula} <span class="dmg">{item.use.formula}</span>{/if}</button>
     {/if}
     {#if item.requires_attunement}
       <button class="chip" class:on={item.attuned} disabled={!editable} onclick={() => toggleAttune(item)}
-        title={item.attuned ? 'Attuned: click to end the attunement' : 'Needs attunement to work'}>♦ {item.attuned ? 'attuned' : 'attune'}</button>
+        title={item.attuned ? t('inv.attunedTitle') : t('inv.attuneTitle')}>♦ {item.attuned ? t('inv.attuned') : t('inv.attune')}</button>
     {/if}
     {#if item.weapon || item.armor || item.kind === 'focus' || item.kind === 'wondrous'}
       <button class="chip" class:on={item.equipped} disabled={!editable} onclick={() => toggleEquip(item)}
-        title={item.equipped ? 'Take it off' : 'Wear or wield it'}>◉ {item.equipped ? 'equipped' : 'equip'}</button>
+        title={item.equipped ? t('inv.unequipTitle') : t('inv.equipTitle')}>◉ {item.equipped ? t('inv.equipped') : t('inv.equip')}</button>
     {/if}
     <span class="weight">{weight(item.weight * item.qty)}</span>
     {#if editable}
-      <button class="mini" aria-label={`More for ${item.name}`} onclick={() => (menu = menu === item.id ? null : item.id)}>⋯</button>
+      <button class="mini" aria-label={t('inv.more', { name: item.name })} onclick={() => (menu = menu === item.id ? null : item.id)}>⋯</button>
     {/if}
   </div>
   {#if menu === item.id}
     <div class="menu">
-      <label>Qty <input type="number" min="0" max="9999" value={item.qty}
+      <label>{t('inv.qty')} <input type="number" min="0" max="9999" value={item.qty}
         onchange={(e) => setItem(item.id, (i) => (i.qty = Math.max(0, Math.min(9999, Math.round(Number(e.currentTarget.value)) || 0))))} /></label>
-      <label>Give to
-        <select value="" aria-label="Give to"
+      <label>{t('inv.giveTo')}
+        <select value="" aria-label={t('inv.giveTo')}
           onchange={(e) => {
             const to = e.currentTarget.value
             if (to) store.giveItem(character.id, item.id, item.qty, to)
             menu = null
           }}>
-          <option value="">— token —</option>
-          {#each receivers as t (t.id)}<option value={t.id}>{t.props.name || 'Token'}</option>{/each}
+          <option value="">— {t('prompt.token')} —</option>
+          {#each receivers as rc (rc.id)}<option value={rc.id}>{rc.props.name || t('prompt.token')}</option>{/each}
         </select></label>
       {#if store.isGm}
-        <button class="btn small" onclick={() => store.saveHomebrew('item', item.name, $state.snapshot(item) as unknown as Record<string, unknown>)}>Save to homebrew</button>
+        <button class="btn small" onclick={() => store.saveHomebrew('item', item.name, $state.snapshot(item) as unknown as Record<string, unknown>)}>{t('cs.homebrew')}</button>
       {/if}
-      <button class="btn small danger" onclick={() => patch((s) => (s.inventory = s.inventory.filter((x) => x.id !== item.id)))}>Delete</button>
+      <button class="btn small danger" onclick={() => patch((s) => (s.inventory = s.inventory.filter((x) => x.id !== item.id)))}>{t('common.delete')}</button>
     </div>
   {/if}
   {#if open === item.id}
     <div class="details">
-      {#if item.weapon}<p class="muted">{item.weapon.damage} {item.weapon.damage_type}{item.weapon.versatile ? ` (${item.weapon.versatile} two-handed)` : ''}
-        · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && `mastery: ${item.weapon.mastery}`].filter(Boolean).join(', ')}
-        {#if item.weapon.range_normal}· range {item.weapon.range_normal}/{item.weapon.range_long} ft{/if}</p>{/if}
-      {#if item.armor}<p class="muted">AC {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
-        {item.armor.dex_cap === null ? '+ Dex' : item.armor.dex_cap ? `+ Dex (max ${item.armor.dex_cap})` : ''}
-        {#if item.armor.str_req}· Str {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · Stealth disadvantage{/if}</p>{/if}
+      {#if item.weapon}<p class="muted">{item.weapon.damage} {damageType(item.weapon.damage_type)}{item.weapon.versatile ? ` (${t('inv.twoHanded', { dice: item.weapon.versatile })})` : ''}
+        · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && t('inv.mastery', { name: item.weapon.mastery })].filter(Boolean).join(', ')}
+        {#if item.weapon.range_normal}· {t('inv.range', { normal: item.weapon.range_normal, long: item.weapon.range_long ?? item.weapon.range_normal })}{/if}</p>{/if}
+      {#if item.armor}<p class="muted">{t('gm.ac')} {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
+        {item.armor.dex_cap === null ? `+ ${abilityShort('dex')}` : item.armor.dex_cap ? t('inv.dexCap', { dex: abilityShort('dex'), max: item.armor.dex_cap }) : ''}
+        {#if item.armor.str_req}· {abilityShort('str')} {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · {t('inv.stealthDis')}{/if}</p>{/if}
       {#if item.ref && store.ruleTexts[item.ref]}
         <div class="md">{@html minimd(store.ruleTexts[item.ref])}</div>
       {/if}
       {#if editable}
-        <input value={item.notes} maxlength="2000" placeholder="Notes" aria-label="Notes"
+        <input value={item.notes} maxlength="2000" placeholder={t('play.notes')} aria-label={t('play.notes')}
           onchange={(e) => setItem(item.id, (i) => (i.notes = e.currentTarget.value))} />
       {:else if item.notes}<p>{item.notes}</p>{/if}
     </div>
@@ -201,65 +202,65 @@
   <div class="top">
     <div class="coins">
       {#each COINS as c (c)}
-        <label class="coin" title="Type a number, or +50 / -3">
-          <span>{c}</span>
-          <input value={sheet.currency[c]} disabled={!editable} aria-label={c}
+        <label class="coin" title={t('inv.coinTitle')}>
+          <span>{lookup(`coin.${c}`) ?? c}</span>
+          <input value={sheet.currency[c]} disabled={!editable} aria-label={lookup(`coin.${c}`) ?? c}
             onchange={(e) => { setCoins(c, e.currentTarget.value); e.currentTarget.value = String(sheet.currency[c]) }} />
         </label>
       {/each}
     </div>
-    <span class="muted" class:warn={attuned > 3}>Attuned {attuned}/3</span>
+    <span class="muted" class:warn={attuned > 3}>{t('inv.attunedCount', { n: attuned })}</span>
     {#if encumbrance && d?.carrying}
-      <span class="load" class:warn={overloaded} title="Carried / capacity">
+      <span class="load" class:warn={overloaded} title={t('inv.load')}>
         <span class="bar"><i style={`width:${Math.min(100, (d.carrying[0] / Math.max(1, d.carrying[1])) * 100)}%`}></i></span>
         {d.carrying[0]}/{d.carrying[1]} lb
       </span>
     {/if}
   </div>
-  {#if d?.ac_formula}<p class="muted ac">AC {sheet.ac} = {d.ac_formula}</p>{/if}
-  {#if handsFull}<p class="warn ac">⚠ A two-handed weapon and a shield are both equipped.</p>{/if}
+  {#if d?.ac_formula}<p class="muted ac">{t('gm.ac')} {sheet.ac} = {d.ac_formula}</p>{/if}
+  {#if handsFull}<p class="warn ac">⚠ {t('inv.handsFull')}</p>{/if}
 
-  {#if equipped.length}<h5>Equipped</h5>{#each equipped as item (item.id)}{@render row(item)}{/each}{/if}
-  <h5>Carried</h5>
-  {#each carried as item (item.id)}{@render row(item)}{:else}<p class="muted">Nothing carried.</p>{/each}
+  {#if equipped.length}<h5>{t('inv.equippedHead')}</h5>{#each equipped as item (item.id)}{@render row(item)}{/each}{/if}
+  <h5>{t('inv.carried')}</h5>
+  {#each carried as item (item.id)}{@render row(item)}{:else}<p class="muted">{t('inv.nothing')}</p>{/each}
 
   {#if editable}
     {#if picking}
       <div class="picker">
         <div class="search">
-          <input bind:value={query} placeholder="Search items…" aria-label="Search items" oninput={search} />
-          <select bind:value={category} aria-label="Kind" onchange={search}>
-            <option value="">All kinds</option>
-            {#each KINDS as k (k)}<option value={k}>{k}</option>{/each}
+          <input bind:value={query} placeholder={t('inv.search')} aria-label={t('inv.searchAria')} oninput={search} />
+          <select bind:value={category} aria-label={t('s5.kind')} onchange={search}>
+            <option value="">{t('inv.allKinds')}</option>
+            {#each KINDS as k (k)}<option value={k}>{lookup(`itemKind.${k}`) ?? k}</option>{/each}
           </select>
-          <select bind:value={rarity} aria-label="Rarity" onchange={search}>
-            <option value="">Any rarity</option>
-            {#each ['mundane', 'common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'] as r (r)}<option value={r}>{r}</option>{/each}
+          <select bind:value={rarity} aria-label={t('inv.rarity')} onchange={search}>
+            <option value="">{t('inv.anyRarity')}</option>
+            {#each ['mundane', 'common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact'] as r (r)}<option value={r}>{lookup(`rarity.${r}`) ?? r}</option>{/each}
           </select>
-          <button class="icon-btn" aria-label="Close" onclick={() => (picking = false)}>✕</button>
+          <button class="icon-btn" aria-label={t('common.close')} onclick={() => (picking = false)}>✕</button>
         </div>
         <div class="results">
           {#each store.itemResults as r (r.key)}
             <div class="result">
               <span class="icon" aria-hidden="true">{ICON[r.kind ?? 'gear']}</span>
-              <span class="name">{#if r.homebrew}<span title="Homebrew">🏠 </span>{/if}{r.name}{#if r.rarity}<small class="rarity">{r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
+              <span class="name">{#if r.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{r.name}{#if r.rarity}<small class="rarity">{lookup(`rarity.${r.rarity}`) ?? r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
               {#if r.bases}
-                <select value={bases[r.key] ?? ''} aria-label={`Base item for ${r.name}`}
+                <select value={bases[r.key] ?? ''} aria-label={t('inv.baseFor', { name: r.name })}
                   onchange={(e) => (bases = { ...bases, [r.key]: e.currentTarget.value })}>
-                  <option value="">base…</option>
+                  <option value="">{t('inv.base')}</option>
                   {#each r.bases as b (b)}<option value={b}>{baseName(b)}</option>{/each}
                 </select>
               {/if}
-              <button class="btn small" onclick={() => pick(r.key, !!r.bases)}>Add</button>
+              <button class="btn small" onclick={() => pick(r.key, !!r.bases)}>{t('common.add')}</button>
             </div>
           {:else}
-            <p class="muted">No items found.</p>
+            <p class="muted">{t('inv.none')}</p>
           {/each}
         </div>
-        <button class="btn small" onclick={custom}>+ Custom item{query.trim() ? `: ${query.trim()}` : ''}</button>
+        <button class="btn small" onclick={custom}>{query.trim() ? t('inv.customNamed', { name: query.trim() }) : t('inv.custom')}</button>
       </div>
     {:else}
-      <button class="btn small" onclick={() => (picking = true)}>+ Add item</button>
+      <button class="btn small" onclick={() => (picking = true)}>{t('inv.add')}</button>
     {/if}
   {/if}
 </div>

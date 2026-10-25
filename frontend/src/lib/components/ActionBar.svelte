@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { abilityShort, damageType, lookup, t } from '../i18n/index.svelte'
   import type { Character, MapObject, SheetAttack, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
   import { store } from '../state/game.svelte'
@@ -46,22 +47,22 @@
 
   function limits(a: SheetAttack): string {
     const out: string[] = []
-    if (a.recharge) out.push(npc.charged?.[a.id] === false ? `Recharge ${a.recharge}–6 (spent)` : `Recharge ${a.recharge}–6`)
-    if (a.uses) out.push(`${a.uses.max - (npc.uses?.[a.id] ?? 0)}/${a.uses.max} per ${a.uses.reset}`)
-    if (a.cost === 'legendary') out.push(`legendary ×${a.legendary_cost ?? 1}`)
+    if (a.recharge) out.push(npc.charged?.[a.id] === false ? t('ab.rechargeSpent', { n: a.recharge }) : t('ab.recharge', { n: a.recharge }))
+    if (a.uses) out.push(t('ab.uses', { left: a.uses.max - (npc.uses?.[a.id] ?? 0), max: a.uses.max, reset: lookup(`reset.${a.uses.reset}`) ?? a.uses.reset }))
+    if (a.cost === 'legendary') out.push(t('ab.legendaryCost', { n: a.legendary_cost ?? 1 }))
     return out.join(' · ')
   }
 
   function attackSlot(a: SheetAttack): Slot {
     const d = character?.derived?.attacks[a.id]
     const ranged = a.range_normal != null && a.reach == null
-    const dmg = d?.parts?.map(([f, t]) => `${f} ${t}`.trim()).join(' + ') || d?.damage || ''
-    const hit = a.kind === 'save' ? `DC ${d?.dc ?? '?'} ${a.save?.toUpperCase() ?? ''}` : signed(d?.to_hit)
+    const dmg = d?.parts?.map(([f, ty]) => `${f} ${damageType(ty)}`.trim()).join(' + ') || d?.damage || ''
+    const hit = a.kind === 'save' ? `${t('rr.dc')} ${d?.dc ?? '?'} ${a.save ? abilityShort(a.save) : ''}` : signed(d?.to_hit)
     return {
       key: `a:${a.id}`,
       glyph: a.kind === 'save' ? '✷' : ranged ? '🏹' : '⚔',
       name: a.name,
-      info: [hit, dmg, a.cost && a.cost !== 'action' && a.cost !== 'legendary' ? a.cost : '', limits(a)].filter(Boolean).join(' · '),
+      info: [hit, dmg, a.cost && a.cost !== 'action' && a.cost !== 'legendary' ? (a.cost === 'bonus' ? t('play.bonusAction') : a.cost === 'reaction' ? t('tracker.reaction') : a.cost) : '', limits(a)].filter(Boolean).join(' · '),
       dim: spent(a),
       run: () => startAttack(a),
     }
@@ -70,12 +71,12 @@
   function spellSlot(sp: SheetSpell): Slot {
     const slots = sheet?.spellcasting.slots[String(sp.level)]
     const left = slots ? slots.max - slots.used : 0
-    const what = sp.heal ? `${sp.damage} ${sp.heal === 'temp' ? 'temp HP' : 'healing'}` : `${sp.damage} ${sp.damage_type}`.trim()
+    const what = sp.heal ? `${sp.damage} ${sp.heal === 'temp' ? t('play.tempHpShort') : t('play.healing')}` : `${sp.damage} ${damageType(sp.damage_type)}`.trim()
     return {
       key: `s:${sp.id}`,
       glyph: sp.heal ? '♥' : '✦',
       name: sp.name,
-      info: [sp.level ? `Lv ${sp.level}` : 'Cantrip', what, sp.save ? `${sp.save.toUpperCase()} save` : ''].filter(Boolean).join(' · '),
+      info: [sp.level ? t('play.lv', { n: sp.level }) : t('s5.cantrip'), what, sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : ''].filter(Boolean).join(' · '),
       pips: sp.level ? [left, slots?.max ?? 0] : undefined,
       dim: sp.level > 0 && left <= 0,
       run: () => startSpell(sp),
@@ -91,7 +92,7 @@
       ? [{
           key: 'multi',
           glyph: '⚔⚔',
-          name: 'Multiattack',
+          name: t('ab.multiattack'),
           info: sheet.multiattack.map((st) => `${st.count}× ${sheet.attacks.find((a) => a.id === st.attack_id)?.name ?? '?'}`).join(', '),
           dim: false,
           run: startMultiattack,
@@ -115,16 +116,16 @@
     return base * (1 + dashes)
   })
 
-  const STANDARD: { id: string; label: string; target: boolean; bonus: boolean; hint: string }[] = [
-    { id: 'dash', label: '🏃 Dash', target: false, bonus: true, hint: 'Your speed again this turn' },
-    { id: 'disengage', label: '🌀 Disengage', target: false, bonus: true, hint: 'No opportunity attacks against you this turn' },
-    { id: 'dodge', label: '🛡 Dodge', target: false, bonus: false, hint: 'Attacks against you have disadvantage; advantage on Dex saves' },
-    { id: 'help', label: '🤝 Help', target: true, bonus: false, hint: 'An ally gets advantage on its next attack or check' },
-    { id: 'stand_up', label: '⬆ Stand up', target: false, bonus: false, hint: 'Stop being prone: half your speed' },
-    { id: 'grapple', label: '🤼 Grapple', target: true, bonus: false, hint: 'Str or Dex save vs 8 + Str + proficiency, or grappled' },
-    { id: 'shove', label: '💥 Shove', target: true, bonus: false, hint: 'Str or Dex save vs 8 + Str + proficiency, or prone' },
-    { id: 'other', label: '… Other', target: false, bonus: false, hint: 'Any other action: spends it and posts a line' },
-  ]
+  const STANDARD = $derived<{ id: string; label: string; target: boolean; bonus: boolean; hint: string }[]>([
+    { id: 'dash', label: `🏃 ${t('ab.dash')}`, target: false, bonus: true, hint: t('ab.dashHint') },
+    { id: 'disengage', label: `🌀 ${t('ab.disengage')}`, target: false, bonus: true, hint: t('ab.disengageHint') },
+    { id: 'dodge', label: `🛡 ${t('ab.dodge')}`, target: false, bonus: false, hint: t('ab.dodgeHint') },
+    { id: 'help', label: `🤝 ${t('ab.help')}`, target: true, bonus: false, hint: t('ab.helpHint') },
+    { id: 'stand_up', label: `⬆ ${t('ab.standUp')}`, target: false, bonus: false, hint: t('ab.standUpHint') },
+    { id: 'grapple', label: `🤼 ${t('ab.grapple')}`, target: true, bonus: false, hint: t('ab.grappleHint') },
+    { id: 'shove', label: `💥 ${t('ab.shove')}`, target: true, bonus: false, hint: t('ab.shoveHint') },
+    { id: 'other', label: `… ${t('play.other')}`, target: false, bonus: false, hint: t('ab.otherHint') },
+  ])
 
   function standard(s: (typeof STANDARD)[number]) {
     actionsOpen = false
@@ -145,7 +146,7 @@
     store.startTargeting({
       actorId: token.id,
       action: { kind: 'multiattack', id: '' },
-      label: 'Multiattack: click the target, or Shift-click several to spread the attacks',
+      label: t('ab.multiTarget'),
       multi: false,
       range: { reach: first?.range_normal == null ? (first?.reach ?? 5) : (first?.reach ?? null), normal: first?.range_normal ?? null, long: first?.range_long ?? null },
     })
@@ -188,17 +189,17 @@
     }
   }
 
-  const PIPS: { what: TurnAction; label: string; title: string }[] = [
-    { what: 'action', label: 'A', title: 'Action' },
-    { what: 'bonus_action', label: 'B', title: 'Bonus action' },
-    { what: 'reaction', label: 'R', title: 'Reaction' },
-  ]
+  const PIPS = $derived<{ what: TurnAction; label: string; title: string }[]>([
+    { what: 'action', label: t('ab.pipA'), title: t('tracker.action') },
+    { what: 'bonus_action', label: t('ab.pipB'), title: t('play.bonusAction') },
+    { what: 'reaction', label: t('ab.pipR'), title: t('tracker.reaction') },
+  ])
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 {#if sheet}
-  <div class="bar panel" role="toolbar" aria-label="Actions">
+  <div class="bar panel" role="toolbar" aria-label={t('sb.actions')}>
     {#if entry}
       <div class="economy">
         {#each PIPS as p (p.what)}
@@ -208,16 +209,16 @@
             class="pip"
             class:used
             class:over={extra > 0}
-            title={`${p.title}: ${used ? 'used' : 'available'}${extra ? ` (spent ${extra + 1} times)` : ''}`}
+            title={extra ? t('ab.pipSpent', { what: p.title, n: extra + 1 }) : used ? t('ab.pipUsed', { what: p.title }) : t('ab.pipFree', { what: p.title })}
             onclick={() => togglePip(p.what)}>{p.label}</button
           >
         {/each}
-        <div class="move" class:over={(entry.moved ?? 0) > speed} title="Movement this turn against your speed (exhaustion, grappled, Dash)">
+        <div class="move" class:over={(entry.moved ?? 0) > speed} title={t('ab.moveTitle')}>
           <div class="track"><div class="fill" style:width={`${Math.min(100, ((entry.moved ?? 0) / Math.max(1, speed)) * 100)}%`}></div></div>
           <span>{feetLabel(entry.moved ?? 0, metric)} / {feetLabel(speed, metric)}</span>
         </div>
         {#if (sheet.extra_attack ?? 1) > 1}
-          <span class="atk" title="Attacks of the Attack action">Atk {(entry as TurnEntry & { attacks?: number }).attacks ?? 0}/{sheet.extra_attack}</span>
+          <span class="atk" title={t('ab.atkTitle')}>{t('ab.atk', { n: (entry as TurnEntry & { attacks?: number }).attacks ?? 0, max: sheet.extra_attack ?? 1 })}</span>
         {/if}
       </div>
     {/if}
@@ -237,7 +238,7 @@
 
     {#if allSpells.length}
       <div class="pop-wrap">
-        <button class="btn small" onclick={() => (spellsOpen = !spellsOpen)} aria-expanded={spellsOpen}>✦ Spells ▾</button>
+        <button class="btn small" onclick={() => (spellsOpen = !spellsOpen)} aria-expanded={spellsOpen}>✦ {t('play.spells')} ▾</button>
         {#if spellsOpen}
           <div class="pop panel">
             {#each allSpells as sp (sp.id)}
@@ -254,10 +255,10 @@
     {/if}
 
     <div class="pop-wrap">
-      <button class="btn small" onclick={() => (actionsOpen = !actionsOpen)} aria-expanded={actionsOpen}>⚑ Actions ▾</button>
+      <button class="btn small" onclick={() => (actionsOpen = !actionsOpen)} aria-expanded={actionsOpen}>⚑ {t('sb.actions')} ▾</button>
       {#if actionsOpen}
         <div class="pop panel">
-          <label class="check bonus-toggle"><input type="checkbox" bind:checked={asBonus} /> with the bonus action (Cunning Action…)</label>
+          <label class="check bonus-toggle"><input type="checkbox" bind:checked={asBonus} /> {t('ab.asBonus')}</label>
           {#each STANDARD as s (s.id)}
             <button class="spell" onclick={() => standard(s)} title={s.hint}>
               <span class="glyph">{s.label.split(' ')[0]}</span>
@@ -272,7 +273,7 @@
     {#if legendary.length}
       <div class="pop-wrap">
         <button class="btn small" onclick={() => (legendaryOpen = !legendaryOpen)} aria-expanded={legendaryOpen}
-          title="Legendary actions left this round">◆ {legendaryLeft}/{(sheet.legendary_uses ?? 0) + (npc.lair ? 1 : 0)} ▾</button>
+          title={t('ab.legendaryLeft')}>◆ {legendaryLeft}/{(sheet.legendary_uses ?? 0) + (npc.lair ? 1 : 0)} ▾</button>
         {#if legendaryOpen}
           <div class="pop panel">
             {#each legendary as a (a.id)}
@@ -290,12 +291,12 @@
 
     {#if store.isGm}
       <button class="btn small" class:active-toggle={store.hiddenActions} aria-pressed={store.hiddenActions}
-        title="Hidden actions: the cards go to you only (players still see what happens on the map)"
+        title={t('ab.hidden')}
         onclick={() => (store.hiddenActions = !store.hiddenActions)}>{store.hiddenActions ? '🙈' : '👁'}</button>
     {/if}
 
     {#if myTurn}
-      <button class="btn small primary end" onclick={endTurn} title="End my turn (Ctrl+Enter)">End turn ⏎</button>
+      <button class="btn small primary end" onclick={endTurn} title={t('turn.endMine')}>{t('turn.end')} ⏎</button>
     {/if}
   </div>
 {/if}

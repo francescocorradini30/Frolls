@@ -7,6 +7,7 @@ import { common } from './it/common'
 import { dialogs } from './it/dialogs'
 import { effects } from './it/effects'
 import { gm } from './it/gm'
+import { inventory } from './it/inventory'
 import { journal } from './it/journal'
 import { lobby } from './it/lobby'
 import { map } from './it/map'
@@ -19,6 +20,7 @@ import { sheet_edit } from './it/sheet-edit'
 import { sidebar } from './it/sidebar'
 import { token } from './it/token'
 import { tools } from './it/tools'
+import { wizard } from './it/wizard'
 
 export const it: Catalog = {
   ...app,
@@ -28,6 +30,7 @@ export const it: Catalog = {
   ...dialogs,
   ...effects,
   ...gm,
+  ...inventory,
   ...journal,
   ...lobby,
   ...map,
@@ -40,4 +43,5 @@ export const it: Catalog = {
   ...sidebar,
   ...token,
   ...tools,
+  ...wizard,
 }

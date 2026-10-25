@@ -7,6 +7,7 @@ import { common } from './en/common'
 import { dialogs } from './en/dialogs'
 import { effects } from './en/effects'
 import { gm } from './en/gm'
+import { inventory } from './en/inventory'
 import { journal } from './en/journal'
 import { lobby } from './en/lobby'
 import { map } from './en/map'
@@ -19,6 +20,7 @@ import { sheet_edit } from './en/sheet-edit'
 import { sidebar } from './en/sidebar'
 import { token } from './en/token'
 import { tools } from './en/tools'
+import { wizard } from './en/wizard'
 
 export const en = {
   ...app,
@@ -28,6 +30,7 @@ export const en = {
   ...dialogs,
   ...effects,
   ...gm,
+  ...inventory,
   ...journal,
   ...lobby,
   ...map,
@@ -40,6 +43,7 @@ export const en = {
   ...sidebar,
   ...token,
   ...tools,
+  ...wizard,
 }
 
 export type Catalog = typeof en

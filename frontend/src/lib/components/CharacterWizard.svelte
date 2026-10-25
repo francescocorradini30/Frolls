@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { abilityName, abilityShort, lookup, t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { AbilityKey, BuildChoice, BuildInput, Character } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -8,10 +9,10 @@
   let { character, onClose }: { character: Character | null; onClose: () => void } = $props()
 
   const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha']
-  const NAMES: Record<AbilityKey, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
+  const NAMES = $derived(Object.fromEntries(ABILITIES.map((a) => [a, abilityName(a)])) as Record<AbilityKey, string>)
   const ARRAY = [15, 14, 13, 12, 10, 8]
   const COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
-  const STEPS = ['Class', 'Origin', 'Abilities', 'Choices', 'Equipment'] as const
+  const STEPS = $derived([t('wiz.stepClass'), t('wiz.stepOrigin'), t('wiz.stepAbilities'), t('wiz.stepChoices'), t('wiz.stepEquipment')])
   const SIMPLE = ['srd-2024_fighter', 'srd-2024_barbarian', 'srd-2024_rogue']
   const DRAFT_KEY = 'frolls.wizardDraft'
 
@@ -71,7 +72,7 @@
   $effect(() => {
     const snapshot = $state.snapshot(draft) as BuildInput
     const id = existing?.id ?? null
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       store.previewBuild(snapshot, id)
       if (!existing) {
         try {
@@ -81,7 +82,7 @@
         }
       }
     }, 150)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   })
 
   function quickBuild() {
@@ -180,7 +181,7 @@
   }
 
   function create() {
-    store.build($state.snapshot(draft) as BuildInput, { characterId: existing?.id ?? null, name: name.trim() || 'New character', avatar: existing?.avatar ?? null, place })
+    store.build($state.snapshot(draft) as BuildInput, { characterId: existing?.id ?? null, name: name.trim() || t('wiz.new'), avatar: existing?.avatar ?? null, place })
     if (!existing) {
       try {
         localStorage.removeItem(DRAFT_KEY)
@@ -193,6 +194,7 @@
   const signed = (n: number | null | undefined) => (n == null ? '—' : n >= 0 ? `+${n}` : `${n}`)
   const itemName = (key: string) =>
     cat?.item_names[key] ?? key.replace(/^srd-2024_/, '').replace(/[-_]/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
+  const skillLabel = (key: string) => lookup(`skill.${key.replace(/^srd-2024_/, '')}`) ?? itemName(key)
   const featName = (key: string) => cat?.feats.find((f) => f.key === key)?.name ?? itemName(key)
 
   function onKey(e: KeyboardEvent) {
@@ -204,10 +206,10 @@
   }
 </script>
 
-<Dialog title="Character builder" size="xl" {onClose} onkey={onKey} closeOnBackdrop={false}>
+<Dialog title={t('wiz.title')} size="xl" {onClose} onkey={onKey} closeOnBackdrop={false}>
   {#snippet header()}
-    <strong>{existing ? `Rebuild ${existing.name}` : 'New character'}</strong>
-    {#if pendingCount}<span class="badge warn" title="Choices still to make">⚠ {pendingCount} to choose</span>{/if}
+    <strong>{existing ? t('wiz.rebuild', { name: existing.name }) : t('wiz.new')}</strong>
+    {#if pendingCount}<span class="badge warn" title={t('cs.pendingTitle')}>⚠ {t('cs.pending', { n: pendingCount })}</span>{/if}
   {/snippet}
   <div class="cols">
     <nav class="rail">
@@ -218,68 +220,68 @@
 
     <section class="step">
       {#if !cat}
-        <p class="muted">Loading…</p>
+        <p class="muted">{t('common.loading')}</p>
       {:else if step === 0}
         <div class="row">
-          <label>Level <input type="number" min="1" max="20" value={draft.classes[0].level} aria-label="Level"
+          <label>{t('s5.level')} <input type="number" min="1" max="20" value={draft.classes[0].level} aria-label={t('s5.level')}
             onchange={(e) => (draft.classes[0].level = Math.max(1, Math.min(20, Math.round(Number(e.currentTarget.value)) || 1)))} /></label>
-          <button class="btn primary" onclick={quickBuild} title="Recommended choices for everything, then review">⚡ Quick build</button>
+          <button class="btn primary" onclick={quickBuild} title={t('wiz.quickTitle')}>⚡ {t('wiz.quick')}</button>
         </div>
         <div class="cards">
           {#each cat.classes as c (c.key)}
             <button class="card" class:on={draft.classes[0].key === c.key} onclick={() => setClass(c.key)}>
               <b>{c.name}</b>
               <small>d{c.hit_die} · {c.primary}</small>
-              <small class="muted">{c.caster === 'none' ? 'Martial' : c.caster === 'pact' ? 'Pact magic' : `${c.caster === 'full' ? 'Full' : 'Half'} caster`}</small>
-              {#if SIMPLE.includes(c.key)}<span class="tag">Simple to play</span>{/if}
+              <small class="muted">{c.caster === 'none' ? t('wiz.martial') : c.caster === 'pact' ? t('wiz.pact') : c.caster === 'full' ? t('wiz.fullCaster') : t('wiz.halfCaster')}</small>
+              {#if SIMPLE.includes(c.key)}<span class="tag">{t('wiz.simple')}</span>{/if}
             </button>
           {/each}
         </div>
 
       {:else if step === 1}
-        <h4>Background</h4>
+        <h4>{t('featSrc.background')}</h4>
         <div class="cards">
           {#each cat.backgrounds as b (b.key)}
             <button class="card" class:on={draft.background === b.key} onclick={() => { draft.background = b.key; draft.bg_increase = {} }}>
               <b>{b.name}</b>
-              <small>{b.abilities.map((a) => a.toUpperCase()).join(' · ')}</small>
-              <small class="muted">{featName(b.feat)}{b.feat_option ? ` (${b.feat_option})` : ''} · {b.skills.map(itemName).join(', ')}</small>
+              <small>{b.abilities.map((a) => abilityShort(a)).join(' · ')}</small>
+              <small class="muted">{featName(b.feat)}{b.feat_option ? ` (${b.feat_option})` : ''} · {b.skills.map(skillLabel).join(', ')}</small>
             </button>
           {/each}
         </div>
         {#if background}
           <div class="row">
-            <span>Ability increase (+2/+1 or +1/+1/+1):</span>
+            <span>{t('wiz.increase')}</span>
             {#each background.abilities as a (a)}
               <label>{a.toUpperCase()}
-                <select value={draft.bg_increase[a] ?? 0} aria-label={`${NAMES[a]} increase`}
+                <select value={draft.bg_increase[a] ?? 0} aria-label={t('wiz.increaseOne', { ability: NAMES[a] })}
                   onchange={(e) => setIncrease(a, Number(e.currentTarget.value) as 0 | 1 | 2)}>
                   <option value={0}>+0</option><option value={1}>+1</option><option value={2}>+2</option>
                 </select></label>
             {/each}
-            <button class="btn small" onclick={recommendedIncrease}>Recommended</button>
+            <button class="btn small" onclick={recommendedIncrease}>{t('wiz.recommended')}</button>
           </div>
         {/if}
-        <h4>Species</h4>
+        <h4>{t('featSrc.species')}</h4>
         <div class="cards">
           {#each cat.species as s (s.key)}
             <button class="card" class:on={draft.species === s.key} onclick={() => { draft.species = s.key; draft.lineage = ''; draft.size = null }}>
               <b>{s.name}</b>
               <small>{s.speed} ft · {s.sizes.join(' or ')}</small>
-              <small class="muted">{s.traits.map((t) => t.name).join(', ')}</small>
+              <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
             </button>
           {/each}
         </div>
         {#if species?.lineages.length}
-          <label class="row">Lineage
-            <select value={draft.lineage} aria-label="Lineage" onchange={(e) => (draft.lineage = e.currentTarget.value)}>
+          <label class="row">{t('wiz.lineage')}
+            <select value={draft.lineage} aria-label={t('wiz.lineage')} onchange={(e) => (draft.lineage = e.currentTarget.value)}>
               <option value="">—</option>
               {#each species.lineages as l (l.key)}<option value={l.key}>{l.name}{l.notes ? ` — ${l.notes}` : ''}</option>{/each}
             </select></label>
         {/if}
         {#if species && species.sizes.length > 1}
-          <label class="row">Size
-            <select value={draft.size ?? species.sizes[species.sizes.length - 1]} aria-label="Size"
+          <label class="row">{t('s5.size')}
+            <select value={draft.size ?? species.sizes[species.sizes.length - 1]} aria-label={t('s5.size')}
               onchange={(e) => (draft.size = e.currentTarget.value as 'small' | 'medium')}>
               {#each species.sizes as z (z)}<option value={z}>{z}</option>{/each}
             </select></label>
@@ -289,17 +291,17 @@
         <div class="tabs">
           {#each methods as m (m)}
             <button class:active={draft.method === m} onclick={() => setMethod(m)}>
-              {m === 'array' ? 'Standard array' : m === 'buy' ? 'Point buy' : m === 'roll' ? 'Roll 4d6' : 'Manual'}</button>
+              {m === 'array' ? t('wiz.array') : m === 'buy' ? t('wiz.buy') : m === 'roll' ? t('wiz.roll') : t('wiz.manual')}</button>
           {/each}
         </div>
         {#if draft.method === 'roll'}
           <div class="row">
-            <button class="btn small" onclick={() => store.send({ type: 'char.roll_abilities' })}>🎲 Roll in chat</button>
-            {#if store.rolledScores}<span>Rolled: <b>{store.rolledScores.join(', ')}</b></span>{/if}
+            <button class="btn small" onclick={() => store.send({ type: 'char.roll_abilities' })}>🎲 {t('wiz.rollChat')}</button>
+            {#if store.rolledScores}<span>{t('wiz.rolled')} <b>{store.rolledScores.join(', ')}</b></span>{/if}
           </div>
         {/if}
-        {#if draft.method === 'buy'}<p class="muted">Points left: <b class:warn={points > 27}>{27 - points}</b> of 27 (scores 8–15)</p>{/if}
-        <div class="row"><button class="btn small" onclick={autoAssign} disabled={draft.method === 'buy' || draft.method === 'manual'}>Auto for my class</button></div>
+        {#if draft.method === 'buy'}<p class="muted">{t('wiz.pointsLeft')} <b class:warn={points > 27}>{27 - points}</b> {t('wiz.pointsOf')}</p>{/if}
+        <div class="row"><button class="btn small" onclick={autoAssign} disabled={draft.method === 'buy' || draft.method === 'manual'}>{t('wiz.auto')}</button></div>
         <div class="scores">
           {#each ABILITIES as a (a)}
             {@const base = draft.base_scores?.[a]}
@@ -307,18 +309,18 @@
             <div class="score">
               <span class="ab">{NAMES[a]}</span>
               {#if draft.method === 'array' || draft.method === 'roll'}
-                <select value={base ?? ''} aria-label={`${NAMES[a]} score`} onchange={(e) => assignValue(a, Number(e.currentTarget.value))}>
+                <select value={base ?? ''} aria-label={t('s5.score', { ability: NAMES[a] })} onchange={(e) => assignValue(a, Number(e.currentTarget.value))}>
                   <option value="" disabled>—</option>
                   {#each (draft.method === 'roll' ? (store.rolledScores ?? []) : ARRAY) as v, i (i)}<option value={v}>{v}</option>{/each}
                 </select>
               {:else if draft.method === 'buy'}
                 <span class="stepper">
-                  <button class="mini" aria-label={`Lower ${NAMES[a]}`} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.max(8, (base ?? 8) - 1))}>−</button>
+                  <button class="mini" aria-label={t('wiz.lower', { ability: NAMES[a] })} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.max(8, (base ?? 8) - 1))}>−</button>
                   <b>{base ?? 8}</b>
-                  <button class="mini" aria-label={`Raise ${NAMES[a]}`} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.min(15, (base ?? 8) + 1))}>+</button>
+                  <button class="mini" aria-label={t('wiz.raise', { ability: NAMES[a] })} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.min(15, (base ?? 8) + 1))}>+</button>
                 </span>
               {:else}
-                <input type="number" min="1" max="20" value={base ?? 10} aria-label={`${NAMES[a]} score`}
+                <input type="number" min="1" max="20" value={base ?? 10} aria-label={t('s5.score', { ability: NAMES[a] })}
                   onchange={(e) => draft.base_scores && (draft.base_scores[a] = Math.max(1, Math.min(20, Math.round(Number(e.currentTarget.value)) || 10)))} />
               {/if}
               <span class="muted">{inc ? `+${inc}` : ''}</span>
@@ -332,10 +334,10 @@
           {@const picked = c.id.endsWith(':subclass') ? [draft.classes.find((x) => x.key.endsWith(c.id.split(':')[0]))?.subclass ?? ''].filter(Boolean) : (draft.choices[c.id] ?? [])}
           <div class="choice">
             <div class="choice-head">
-              <b>{c.label}</b><small class="muted">level {c.level}</small>
+              <b>{c.label}</b><small class="muted">{t('wiz.levelN', { n: c.level })}</small>
               {#if c.kind !== 'asi_or_feat'}<small class:warn={picked.length < c.count}>{picked.length}/{c.count}</small>{/if}
               {#if c.id.endsWith(':cantrips') || c.id.endsWith(':spells') || c.id.endsWith(':skills')}
-                <button class="link" onclick={() => suggest(c)}>Suggested</button>
+                <button class="link" onclick={() => suggest(c)}>{t('wiz.suggested')}</button>
               {/if}
             </div>
             {#if c.kind === 'asi_or_feat'}
@@ -345,15 +347,15 @@
                 <label><input type="radio" checked={!isFeat} onchange={() => setAsi(c, [])} /> +2 / +1 +1</label>
                 {#if !isFeat}
                   {#each [0, 1] as i (i)}
-                    <select value={v[i] ?? ''} aria-label={`Increase ${i + 1}`}
+                    <select value={v[i] ?? ''} aria-label={t('wiz.increaseN', { n: i + 1 })}
                       onchange={(e) => { const n = [...v]; n[i] = e.currentTarget.value; setAsi(c, n.filter(Boolean)) }}>
                       <option value="">—</option>{#each ABILITIES as a (a)}<option value={a}>{NAMES[a]}</option>{/each}
                     </select>
                   {/each}
                 {/if}
-                <label><input type="radio" checked={isFeat} onchange={() => setAsi(c, [c.options[0]?.key ?? ''])} /> Feat</label>
+                <label><input type="radio" checked={isFeat} onchange={() => setAsi(c, [c.options[0]?.key ?? ''])} /> {t('wiz.feat')}</label>
                 {#if isFeat}
-                  <select value={v[0]} aria-label="Feat" onchange={(e) => setAsi(c, [e.currentTarget.value])}>
+                  <select value={v[0]} aria-label={t('wiz.feat')} onchange={(e) => setAsi(c, [e.currentTarget.value])}>
                     {#each c.options as o (o.key)}<option value={o.key}>{o.name}</option>{/each}
                   </select>
                 {/if}
@@ -368,60 +370,60 @@
             {#each (preview?.errors ?? []).filter((x) => x.choice_id === c.id) as err (err.message)}<p class="warn">{err.message}</p>{/each}
           </div>
         {:else}
-          <p class="muted">Nothing to choose.</p>
+          <p class="muted">{t('wiz.nothing')}</p>
         {/each}
 
       {:else}
         {#if !existing}
           {#if cls}
-            <h4>{cls.name} equipment</h4>
+            <h4>{t('wiz.equipment', { name: cls.name })}</h4>
             <label class="pack"><input type="radio" checked={draft.equipment.class !== 'B'} onchange={() => (draft.equipment = { ...draft.equipment, class: 'A' })} />
               {cls.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {cls.equipment.A_gp} GP</label>
             <label class="pack"><input type="radio" checked={draft.equipment.class === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, class: 'B' })} /> {cls.equipment.B_gp} GP</label>
           {/if}
           {#if background}
-            <h4>{background.name} equipment</h4>
+            <h4>{t('wiz.equipment', { name: background.name })}</h4>
             <label class="pack"><input type="radio" checked={draft.equipment.background !== 'B'} onchange={() => (draft.equipment = { ...draft.equipment, background: 'A' })} />
               {background.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {background.equipment.A_gp} GP</label>
             <label class="pack"><input type="radio" checked={draft.equipment.background === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, background: 'B' })} /> {background.equipment.B_gp} GP</label>
           {/if}
         {/if}
-        <label class="row">Name <input bind:value={name} maxlength="120" placeholder="Mira Thorne" aria-label="Character name" /></label>
-        {#if !existing}<label class="row"><input type="checkbox" bind:checked={place} /> Place my token on the map</label>{/if}
+        <label class="row">{t('common.name')} <input bind:value={name} maxlength="120" placeholder="Mira Thorne" aria-label={t('wiz.name')} /></label>
+        {#if !existing}<label class="row"><input type="checkbox" bind:checked={place} /> {t('wiz.place')}</label>{/if}
         <div class="row end">
           <button class="btn primary" onclick={create} disabled={!!preview?.errors.length}>{existing ? 'Rebuild' : 'Create'}</button>
         </div>
       {/if}
       <div class="nav">
-        <button class="btn small" disabled={step === 0} onclick={() => (step -= 1)}>Back</button>
-        {#if step < 4}<button class="btn small" onclick={() => (step += 1)}>{step === 3 && pendingCount ? 'Skip for now' : 'Next'}</button>{/if}
+        <button class="btn small" disabled={step === 0} onclick={() => (step -= 1)}>{t('wiz.back')}</button>
+        {#if step < 4}<button class="btn small" onclick={() => (step += 1)}>{step === 3 && pendingCount ? t('wiz.skip') : t('wiz.next')}</button>{/if}
       </div>
     </section>
 
     <aside class="summary">
       {#if preview}
         {@const s = preview.sheet}
-        <b>{name || 'New character'}</b>
-        <small class="muted">{s.classes} · {s.species || 'no species'} · {s.background || 'no background'}</small>
+        <b>{name || t('wiz.new')}</b>
+        <small class="muted">{s.classes} · {s.species || t('wiz.noSpecies')} · {s.background || t('wiz.noBackground')}</small>
         <div class="big">
-          <span title={preview.derived.ac_formula ?? ''}><small>AC</small>{s.ac}</span>
-          <span><small>HP</small>{s.hp.max}</span>
-          <span><small>Init</small>{signed(preview.derived.initiative)}</span>
-          <span><small>Speed</small>{s.speed} ft</span>
+          <span title={preview.derived.ac_formula ?? ''}><small>{t('gm.ac')}</small>{s.ac}</span>
+          <span><small>{t('gm.hp')}</small>{s.hp.max}</span>
+          <span><small>{t('play.init')}</small>{signed(preview.derived.initiative)}</span>
+          <span><small>{t('gm.speedTitle')}</small>{s.speed} ft</span>
         </div>
         <div class="abl">
-          {#each ABILITIES as a (a)}<span><small>{a.toUpperCase()}</small>{s.abilities[a]}<em>{signed(preview.derived.modifiers[a])}</em></span>{/each}
+          {#each ABILITIES as a (a)}<span><small>{abilityShort(a)}</small>{s.abilities[a]}<em>{signed(preview.derived.modifiers[a])}</em></span>{/each}
         </div>
-        <small class="muted">Saves: {s.save_proficiencies.map((x) => x.toUpperCase()).join(', ')}</small>
-        <small class="muted">Skills: {Object.keys(s.skills).map(itemName).join(', ') || '—'}</small>
+        <small class="muted">{t('wiz.saves', { list: s.save_proficiencies.map((x) => abilityShort(x)).join(', ') })}</small>
+        <small class="muted">{t('wiz.skills', { list: Object.keys(s.skills).map(skillLabel).join(', ') || '—' })}</small>
         {#if s.attacks.length}
-          <h5>Attacks</h5>
+          <h5>{t('wiz.attacks')}</h5>
           {#each s.attacks.slice(0, 5) as a (a.id)}<small>{a.name} {signed(preview.derived.attacks[a.id]?.to_hit)} · {preview.derived.attacks[a.id]?.damage}</small>{/each}
         {/if}
-        {#if s.spells.length}<h5>Spells</h5><small>{s.spells.map((x) => x.name).join(', ')}</small>{/if}
+        {#if s.spells.length}<h5>{t('play.spells')}</h5><small>{s.spells.map((x) => x.name).join(', ')}</small>{/if}
         {#if preview.errors.length}<p class="warn">{preview.errors[0].message}</p>{/if}
       {:else}
-        <p class="muted">Pick a class to see your character.</p>
+        <p class="muted">{t('wiz.pickClass')}</p>
       {/if}
     </aside>
   </div>
