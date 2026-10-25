@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
 
   // Macro being edited: its draft, so typing doesn't send a message per key.
@@ -22,38 +23,38 @@
 
 <div class="macros">
   <p class="hint muted">
-    Chat text run with a click or with <code>#Name</code>. Use <code>@&#123;selected|hp&#125;</code>,
-    <code>@&#123;target|hp&#125;</code>, <code>%&#123;Character|Ability&#125;</code> and
-    <code>?&#123;Question|default&#125;</code>.
+    {t('macros.hint')} <code>#Name</code> · <code>@&#123;selected|hp&#125;</code> ·
+    <code>@&#123;target|hp&#125;</code> · <code>%&#123;Character|Ability&#125;</code> ·
+    <code>?&#123;Question|default&#125;</code>
   </p>
-  <button class="btn small primary" onclick={add}>+ Macro</button>
+  <button class="btn small primary" onclick={add}>{t('macros.add')}</button>
 
   <ul>
     {#each sorted as m (m.id)}
       <li>
         {#if editing?.id === m.id}
           <div class="edit">
-            <input bind:value={editing.name} maxlength="60" aria-label="Macro name" />
-            <textarea bind:value={editing.action} rows="3" maxlength="4000" aria-label="Macro action"></textarea>
-            <label class="check"><input type="checkbox" bind:checked={editing.in_bar} /> Show in the quick bar</label>
+            <input bind:value={editing.name} maxlength="60" aria-label={t('macros.name')} />
+            <textarea bind:value={editing.action} rows="3" maxlength="4000" aria-label={t('macros.action')}></textarea>
+            <label class="check"><input type="checkbox" bind:checked={editing.in_bar} /> {t('macros.inBar')}</label>
             <div class="row">
-              <button class="btn small danger" onclick={() => (store.deleteMacro(m.id), (editing = null))}>Delete</button>
+              <button class="btn small danger" onclick={() => (store.deleteMacro(m.id), (editing = null))}>{t('common.delete')}</button>
               <span class="spacer"></span>
-              <button class="btn small" onclick={() => (editing = null)}>Cancel</button>
-              <button class="btn small primary" onclick={save}>Save</button>
+              <button class="btn small" onclick={() => (editing = null)}>{t('common.cancel')}</button>
+              <button class="btn small primary" onclick={save}>{t('common.save')}</button>
             </div>
           </div>
         {:else}
           <div class="row">
             <button class="btn small run" title={m.action} onclick={() => store.sendChat(m.action)}>▶ {m.name}</button>
-            {#if m.in_bar}<span class="badge" title="In the quick bar">bar</span>{/if}
+            {#if m.in_bar}<span class="badge" title={t('macros.inBarTitle')}>{t('macros.bar')}</span>{/if}
             <span class="spacer"></span>
-            <button class="mini" title="Edit" aria-label={`Edit ${m.name}`} onclick={() => (editing = { ...m })}>✎</button>
+            <button class="mini" title={t('common.edit')} aria-label={t('macros.editOne', { name: m.name })} onclick={() => (editing = { ...m })}>✎</button>
           </div>
         {/if}
       </li>
     {:else}
-      <li class="muted empty">No macros yet.</li>
+      <li class="muted empty">{t('macros.empty')}</li>
     {/each}
   </ul>
 </div>

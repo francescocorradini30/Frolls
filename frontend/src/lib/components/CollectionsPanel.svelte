@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Card, Deck, RollableTable, TableItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { baseName, pickFile, pickFiles, uploadImage } from '../util/upload'
@@ -14,8 +15,8 @@
     store.createTable(`table-${n}`)
   }
 
-  function editTable(t: RollableTable) {
-    tableDraft = { id: t.id, name: t.name, show_players: t.show_players, items: t.items.map((i) => ({ ...i })) }
+  function editTable(tb: RollableTable) {
+    tableDraft = { id: tb.id, name: tb.name, show_players: tb.show_players, items: tb.items.map((i) => ({ ...i })) }
   }
 
   function saveTable() {
@@ -61,8 +62,8 @@
     }
   }
 
-  function rollTable(t: RollableTable) {
-    store.sendChat(`/r 1t[${t.name}]`)
+  function rollTable(tb: RollableTable) {
+    store.sendChat(`/r 1t[${tb.name}]`)
   }
 
   // --- Card decks ---
@@ -72,7 +73,7 @@
   const others = $derived(store.players.filter((p) => !p.is_gm))
 
   function newDeck() {
-    store.createDeck(`Deck ${store.decks.length + 1}`)
+    store.createDeck(t('coll.deckN', { n: store.decks.length + 1 }))
   }
 
   function editDeck(d: Deck) {
@@ -119,87 +120,87 @@
     return store.players.find((p) => p.id === id)?.name ?? '?'
   }
 
-  function dragTable(e: DragEvent, t: RollableTable) {
-    e.dataTransfer?.setData('application/x-frolls-table', t.id)
+  function dragTable(e: DragEvent, tb: RollableTable) {
+    e.dataTransfer?.setData('application/x-frolls-table', tb.id)
   }
 </script>
 
 <div class="collections">
   <section aria-labelledby="tables-h">
     <header>
-      <h3 id="tables-h">Rollable tables</h3>
-      {#if store.isGm}<button class="btn small primary" onclick={newTable}>+ Table</button>{/if}
+      <h3 id="tables-h">{t('coll.tables')}</h3>
+      {#if store.isGm}<button class="btn small primary" onclick={newTable}>{t('coll.addTable')}</button>{/if}
     </header>
     <p class="hint muted">
-      Roll with <code>1t[name]</code> in chat, also inline: <code>[[1t[name]]]</code>.
-      {#if store.isGm}Drag a table onto the map for a multi-sided token with its pictures.{/if}
+      {t('coll.tablesHint')} <code>1t[name]</code> · <code>[[1t[name]]]</code>
+      {#if store.isGm}{t('coll.tablesHintGm')}{/if}
     </p>
     <ul>
-      {#each tables as t (t.id)}
+      {#each tables as tb (tb.id)}
         <li>
-          {#if tableDraft?.id === t.id}
+          {#if tableDraft?.id === tb.id}
             <div class="edit">
-              <input bind:value={tableDraft.name} maxlength="60" aria-label="Table name" />
-              <label class="check"><input type="checkbox" bind:checked={tableDraft.show_players} /> Players can see and roll it</label>
+              <input bind:value={tableDraft.name} maxlength="60" aria-label={t('coll.tableName')} />
+              <label class="check"><input type="checkbox" bind:checked={tableDraft.show_players} /> {t('coll.tablePlayers')}</label>
               <div class="items">
-                <div class="item head muted"><span></span><span>Item</span><span>Weight</span><span></span></div>
+                <div class="item head muted"><span></span><span>{t('coll.item')}</span><span>{t('coll.weight')}</span><span></span></div>
                 {#each tableDraft.items as item, i (item.id)}
                   <div class="item">
                     <button
                       class="thumb"
-                      title={item.image ? 'Change picture' : 'Add a picture'}
-                      aria-label={`Picture of item ${i + 1}`}
+                      title={item.image ? t('coll.changePicture') : t('coll.addPicture')}
+                      aria-label={t('coll.itemPicture', { n: i + 1 })}
                       style:background-image={item.image ? `url(${item.image})` : 'none'}
                       onclick={() => itemImage(item)}>{item.image ? '' : '+'}</button
                     >
-                    <input bind:value={item.name} maxlength="200" aria-label={`Item ${i + 1} name`} />
-                    <input type="number" min="0" max="1000" bind:value={item.weight} aria-label={`Item ${i + 1} weight`} />
-                    <button class="mini" aria-label={`Remove item ${i + 1}`} onclick={() => tableDraft?.items.splice(i, 1)}>✕</button>
+                    <input bind:value={item.name} maxlength="200" aria-label={t('coll.itemName', { n: i + 1 })} />
+                    <input type="number" min="0" max="1000" bind:value={item.weight} aria-label={t('coll.itemWeight', { n: i + 1 })} />
+                    <button class="mini" aria-label={t('coll.removeItem', { n: i + 1 })} onclick={() => tableDraft?.items.splice(i, 1)}>✕</button>
                   </div>
                 {/each}
               </div>
               <div class="row">
                 <button class="btn small" onclick={() => tableDraft?.items.push({ id: crypto.randomUUID(), name: '', weight: 1, image: null })}>+ Item</button>
-                <button class="btn small" disabled={uploading} onclick={itemsFromImages}>{uploading ? 'Uploading…' : '+ Items from pictures'}</button>
+                <button class="btn small" disabled={uploading} onclick={itemsFromImages}>{uploading ? t('common.uploading') : t('coll.itemsFromPictures')}</button>
               </div>
               <div class="row">
-                <button class="btn small danger" onclick={() => (store.deleteTable(t.id), (tableDraft = null))}>Delete</button>
+                <button class="btn small danger" onclick={() => (store.deleteTable(tb.id), (tableDraft = null))}>{t('common.delete')}</button>
                 <span class="spacer"></span>
-                <button class="btn small" onclick={() => (tableDraft = null)}>Cancel</button>
-                <button class="btn small primary" onclick={saveTable}>Save</button>
+                <button class="btn small" onclick={() => (tableDraft = null)}>{t('common.cancel')}</button>
+                <button class="btn small primary" onclick={saveTable}>{t('common.save')}</button>
               </div>
             </div>
           {:else}
-            <div class="row" draggable={store.isGm} ondragstart={(e) => dragTable(e, t)} role="listitem">
-              <button class="btn small run" title={`/r 1t[${t.name}]`} onclick={() => rollTable(t)}>🎲 {t.name}</button>
-              <span class="muted small">{t.items.length} item{t.items.length === 1 ? '' : 's'}</span>
-              {#if store.isGm && !t.show_players}<span class="badge" title="Hidden from players">GM</span>{/if}
+            <div class="row" draggable={store.isGm} ondragstart={(e) => dragTable(e, tb)} role="listitem">
+              <button class="btn small run" title={`/r 1t[${tb.name}]`} onclick={() => rollTable(tb)}>🎲 {tb.name}</button>
+              <span class="muted small">{t('coll.items', { n: tb.items.length })}</span>
+              {#if store.isGm && !tb.show_players}<span class="badge" title={t('coll.hidden')}>GM</span>{/if}
               <span class="spacer"></span>
-              {#if store.isGm}<button class="mini" aria-label={`Edit ${t.name}`} onclick={() => editTable(t)}>✎</button>{/if}
+              {#if store.isGm}<button class="mini" aria-label={t('macros.editOne', { name: tb.name })} onclick={() => editTable(tb)}>✎</button>{/if}
             </div>
           {/if}
         </li>
       {:else}
-        <li class="muted empty">No tables{store.isGm ? ' yet' : ''}.</li>
+        <li class="muted empty">{t('coll.noTables')}</li>
       {/each}
     </ul>
   </section>
 
   <section aria-labelledby="decks-h">
     <header>
-      <h3 id="decks-h">Card decks</h3>
-      {#if store.isGm}<button class="btn small primary" onclick={newDeck}>+ Deck</button>{/if}
+      <h3 id="decks-h">{t('coll.decks')}</h3>
+      {#if store.isGm}<button class="btn small primary" onclick={newDeck}>{t('coll.addDeck')}</button>{/if}
     </header>
     <ul>
       {#each decks as d (d.id)}
         <li class="deck">
           {#if deckDraft?.id === d.id}
             <div class="edit">
-              <input bind:value={deckDraft.name} maxlength="60" aria-label="Deck name" />
+              <input bind:value={deckDraft.name} maxlength="60" aria-label={t('coll.deckName')} />
               <div class="row">
                 <button class="card-tile back" style:background-image={deckDraft.back ? `url(${deckDraft.back})` : 'none'}
-                  onclick={deckBack} title="Card back" aria-label="Card back">{deckDraft.back ? '' : 'Back'}</button>
-                <span class="muted small">The back is shared by every card and shown when a card is face down.</span>
+                  onclick={deckBack} title={t('coll.cardBack')} aria-label={t('coll.cardBack')}>{deckDraft.back ? '' : t('coll.back')}</button>
+                <span class="muted small">{t('coll.backHint')}</span>
               </div>
               <div class="cards">
                 {#each deckDraft.cards as card, i (card.id)}
@@ -207,69 +208,69 @@
                     <div class="card-tile" style:background-image={card.image ? `url(${card.image})` : 'none'}>
                       {card.image ? '' : card.name}
                     </div>
-                    <input bind:value={card.name} maxlength="120" aria-label={`Card ${i + 1} name`} />
-                    <button class="mini" aria-label={`Remove card ${i + 1}`} onclick={() => deckDraft?.cards.splice(i, 1)}>✕</button>
+                    <input bind:value={card.name} maxlength="120" aria-label={t('coll.cardName', { n: i + 1 })} />
+                    <button class="mini" aria-label={t('coll.removeCard', { n: i + 1 })} onclick={() => deckDraft?.cards.splice(i, 1)}>✕</button>
                   </div>
                 {/each}
               </div>
               <div class="row">
-                <button class="btn small" disabled={uploading} onclick={cardsFromImages}>{uploading ? 'Uploading…' : '+ Cards from pictures'}</button>
-                <button class="btn small" onclick={() => deckDraft?.cards.push({ id: crypto.randomUUID(), name: `Card ${(deckDraft?.cards.length ?? 0) + 1}`, image: null })}>+ Text card</button>
+                <button class="btn small" disabled={uploading} onclick={cardsFromImages}>{uploading ? t('common.uploading') : t('coll.cardsFromPictures')}</button>
+                <button class="btn small" onclick={() => deckDraft?.cards.push({ id: crypto.randomUUID(), name: t('coll.cardN', { n: (deckDraft?.cards.length ?? 0) + 1 }), image: null })}>{t('coll.textCard')}</button>
               </div>
               <div class="row">
-                <button class="btn small danger" onclick={() => (store.deleteDeck(d.id), (deckDraft = null))}>Delete</button>
+                <button class="btn small danger" onclick={() => (store.deleteDeck(d.id), (deckDraft = null))}>{t('common.delete')}</button>
                 <span class="spacer"></span>
-                <button class="btn small" onclick={() => (deckDraft = null)}>Cancel</button>
-                <button class="btn small primary" onclick={saveDeck}>Save</button>
+                <button class="btn small" onclick={() => (deckDraft = null)}>{t('common.cancel')}</button>
+                <button class="btn small primary" onclick={saveDeck}>{t('common.save')}</button>
               </div>
             </div>
           {:else}
             <div class="row">
               <strong>🂠 {d.name}</strong>
-              {#if store.isGm && !d.settings.show_players}<span class="badge" title="Hidden from players">GM</span>{/if}
+              {#if store.isGm && !d.settings.show_players}<span class="badge" title={t('coll.hidden')}>GM</span>{/if}
               <span class="spacer"></span>
-              {#if store.isGm}<button class="mini" aria-label={`Edit ${d.name}`} onclick={() => editDeck(d)}>✎</button>{/if}
+              {#if store.isGm}<button class="mini" aria-label={t('macros.editOne', { name: d.name })} onclick={() => editDeck(d)}>✎</button>{/if}
             </div>
             <div class="counts muted small">
-              <span title="Cards in the pile">{d.pile_count} in the deck</span>
-              <span title="Cards on the map">{d.table_count} on the table</span>
-              <span title="Discarded cards">{d.discard_count} discarded</span>
+              <span title={t('coll.pileTitle')}>{t('coll.inDeck', { n: d.pile_count })}</span>
+              <span title={t('coll.tableTitle')}>{t('coll.onTable', { n: d.table_count })}</span>
+              <span title={t('coll.discardTitle')}>{t('coll.discarded', { n: d.discard_count })}</span>
             </div>
             {#if Object.keys(d.hand_counts).length}
               <div class="counts muted small">
-                {#each Object.entries(d.hand_counts) as [pid, n] (pid)}<span>{playerName(pid)}: {n} in hand</span>{/each}
+                {#each Object.entries(d.hand_counts) as [pid, n] (pid)}<span>{t('coll.inHand', { name: playerName(pid), n })}</span>{/each}
               </div>
             {/if}
             <div class="row wrap">
               {#if store.isGm || d.settings.players_draw}
-                <button class="btn small" disabled={!d.pile_count} onclick={() => store.deckAction(d.id, 'draw')}>Draw</button>
+                <button class="btn small" disabled={!d.pile_count} onclick={() => store.deckAction(d.id, 'draw')}>{t('coll.draw')}</button>
               {/if}
               {#if store.isGm}
-                <select bind:value={dealTo[d.id]} aria-label={`Deal from ${d.name} to`}>
-                  <option value={undefined}>Deal to…</option>
+                <select bind:value={dealTo[d.id]} aria-label={t('coll.dealFrom', { name: d.name })}>
+                  <option value={undefined}>{t('coll.dealTo')}</option>
                   {#each others as pl (pl.id)}<option value={pl.id}>{pl.name}</option>{/each}
                 </select>
                 <button class="btn small" disabled={!dealTo[d.id] || !d.pile_count}
-                  onclick={() => store.deckAction(d.id, 'draw', { player_id: dealTo[d.id] })}>Deal</button>
-                <button class="btn small" disabled={!d.pile_count} title="Top card of the deck, face up in the middle of the view"
-                  onclick={() => store.deckAction(d.id, 'play', { x: store.viewCenter().x, y: store.viewCenter().y })}>To table</button>
-                <button class="btn small" title="Put the discarded cards back and shuffle" onclick={() => store.deckAction(d.id, 'shuffle')}>Shuffle</button>
-                <button class="btn small" title="Every card back into the deck, from hands and the table, then shuffle"
-                  onclick={() => store.deckAction(d.id, 'recall')}>Recall</button>
+                  onclick={() => store.deckAction(d.id, 'draw', { player_id: dealTo[d.id] })}>{t('coll.deal')}</button>
+                <button class="btn small" disabled={!d.pile_count} title={t('coll.toTableTitle')}
+                  onclick={() => store.deckAction(d.id, 'play', { x: store.viewCenter().x, y: store.viewCenter().y })}>{t('coll.toTable')}</button>
+                <button class="btn small" title={t('coll.shuffleTitle')} onclick={() => store.deckAction(d.id, 'shuffle')}>{t('coll.shuffle')}</button>
+                <button class="btn small" title={t('coll.recallTitle')}
+                  onclick={() => store.deckAction(d.id, 'recall')}>{t('coll.recall')}</button>
               {/if}
             </div>
             {#if store.isGm}
               <div class="row wrap small">
                 <label class="check"><input type="checkbox" checked={d.settings.show_players}
-                  onchange={(e) => store.updateDeck(d.id, { settings: { show_players: e.currentTarget.checked } })} /> Players see it</label>
+                  onchange={(e) => store.updateDeck(d.id, { settings: { show_players: e.currentTarget.checked } })} /> {t('coll.playersSee')}</label>
                 <label class="check"><input type="checkbox" checked={d.settings.players_draw}
-                  onchange={(e) => store.updateDeck(d.id, { settings: { players_draw: e.currentTarget.checked } })} /> Players draw</label>
+                  onchange={(e) => store.updateDeck(d.id, { settings: { players_draw: e.currentTarget.checked } })} /> {t('coll.playersDraw')}</label>
               </div>
             {/if}
           {/if}
         </li>
       {:else}
-        <li class="muted empty">No decks{store.isGm ? ' yet' : ''}.</li>
+        <li class="muted empty">{t('coll.noDecks')}</li>
       {/each}
     </ul>
   </section>

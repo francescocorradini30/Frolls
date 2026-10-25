@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Card, Deck } from '../net/protocol'
   import { store } from '../state/game.svelte'
 
@@ -32,10 +33,10 @@
 <svelte:window onpointerdown={() => (open = null)} />
 
 {#if hands.length}
-  <section class="hand" aria-label="My hand" onpointerdown={(e) => e.stopPropagation()}>
+  <section class="hand" aria-label={t('hand.mine')} onpointerdown={(e) => e.stopPropagation()}>
     <header>
       <button class="title" onclick={() => (collapsed = !collapsed)} aria-expanded={!collapsed}>
-        🂠 My hand <span class="muted">{hands.reduce((n, d) => n + d.hand.length, 0)}</span>
+        🂠 {t('hand.mine')} <span class="muted">{hands.reduce((n, d) => n + d.hand.length, 0)}</span>
       </button>
     </header>
     {#if !collapsed}
@@ -48,13 +49,13 @@
                 class="card"
                 class:active={open?.card.id === card.id}
                 draggable="true"
-                title={`${card.name || 'Card'}: drag onto the map to play it (Alt: face down), or click`}
-                aria-label={card.name || 'Card'}
+                title={t('hand.cardTitle', { name: card.name || t('hand.card') })}
+                aria-label={card.name || t('hand.card')}
                 style:background-image={card.image ? `url(${card.image})` : 'none'}
                 ondragstart={(e) => drag(e, deck, card)}
                 onclick={() => (open = open?.card.id === card.id ? null : { deck, card })}
               >
-                {#if !card.image}<span>{card.name || 'Card'}</span>{/if}
+                {#if !card.image}<span>{card.name || t('hand.card')}</span>{/if}
               </button>
             {/each}
           </div>
@@ -62,10 +63,10 @@
       {/each}
       {#if open}
         <div class="actions">
-          <strong>{open.card.name || 'Card'}</strong>
-          <button class="btn small primary" onclick={() => play(false)}>Play face up</button>
-          <button class="btn small" onclick={() => play(true)}>Play face down</button>
-          <button class="btn small" onclick={discard}>Discard</button>
+          <strong>{open.card.name || t('hand.card')}</strong>
+          <button class="btn small primary" onclick={() => play(false)}>{t('hand.playUp')}</button>
+          <button class="btn small" onclick={() => play(true)}>{t('hand.playDown')}</button>
+          <button class="btn small" onclick={discard}>{t('hand.discard')}</button>
         </div>
       {/if}
     {/if}

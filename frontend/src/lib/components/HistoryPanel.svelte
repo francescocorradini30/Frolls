@@ -1,17 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { store } from '../state/game.svelte'
+  import { i18n, t } from '../i18n/index.svelte'
 
   onMount(() => store.requestHistory())
 
   const events = $derived(store.history ? [...store.history].reverse() : null)
 
   function time(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return new Date(iso).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' })
   }
 
   function author(id: string | null): string {
-    return id ? store.playerName(id) : 'system'
+    return id ? store.playerName(id) : t('history.system')
   }
 
   function color(id: string | null): string | undefined {
@@ -20,11 +21,11 @@
 </script>
 
 <div class="history">
-  <p class="hint muted">Every change to the game, newest first. Map changes can be reverted, whoever made them.</p>
+  <p class="hint muted">{t('history.hint')}</p>
   {#if events === null}
-    <p class="muted empty">Loading…</p>
+    <p class="muted empty">{t('common.loading')}</p>
   {:else if events.length === 0}
-    <p class="muted empty">No changes yet.</p>
+    <p class="muted empty">{t('history.empty')}</p>
   {:else}
     <ol>
       {#each events as e (e.seq)}
@@ -36,9 +37,9 @@
             <span class="when muted">#{e.seq} · {time(e.created_at)}</span>
           </div>
           {#if e.reverted}
-            <span class="badge">reverted</span>
+            <span class="badge">{t('history.reverted')}</span>
           {:else if e.revertible}
-            <button class="btn" title="Undo this change" onclick={() => store.revert(e.seq)}>Revert</button>
+            <button class="btn" title={t('history.revertTitle')} onclick={() => store.revert(e.seq)}>{t('history.revert')}</button>
           {/if}
         </li>
       {/each}

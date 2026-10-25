@@ -1,15 +1,11 @@
 <script lang="ts">
   import { t } from '../i18n/index.svelte'
   // ? : every shortcut, from the same list as the Ctrl+K palette.
-  import { commands, type CommandGroup } from '../commands'
+  import { commands, groupLabel, type CommandGroup } from '../commands'
   import { ui } from '../state/ui.svelte'
   import Dialog from './ui/Dialog.svelte'
 
   const GROUPS: CommandGroup[] = ['Map', 'Tools', 'Combat', 'GM', 'Panels', 'Help']
-  const GROUP_LABEL = $derived<Record<string, string>>({
-    Map: t('cmd.group.map'), Tools: t('cmd.group.tools'), Combat: t('cmd.group.combat'),
-    GM: t('cmd.group.gm'), Panels: t('cmd.group.panels'), Help: t('cmd.group.help'),
-  })
   const list = $derived(commands().filter((c) => c.keys && (!c.when || c.when())))
 </script>
 
@@ -19,7 +15,7 @@
       {@const items = list.filter((c) => c.group === g)}
       {#if items.length}
         <section>
-          <h4>{GROUP_LABEL[g] ?? g}</h4>
+          <h4>{groupLabel(g)}</h4>
           {#each items as c (c.id)}
             <div class="row"><span>{c.label}</span><kbd>{c.keys}</kbd></div>
           {/each}

@@ -2,7 +2,11 @@
 // function of named params, so each language can put them where its grammar wants.
 import { app } from './en/app'
 import { chat } from './en/chat'
+import { collections } from './en/collections'
 import { common } from './en/common'
+import { dialogs } from './en/dialogs'
+import { gm } from './en/gm'
+import { journal } from './en/journal'
 import { panels } from './en/panels'
 import { rules } from './en/rules'
 import { settings } from './en/settings'
@@ -11,7 +15,11 @@ import { tools } from './en/tools'
 export const en = {
   ...app,
   ...chat,
+  ...collections,
   ...common,
+  ...dialogs,
+  ...gm,
+  ...journal,
   ...panels,
   ...rules,
   ...settings,

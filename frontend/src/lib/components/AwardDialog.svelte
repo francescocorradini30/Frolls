@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // GM: XP, milestone levels, coins and items for characters, in one card and one undo.
   import type { Coin, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -68,34 +69,34 @@
   }
 </script>
 
-<Dialog title="Award" size="md" {onClose}>
+<Dialog title={t('gm.award')} size="md" {onClose}>
     <div class="chips">
       {#each party as c (c.id)}
         <button class:active={chosen.includes(c.id)} onclick={() => toggle(c.id)}>{c.name}</button>
       {/each}
     </div>
     <div class="line">
-      <label>XP <input type="number" min="0" bind:value={xp} aria-label="XP" /></label>
+      <label>{t('award.xp')} <input type="number" min="0" bind:value={xp} aria-label={t('award.xp')} /></label>
       <label class="check"><input type="checkbox" bind:checked={xpEach} /> each</label>
       <span class="muted">{share} XP each</span>
     </div>
     <div class="line">
-      <label title={advancement === 'milestone' ? 'Unlocks Level up' : 'Used when advancement is by milestones'}
-        >Levels <input type="number" min="0" max="5" bind:value={levels} aria-label="Levels" /></label
+      <label title={advancement === 'milestone' ? t('award.levelsUnlock') : t('award.levelsMilestone')}
+        >{t('award.levels')} <input type="number" min="0" max="5" bind:value={levels} aria-label={t('award.levels')} /></label
       >
-      {#if advancement !== 'milestone' && levels}<span class="muted">Advancement is not by milestones</span>{/if}
+      {#if advancement !== 'milestone' && levels}<span class="muted">{t('award.notMilestone')}</span>{/if}
     </div>
     <div class="line coins">
       {#each COINS as c (c)}
         <label>{c} <input type="number" min="0" bind:value={coins[c]} aria-label={c} /></label>
       {/each}
     </div>
-    <span class="muted small">Coins are split evenly; the rest goes to the first.</span>
+    <span class="muted small">{t('award.coinsHint')}</span>
     <div class="line">
-      <input bind:value={query} placeholder="Item: search or type a name" aria-label="Item"
+      <input bind:value={query} placeholder={t('award.itemPlaceholder')} aria-label={t('coll.item')}
         onkeydown={(e) => e.key === 'Enter' && search()} />
-      <button class="btn small" onclick={search}>Search</button>
-      <button class="btn small" onclick={() => query.trim() && addItem(query.trim(), null)}>+ Custom</button>
+      <button class="btn small" onclick={search}>{t('common.search')}</button>
+      <button class="btn small" onclick={() => query.trim() && addItem(query.trim(), null)}>{t('award.custom')}</button>
     </div>
     {#if query.trim() && store.itemResults.length}
       <div class="results">
@@ -107,17 +108,17 @@
     {#each items as it (it.key)}
       <div class="line item">
         <span class="iname">{it.name}</span>
-        <input type="number" min="1" bind:value={it.qty} aria-label="Quantity" />
-        <select bind:value={it.to} aria-label="Given to">
+        <input type="number" min="1" bind:value={it.qty} aria-label={t('award.qty')} />
+        <select bind:value={it.to} aria-label={t('award.givenTo')}>
           {#each party.filter((c) => chosen.includes(c.id)) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
         </select>
-        <button class="icon" aria-label="Remove" onclick={() => (items = items.filter((x) => x.key !== it.key))}>✕</button>
+        <button class="icon" aria-label={t('common.remove')} onclick={() => (items = items.filter((x) => x.key !== it.key))}>✕</button>
       </div>
     {/each}
-    <input bind:value={reason} placeholder="Reason (optional)" aria-label="Reason" />
+    <input bind:value={reason} placeholder={t('award.reasonPlaceholder')} aria-label={t('award.reason')} />
   {#snippet actions()}
-    <button class="btn" onclick={onClose}>Cancel</button>
-    <button class="btn primary" disabled={empty || !chosen.length} onclick={send}>Award</button>
+    <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+    <button class="btn primary" disabled={empty || !chosen.length} onclick={send}>{t('gm.award')}</button>
   {/snippet}
 </Dialog>
 

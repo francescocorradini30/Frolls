@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
   import { STATUS_ICON } from '../util/statuses'
   import EncounterBuilder from './EncounterBuilder.svelte'
@@ -58,14 +59,14 @@
           break
         }
       }
-      const t = tokenId ? store.objects.get(tokenId) : undefined
+      const tok = tokenId ? store.objects.get(tokenId) : undefined
       const player = store.players.find((p) => p.id === c.player_id)
       list.push({
         c,
         tokenId,
-        statuses: t?.props.statuses ?? [],
-        effects: t?.props.effects ?? [],
-        concentrating: t?.props.concentrating?.name ?? null,
+        statuses: tok?.props.statuses ?? [],
+        effects: tok?.props.effects ?? [],
+        concentrating: tok?.props.concentrating?.name ?? null,
         hp: c.sheet.hp,
         ac: c.sheet.ac,
         speed: c.sheet.speed,
@@ -104,10 +105,10 @@
       return
     }
     selected = [r.c.id]
-    const t = r.tokenId ? store.objects.get(r.tokenId) : undefined
-    if (t) {
-      store.setSelection([t.id])
-      store.focus(t.x, t.y)
+    const tok = r.tokenId ? store.objects.get(r.tokenId) : undefined
+    if (tok) {
+      store.setSelection([tok.id])
+      store.focus(tok.x, tok.y)
     }
   }
 
@@ -132,31 +133,31 @@
 
   function xpLabel(c: Character): string {
     const next = c.derived?.xp_next
-    return next == null ? `${c.sheet?.xp ?? 0} XP` : `${c.sheet?.xp ?? 0} / ${next} XP`
+    return next == null ? t('gm.xp', { xp: c.sheet?.xp ?? 0 }) : t('gm.xpNext', { xp: c.sheet?.xp ?? 0, next })
   }
 </script>
 
 <div class="gm">
   <div class="views" role="tablist">
-    <button class:active={view === 'party'} onclick={() => (view = 'party')}>Party</button>
-    <button class:active={view === 'encounter'} onclick={() => (view = 'encounter')}>Encounter</button>
+    <button class:active={view === 'party'} onclick={() => (view = 'party')}>{t('gm.party')}</button>
+    <button class:active={view === 'encounter'} onclick={() => (view = 'encounter')}>{t('gm.encounter')}</button>
     {#if !store.settings.onboarding?.hidden}
-      <button class:active={view === 'checklist'} onclick={() => (view = 'checklist')}>Checklist</button>
+      <button class:active={view === 'checklist'} onclick={() => (view = 'checklist')}>{t('gm.checklist')}</button>
     {/if}
   </div>
 
   {#if view === 'party'}
     {#if rows.length === 0}
-      <p class="empty muted">No characters played by a player yet. Set "Played by" on a character in the 📖 Journal.</p>
+      <p class="empty muted">{t('gm.noPcs')}</p>
     {:else}
       <div class="head">
-        <button class="name" onclick={() => sortBy('name')}>Name</button>
-        <button onclick={() => sortBy('hp')} title="Hit points">HP</button>
-        <button onclick={() => sortBy('ac')} title="Armor Class">AC</button>
-        <button onclick={() => sortBy('pp')} title="Passive Perception">PP</button>
-        <button onclick={() => sortBy('ins')} title="Passive Insight">Ins</button>
-        <button onclick={() => sortBy('inv')} title="Passive Investigation">Inv</button>
-        <button onclick={() => sortBy('speed')} title="Speed">Spd</button>
+        <button class="name" onclick={() => sortBy('name')}>{t('common.name')}</button>
+        <button onclick={() => sortBy('hp')} title={t('gm.hpTitle')}>{t('gm.hp')}</button>
+        <button onclick={() => sortBy('ac')} title={t('gm.acTitle')}>{t('gm.ac')}</button>
+        <button onclick={() => sortBy('pp')} title={t('gm.ppTitle')}>{t('gm.pp')}</button>
+        <button onclick={() => sortBy('ins')} title={t('gm.insTitle')}>{t('gm.ins')}</button>
+        <button onclick={() => sortBy('inv')} title={t('gm.invTitle')}>{t('gm.inv')}</button>
+        <button onclick={() => sortBy('speed')} title={t('gm.speedTitle')}>{t('gm.speed')}</button>
       </div>
       <ul class="rows" data-testid="party-rows">
         {#each rows as r (r.c.id)}
@@ -175,9 +176,9 @@
                 {#if r.c.avatar}<img src={r.c.avatar} alt="" />{/if}
                 <span class="cname">{r.c.name}</span>
                 <span class="lvl muted">{r.c.sheet?.level}</span>
-                {#if r.c.sheet?.heroic_inspiration}<span class="insp" title="Heroic Inspiration">★</span>{/if}
+                {#if r.c.sheet?.heroic_inspiration}<span class="insp" title={t('gm.inspiration')}>★</span>{/if}
               </span>
-              <span class="hp" title="{r.hp.current} / {r.hp.max} HP{r.hp.temp ? ` + ${r.hp.temp} temp` : ''}">
+              <span class="hp" title={r.hp.temp ? t('gm.hpTempLine', { cur: r.hp.current, max: r.hp.max, temp: r.hp.temp }) : t('gm.hpLine', { cur: r.hp.current, max: r.hp.max })}>
                 <b class:low={r.hp.current <= r.hp.max / 2}>{r.hp.current}</b>{#if r.hp.temp}<em>+{r.hp.temp}</em>{/if}
               </span>
               <span class="num" data-field="ac">{r.ac}</span>
@@ -191,18 +192,18 @@
               {#if r.hp.temp}<span class="temp" style:width="{Math.min(100, (100 * r.hp.temp) / Math.max(1, r.hp.max))}%"></span>{/if}
             </div>
             <div class="sub">
-              <span class="conds" class:none={!r.tokenId} title={r.tokenId ? '' : 'No token on this page'}>
-                {#if r.concentrating}<span class="conc" title="Concentrating: {r.concentrating}">◉</span>{/if}
+              <span class="conds" class:none={!r.tokenId} title={r.tokenId ? '' : t('gm.noToken')}>
+                {#if r.concentrating}<span class="conc" title={t('gm.concentrating', { name: r.concentrating })}>◉</span>{/if}
                 {#each r.statuses as s (s)}<span title={s}>{STATUS_ICON.get(s) ?? '•'}</span>{/each}
                 {#each r.effects as e (e.id)}<span class="effect" title={e.duration}>{e.name}</span>{/each}
               </span>
               <span class="slots">
                 {#each slots(r.c) as s (s.level)}
-                  <span class="slot" title="Level {s.level} slots: {s.max - s.used} / {s.max}">
+                  <span class="slot" title={t('gm.slots', { level: s.level, left: s.max - s.used, max: s.max })}>
                     <small>{s.level}</small>{#each Array(s.max) as _, i (i)}<i class:used={i >= s.max - s.used}></i>{/each}
                   </span>
                 {/each}
-                {#if r.c.derived?.spell_dc}<small class="muted" title="Spell save DC">DC {r.c.derived.spell_dc}</small>{/if}
+                {#if r.c.derived?.spell_dc}<small class="muted" title={t('gm.spellDc')}>{t('card.dc', { dc: r.c.derived.spell_dc })}</small>{/if}
               </span>
               <small class="xp muted">{xpLabel(r.c)}</small>
             </div>
@@ -210,15 +211,15 @@
         {/each}
       </ul>
       <footer>
-        <span class="muted">{selected.length ? `${selected.length} selected` : 'All PCs'}</span>
+        <span class="muted">{selected.length ? t('gm.selected', { n: selected.length }) : t('gm.allPcs')}</span>
         <button class="btn small primary" onclick={requestRoll} disabled={!targets.some((r) => r.tokenId)}
-          title="Ask a check or a save (Shift+G on the map)">🎲 Request roll</button>
+          title={t('gm.requestTitle')}>🎲 {t('gm.request')}</button>
         <button class="btn small" onclick={() => (store.awardFor = { characterIds: targets.map((r) => r.c.id), xp: 0 })}
-          title="XP, levels, coins and items">🏆 Award</button>
+          title={t('gm.awardTitle')}>🏆 {t('gm.award')}</button>
         <button class="btn small" onclick={() => store.send({ type: 'game.pause', paused: !store.paused })}
-          title="Pause: players see it and cannot move tokens (Ctrl+Shift+P)">{store.paused ? '▶ Resume' : '⏸ Pause'}</button>
-        <button class="btn small" onclick={() => rest('short')} title="Short rest for these characters">Short rest</button>
-        <button class="btn small" onclick={() => rest('long')} title="Long rest for these characters">Long rest</button>
+          title={t('gm.pauseTitle')}>{store.paused ? `▶ ${t('show.resume')}` : `⏸ ${t('gm.pause')}`}</button>
+        <button class="btn small" onclick={() => rest('short')} title={t('gm.shortRestTitle')}>{t('gm.shortRest')}</button>
+        <button class="btn small" onclick={() => rest('long')} title={t('gm.longRestTitle')}>{t('gm.longRest')}</button>
       </footer>
     {/if}
   {:else if view === 'checklist' && !store.settings.onboarding?.hidden}

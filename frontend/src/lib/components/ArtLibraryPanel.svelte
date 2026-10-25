@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Asset } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { baseName, pickFiles, uploadFile } from '../util/upload'
@@ -72,7 +73,7 @@
   class="library"
   class:dropping
   role="region"
-  aria-label="Art library"
+  aria-label={t('art.title')}
   ondragover={(e) => {
     if (e.dataTransfer?.types.includes('Files')) {
       e.preventDefault()
@@ -89,25 +90,25 @@
   }}
 >
   <div class="row">
-    <input type="search" placeholder="Search name or tag" bind:value={query} aria-label="Search the art library" />
+    <input type="search" placeholder={t('art.search')} bind:value={query} aria-label={t('art.searchAria')} />
     <button class="btn small primary" disabled={!!progress} onclick={async () => upload(await pickFiles())}>
       {progress ? `${progress.done}/${progress.total}` : '+ Upload'}
     </button>
   </div>
   <p class="hint muted">
-    Pictures are stored optimised (WebP, with thumbnails). Drop files here to upload several at once.
-    {#if store.isGm}Drag a picture onto the map: a token, or a map image on the map layer.{/if}
+    {t('art.hint')}
+    {#if store.isGm}{t('art.hintGm')}{/if}
   </p>
 
   {#if folders.length}
-    <div class="chips" role="group" aria-label="Folders">
-      <button class="chip" class:on={folder === null} onclick={() => (folder = null)}>All</button>
+    <div class="chips" role="group" aria-label={t('art.folders')}>
+      <button class="chip" class:on={folder === null} onclick={() => (folder = null)}>{t('art.all')}</button>
       {#each folders as f (f)}<button class="chip" class:on={folder === f} onclick={() => (folder = f)}>📁 {f}</button>{/each}
-      <button class="chip" class:on={folder === ''} onclick={() => (folder = '')}>No folder</button>
+      <button class="chip" class:on={folder === ''} onclick={() => (folder = '')}>{t('art.noFolder')}</button>
     </div>
   {/if}
   {#if tags.length}
-    <div class="chips" role="group" aria-label="Tags">
+    <div class="chips" role="group" aria-label={t('art.tags')}>
       {#each tags as t (t)}<button class="chip tag" class:on={tag === t} onclick={() => (tag = tag === t ? null : t)}>#{t}</button>{/each}
     </div>
   {/if}
@@ -127,7 +128,7 @@
         <span>{a.name}</span>
       </button>
     {:else}
-      <p class="muted empty">{store.assets.length ? 'Nothing matches.' : 'Your library is empty: upload some pictures.'}</p>
+      <p class="muted empty">{store.assets.length ? t('art.noMatch') : t('art.empty')}</p>
     {/each}
   </div>
 
@@ -135,14 +136,14 @@
     <div class="details">
       <img src={selected.thumb ?? selected.url} alt="" />
       <div class="fields">
-        <input bind:value={draft.name} maxlength="120" aria-label="Picture name" onchange={save} />
-        <input bind:value={draft.folder} maxlength="120" placeholder="Folder" aria-label="Folder" list="asset-folders" onchange={save} />
+        <input bind:value={draft.name} maxlength="120" aria-label={t('art.pictureName')} onchange={save} />
+        <input bind:value={draft.folder} maxlength="120" placeholder={t('art.folder')} aria-label={t('art.folder')} list="asset-folders" onchange={save} />
         <datalist id="asset-folders">{#each folders as f (f)}<option value={f}></option>{/each}</datalist>
-        <input bind:value={draft.tags} placeholder="Tags, comma separated" aria-label="Tags" onchange={save} />
+        <input bind:value={draft.tags} placeholder={t('art.tagsPlaceholder')} aria-label={t('art.tags')} onchange={save} />
         <div class="row">
           <span class="muted small">{selected.width}×{selected.height}</span>
           <span class="spacer"></span>
-          <button class="btn small danger" onclick={remove}>Remove</button>
+          <button class="btn small danger" onclick={remove}>{t('common.remove')}</button>
         </div>
       </div>
     </div>

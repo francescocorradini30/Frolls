@@ -12,4 +12,6 @@ export const common = {
   'common.search': 'Search',
   'common.none': 'None',
   'common.name': 'Name',
+  'common.restore': 'Restore',
+  'common.archive': 'Archive',
 }

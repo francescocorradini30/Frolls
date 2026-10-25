@@ -14,4 +14,6 @@ export const common: typeof en = {
   'common.search': 'Cerca',
   'common.none': 'Nessuno',
   'common.name': 'Nome',
+  'common.restore': 'Ripristina',
+  'common.archive': 'Archivia',
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // GM: build an encounter against the party's XP budget (SRD 5.2.1), save it, place it
   // hidden on the map and reveal it into combat.
   import type { Encounter } from '../net/protocol'
@@ -24,7 +25,7 @@
 
   type Monster = Encounter['monsters'][number]
   const saved = $derived((store.game?.settings.encounters as Encounter[] | undefined) ?? [])
-  let draft = $state<Encounter>({ id: uid(), name: 'New encounter', monsters: [] })
+  let draft = $state<Encounter>({ id: uid(), name: t('enc.new'), monsters: [] })
   let query = $state('')
   let cr = $state('')
   let out = $state<string[]>([])
@@ -38,7 +39,7 @@
   const total = $derived(draft.monsters.reduce((s, m) => s + crXp(m.cr) * m.count, 0))
   const partyLevel = $derived(levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : 1)
   const difficulty = $derived(
-    !draft.monsters.length ? '' : total > budget[2] ? 'Beyond high' : total > budget[1] ? 'High' : total > budget[0] ? 'Moderate' : 'Low',
+    !draft.monsters.length ? '' : total > budget[2] ? t('enc.beyondHigh') : total > budget[1] ? t('enc.high') : total > budget[0] ? t('enc.moderate') : t('enc.low'),
   )
   const isSaved = $derived(saved.some((e) => e.id === draft.id))
   const placed = $derived.by(() => {
@@ -73,7 +74,7 @@
   }
 
   function fresh() {
-    draft = { id: uid(), name: 'New encounter', monsters: [] }
+    draft = { id: uid(), name: t('enc.new'), monsters: [] }
   }
 
   function save() {
@@ -87,7 +88,7 @@
   }
 
   async function remove() {
-    if (isSaved && (await ui.confirm(`Delete "${draft.name}"?`, { ok: 'Delete', danger: true }))) {
+    if (isSaved && (await ui.confirm(t('handout.deleteConfirm', { name: draft.name }), { ok: t('common.delete'), danger: true }))) {
       store.send({ type: 'encounter.delete', id: draft.id })
       fresh()
     }
@@ -104,33 +105,33 @@
 
 <div class="enc">
   <div class="saved">
-    <select aria-label="Saved encounters" value={isSaved ? draft.id : ''}
+    <select aria-label={t('enc.saved')} value={isSaved ? draft.id : ''}
       onchange={(e) => { const f = saved.find((x) => x.id === e.currentTarget.value); if (f) load(f); else fresh() }}>
-      <option value="">+ New encounter</option>
+      <option value="">+ {t('enc.new')}</option>
       {#each saved as e (e.id)}<option value={e.id}>{e.name}</option>{/each}
     </select>
-    {#if isSaved}<button class="icon" title="Delete this encounter" aria-label="Delete encounter" onclick={remove}>🗑</button>{/if}
+    {#if isSaved}<button class="icon" title={t('enc.deleteTitle')} aria-label={t('enc.delete')} onclick={remove}>🗑</button>{/if}
   </div>
-  <input class="name" bind:value={draft.name} aria-label="Encounter name" />
+  <input class="name" bind:value={draft.name} aria-label={t('enc.name')} />
 
   <div class="party">
     {#each party as c (c.id)}
       <button class:off={out.includes(c.id)} onclick={() => (out = out.includes(c.id) ? out.filter((x) => x !== c.id) : [...out, c.id])}
-        title="Count this character">{c.name} <small>{c.sheet?.level}</small></button>
+        title={t('enc.count')}>{c.name} <small>{c.sheet?.level}</small></button>
     {:else}
-      <span class="muted">No player characters: budgets need a party.</span>
+      <span class="muted">{t('enc.noParty')}</span>
     {/each}
   </div>
 
-  <div class="meter" aria-label="Encounter difficulty">
+  <div class="meter" aria-label={t('enc.difficulty')}>
     <div class="track">
       <span class="fill" class:over={total > budget[2]} style:width={pct(total)}></span>
-      <i style:left={pct(budget[0])} title="Low {budget[0]} XP"></i>
-      <i style:left={pct(budget[1])} title="Moderate {budget[1]} XP"></i>
+      <i style:left={pct(budget[0])} title={t('enc.lowXp', { xp: budget[0] })}></i>
+      <i style:left={pct(budget[1])} title={t('enc.moderateXp', { xp: budget[1] })}></i>
     </div>
     <div class="legend">
-      <span><b data-testid="encounter-xp">{total}</b> XP{difficulty ? ` · ${difficulty}` : ''}</span>
-      <span class="muted">Low {budget[0]} · Mod {budget[1]} · High {budget[2]}</span>
+      <span><b data-testid="encounter-xp">{total}</b> {t('enc.xp')}{difficulty ? ` · ${difficulty}` : ''}</span>
+      <span class="muted">{t('enc.legend', { low: budget[0], mod: budget[1], high: budget[2] })}</span>
     </div>
   </div>
 
@@ -138,39 +139,39 @@
     {#each draft.monsters as m (m.key)}
       <li>
         <span class="mname">{m.name}</span>
-        <small class="muted" class:warn={crValue(m.cr) > partyLevel} title={crValue(m.cr) > partyLevel ? 'CR above the party level: deadly alone' : ''}>CR {m.cr}</small>
-        <button class="step" aria-label="One less" onclick={() => setCount(m, m.count - 1)}>−</button>
+        <small class="muted" class:warn={crValue(m.cr) > partyLevel} title={crValue(m.cr) > partyLevel ? t('enc.crWarn') : ''}>{t('enc.cr', { cr: m.cr ?? '' })}</small>
+        <button class="step" aria-label={t('enc.less')} onclick={() => setCount(m, m.count - 1)}>−</button>
         <b>{m.count}</b>
-        <button class="step" aria-label="One more" onclick={() => setCount(m, m.count + 1)}>+</button>
+        <button class="step" aria-label={t('enc.more')} onclick={() => setCount(m, m.count + 1)}>+</button>
         <small class="muted xp">{crXp(m.cr) * m.count}</small>
       </li>
     {:else}
-      <li class="muted">Search monsters below and add them.</li>
+      <li class="muted">{t('enc.emptyList')}</li>
     {/each}
   </ul>
 
   <div class="search">
-    <input bind:value={query} placeholder="Search monsters" aria-label="Search monsters" onkeydown={(e) => e.key === 'Enter' && search()} />
-    <select bind:value={cr} aria-label="CR" onchange={search}>
-      <option value="">Any CR</option>
-      {#each CRS as c (c)}<option value={c}>CR {c}</option>{/each}
+    <input bind:value={query} placeholder={t('enc.search')} aria-label={t('enc.search')} onkeydown={(e) => e.key === 'Enter' && search()} />
+    <select bind:value={cr} aria-label={t('enc.crLabel')} onchange={search}>
+      <option value="">{t('enc.anyCr')}</option>
+      {#each CRS as c (c)}<option value={c}>{t('enc.cr', { cr: c })}</option>{/each}
     </select>
-    <button class="btn small" onclick={search}>Search</button>
+    <button class="btn small" onclick={search}>{t('common.search')}</button>
   </div>
   <div class="results">
     {#each store.encounterResults as r (r.key)}
-      <button onclick={() => add(r)} title="Add to the encounter">{#if r.homebrew}🏠 {/if}{r.name} <small>CR {r.cr} · {crXp(r.cr)} XP</small></button>
+      <button onclick={() => add(r)} title={t('enc.addTitle')}>{#if r.homebrew}🏠 {/if}{r.name} <small>{t('enc.crXp', { cr: r.cr ?? '', xp: crXp(r.cr) })}</small></button>
     {/each}
   </div>
 
   <footer>
-    <label class="check" title="Place on the GM layer: players don't see them until you reveal"><input type="checkbox" bind:checked={hidden} /> Hidden</label>
-    <button class="btn small" onclick={save} disabled={!draft.monsters.length}>Save</button>
+    <label class="check" title={t('enc.hiddenTitle')}><input type="checkbox" bind:checked={hidden} /> {t('enc.hidden')}</label>
+    <button class="btn small" onclick={save} disabled={!draft.monsters.length}>{t('common.save')}</button>
     <button class="btn small primary" onclick={place} disabled={!draft.monsters.length}
-      >{store.placingEncounter?.id === draft.id ? 'Click the map…' : '📍 Place'}</button>
+      >{store.placingEncounter?.id === draft.id ? t('enc.clickMap') : `📍 ${t('enc.place')}`}</button>
     {#if placed.gm}
       <button class="btn small primary" onclick={() => store.send({ type: 'encounter.reveal', id: draft.id })}
-        title={store.option('encounter_reveal_starts_combat') ? 'Show the monsters and start combat' : 'Show the monsters'}>⚔ Reveal {placed.gm}</button>
+        title={store.option('encounter_reveal_starts_combat') ? t('enc.revealCombat') : t('enc.revealTitle')}>⚔ {t('enc.reveal', { n: placed.gm })}</button>
     {/if}
   </footer>
 </div>

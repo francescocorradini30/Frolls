@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { MapObject } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -43,29 +44,29 @@
   }
 </script>
 
-<Dialog title="Map pin" {onClose}>
+<Dialog title={t('tools.pinAria')} {onClose}>
   {#snippet header()}
-    <strong>{icon} Map pin</strong>
+    <strong>{icon} {t('tools.pinAria')}</strong>
   {/snippet}
-  <label class="field"><span>Title</span><input bind:value={title} maxlength="120" placeholder="The Prancing Pony" /></label>
+  <label class="field"><span>{t('pin.title')}</span><input bind:value={title} maxlength="120" placeholder={t('pin.titlePlaceholder')} /></label>
   <div class="field">
-    <span>Icon</span>
+    <span>{t('pin.icon')}</span>
     <div class="icons">
       {#each ICONS as i (i)}
-        <button class="icon" class:on={icon === i} aria-label={`Icon ${i}`} onclick={() => (icon = i)}>{i}</button>
+        <button class="icon" class:on={icon === i} aria-label={t('pin.iconN', { icon: i })} onclick={() => (icon = i)}>{i}</button>
       {/each}
     </div>
   </div>
-  <div class="field"><span>Colour</span><ColorSwatches value={color} onchange={(c) => (color = c)} /></div>
-  <label class="field"><span>Notes (players see them)</span><textarea rows="4" bind:value={notes}></textarea></label>
-  <label class="field"><span>GM notes (hidden from players)</span><textarea rows="3" bind:value={gmNotes}></textarea></label>
-  <label class="check"><input type="checkbox" bind:checked={visible} /> Players can see this pin</label>
-  <label class="check"><input type="checkbox" bind:checked={showTitle} /> Show the title on the map</label>
+  <div class="field"><span>{t('settings.color')}</span><ColorSwatches value={color} onchange={(c) => (color = c)} /></div>
+  <label class="field"><span>{t('pin.notes')}</span><textarea rows="4" bind:value={notes}></textarea></label>
+  <label class="field"><span>{t('pin.gmNotes')}</span><textarea rows="3" bind:value={gmNotes}></textarea></label>
+  <label class="check"><input type="checkbox" bind:checked={visible} /> {t('pin.visible')}</label>
+  <label class="check"><input type="checkbox" bind:checked={showTitle} /> {t('pin.showTitle')}</label>
   {#snippet actions()}
-    <button class="btn danger" onclick={remove}>Delete</button>
+    <button class="btn danger" onclick={remove}>{t('common.delete')}</button>
     <span class="spacer"></span>
-    <button class="btn" onclick={onClose}>Cancel</button>
-    <button class="btn primary" onclick={save}>Save</button>
+    <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+    <button class="btn primary" onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Dialog>
 

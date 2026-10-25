@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { onMount } from 'svelte'
   import { lastIdentity, newIdentity, type Identity } from '../state/identity'
   import { ui } from '../state/ui.svelte'
@@ -48,50 +49,50 @@
 <div class="backdrop">
   <form class="card" onsubmit={submit}>
     <h1 class="text-gradient">Frolls</h1>
-    <p class="muted">Join the game. Each browser tab is a different player.</p>
+    <p class="muted">{t('join.intro')}</p>
 
     {#if last}
       <button type="button" class="btn primary continue" onclick={() => rejoin(last)}>
-        Continue as <i style:background={last.color}></i> {last.name} ({last.is_gm ? 'GM' : 'Player'})
+        {t('join.continueAs')} <i style:background={last.color}></i> {last.name} ({last.is_gm ? 'GM' : t('join.player')})
       </button>
     {/if}
     {#if offline.length}
       <div class="field">
-        <span>Rejoin as</span>
+        <span>{t('join.rejoinAs')}</span>
         <div class="chips">
           {#each offline as p (p.id)}
-            <button type="button" class="chip" onclick={() => rejoin(p)} title="Come back with this player's characters, macros and cards">
+            <button type="button" class="chip" onclick={() => rejoin(p)} title={t('join.rejoinTitle')}>
               <i style:background={p.color}></i>{p.name}{p.is_gm ? ' (GM)' : ''}
             </button>
           {/each}
         </div>
       </div>
     {/if}
-    {#if last || offline.length}<div class="or muted">or join as someone new</div>{/if}
+    {#if last || offline.length}<div class="or muted">{t('join.orNew')}</div>{/if}
 
     <label class="field">
-      <span>Name</span>
+      <span>{t('common.name')}</span>
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={name} maxlength="60" placeholder="e.g. Aria the Ranger" autofocus={!last} />
+      <input bind:value={name} maxlength="60" placeholder={t('join.namePlaceholder')} autofocus={!last} />
     </label>
 
     <div class="field">
-      <span>Color</span>
+      <span>{t('settings.color')}</span>
       <ColorSwatches value={color} onchange={(c) => (color = c)} />
     </div>
 
     <div class="field">
-      <span>Role</span>
+      <span>{t('join.role')}</span>
       <div class="segmented">
-        <button type="button" class:active={!isGm} onclick={() => (isGm = false)}>Player</button>
-        <button type="button" class:active={isGm} onclick={() => (isGm = true)}>Game Master</button>
+        <button type="button" class:active={!isGm} onclick={() => (isGm = false)}>{t('join.player')}</button>
+        <button type="button" class:active={isGm} onclick={() => (isGm = true)}>{t('join.gm')}</button>
       </div>
-      {#if gmOnline}<small class="muted">GM at the table: {gmOnline.name}. One GM per game is usually enough.</small>{/if}
+      {#if gmOnline}<small class="muted">{t('join.gmOnline', { name: gmOnline.name })}</small>{/if}
     </div>
 
-    <button class="btn primary" type="submit" disabled={!name.trim()}>Join</button>
+    <button class="btn primary" type="submit" disabled={!name.trim()}>{t('join.join')}</button>
     <footer class="muted">
-      <button type="button" class="link" onclick={() => (ui.creditsOpen = true)}>Credits</button>
+      <button type="button" class="link" onclick={() => (ui.creditsOpen = true)}>{t('join.credits')}</button>
       <span>v{__APP_VERSION__}</span>
     </footer>
   </form>

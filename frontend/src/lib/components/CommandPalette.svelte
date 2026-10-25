@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // Ctrl+K: run any command, open a character, search the compendium, or roll dice.
-  import { commands, type Command } from '../commands'
+  import { commands, groupLabel, type Command } from '../commands'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
   import Dialog from './ui/Dialog.svelte'
@@ -21,13 +22,13 @@
 
   /** Subsequence match: every typed letter in order; earlier, tighter matches score higher. */
   function score(text: string, q: string): number {
-    const t = text.toLowerCase()
-    if (t.startsWith(q)) return 1000 - t.length
-    const at = t.indexOf(q)
+    const low = text.toLowerCase()
+    if (low.startsWith(q)) return 1000 - low.length
+    const at = low.indexOf(q)
     if (at >= 0) return 800 - at
     let i = 0
     let gaps = 0
-    for (const ch of t) {
+    for (const ch of low) {
       if (ch === q[i]) i++
       else if (i) gaps++
       if (i === q.length) return 500 - gaps
@@ -43,10 +44,10 @@
       return [...r.map((id) => all.find((c) => c.id === id)).filter((c): c is Command => !!c), ...all.filter((c) => !r.includes(c.id))].slice(0, 12)
     }
     const out: Command[] = []
-    if (q.startsWith('/') || DICE.test(q)) out.push({ id: 'chat', label: `Roll in chat: ${query.trim()}`, group: 'Help', run: () => store.sendChat(query.trim()) })
+    if (q.startsWith('/') || DICE.test(q)) out.push({ id: 'chat', label: t('palette.roll', { text: query.trim() }), group: 'Help', run: () => store.sendChat(query.trim()) })
     if (q.startsWith('m ') || q.startsWith('s ')) {
       const kind = q.startsWith('m ') ? 'monster' : 'spell'
-      out.push({ id: 'compendium', label: `Search ${kind}s: ${q.slice(2)}`, group: 'Panels', run: () => {
+      out.push({ id: 'compendium', label: kind === 'monster' ? t('palette.searchMonsters', { text: q.slice(2) }) : t('palette.searchSpells', { text: q.slice(2) }), group: 'Panels', run: () => {
         ui.openTab('compendium')
         store.searchCompendium(kind, q.slice(2), null, null)
       } })
@@ -54,7 +55,7 @@
     const chars = store.characters
       .filter((c) => !c.archived && score(c.name, q) >= 0)
       .slice(0, 5)
-      .map<Command>((c) => ({ id: `char-${c.id}`, label: `Open ${c.name}`, group: 'Panels', run: () => (store.openCharacterId = c.id) }))
+      .map<Command>((c) => ({ id: `char-${c.id}`, label: t('palette.open', { name: c.name }), group: 'Panels', run: () => (store.openCharacterId = c.id) }))
     const ranked = all
       .map((c) => ({ c, s: score(c.label, q) }))
       .filter((x) => x.s >= 0)
@@ -95,20 +96,20 @@
   }
 </script>
 
-<Dialog title="Command palette" size="md" hideTitle onClose={() => (ui.paletteOpen = false)}>
+<Dialog title={t('palette.title')} size="md" hideTitle onClose={() => (ui.paletteOpen = false)}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input bind:value={query} autofocus placeholder="Type a command, a name, m goblin, 1d20…" aria-label="Command" onkeydown={onKey} />
-  <ul role="listbox" aria-label="Commands">
+  <input bind:value={query} autofocus placeholder={t('palette.placeholder')} aria-label={t('palette.command')} onkeydown={onKey} />
+  <ul role="listbox" aria-label={t('palette.commands')}>
     {#each items as c, i (c.id)}
       <li role="option" aria-selected={i === active}>
         <button class:active={i === active} onmouseenter={() => (active = i)} onclick={() => run(c)}>
-          <span class="group">{c.group}</span>
+          <span class="group">{groupLabel(c.group)}</span>
           <span class="label">{c.label}</span>
           {#if c.keys}<kbd>{c.keys}</kbd>{/if}
         </button>
       </li>
     {:else}
-      <li class="none">Nothing found.</li>
+      <li class="none">{t('palette.none')}</li>
     {/each}
   </ul>
 </Dialog>

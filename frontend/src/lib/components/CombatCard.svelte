@@ -4,6 +4,7 @@
   import { ui } from '../state/ui.svelte'
   import { STATUSES } from '../util/statuses'
   import RollView from './RollView.svelte'
+  import { abilityShort, t } from '../i18n/index.svelte'
 
   let { msg, card }: { msg: ChatMessage; card: CombatCard } = $props()
 
@@ -19,28 +20,26 @@
   const rows = $derived(showAll ? card.rows : card.rows.slice(0, 3))
   const targets = $derived(card.rows.filter((r) => r.token_id))
 
-  const OUTCOME: Record<string, { label: string; cls: string }> = {
-    hit: { label: 'HIT', cls: 'hit' },
-    'critical hit': { label: 'CRIT', cls: 'crit' },
-    miss: { label: 'MISS', cls: 'miss' },
-    'critical miss': { label: 'MISS', cls: 'miss' },
-    rolled: { label: 'ROLLED', cls: 'rolled' },
-    saved: { label: 'SAVED', cls: 'miss' },
-    failed: { label: 'FAILED', cls: 'hit' },
-    passed: { label: 'PASS', cls: 'miss' },
-    pending: { label: 'ROLL', cls: 'pending' },
-    healed: { label: 'HEALED', cls: 'hit' },
-    affected: { label: 'ON', cls: 'rolled' },
-  }
-
-  const ABILITY: Record<string, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' }
+  const OUTCOME = $derived<Record<string, { label: string; cls: string }>>({
+    hit: { label: t('card.hit'), cls: 'hit' },
+    'critical hit': { label: t('card.crit'), cls: 'crit' },
+    miss: { label: t('card.miss'), cls: 'miss' },
+    'critical miss': { label: t('card.miss'), cls: 'miss' },
+    rolled: { label: t('card.rolled'), cls: 'rolled' },
+    saved: { label: t('card.saved'), cls: 'miss' },
+    failed: { label: t('card.failed'), cls: 'hit' },
+    passed: { label: t('card.pass'), cls: 'miss' },
+    pending: { label: t('card.roll'), cls: 'pending' },
+    healed: { label: t('card.healed'), cls: 'hit' },
+    affected: { label: t('card.on'), cls: 'rolled' },
+  })
 
   /** Outcome badge of the whole card: the best result among its targets, or the save counts. */
   const badge = $derived.by(() => {
     if (card.check) {
       const waiting = card.rows.some((r) => r.outcome === 'pending')
-      if (card.group) return { label: `Group ${card.group.success ? '✓' : '✗'} ${card.group.passed}/${card.group.total}`, cls: card.group.success ? 'miss' : 'hit' }
-      return { label: card.check.dc ? `DC ${card.check.dc}` : card.check.mode === 'blind' ? 'BLIND' : 'CHECK', cls: waiting ? 'pending' : 'rolled' }
+      if (card.group) return { label: t('card.group', { mark: card.group.success ? '✓' : '✗', passed: card.group.passed, total: card.group.total }), cls: card.group.success ? 'miss' : 'hit' }
+      return { label: card.check.dc ? t('card.dc', { dc: card.check.dc }) : card.check.mode === 'blind' ? t('card.blind') : t('card.check'), cls: waiting ? 'pending' : 'rolled' }
     }
     if (card.save) {
       const failed = card.rows.filter((r) => r.outcome === 'failed').length
@@ -68,7 +67,7 @@
 
   async function editDamage(r: CardRow) {
     menuFor = null
-    const raw = await ui.ask(`Damage ${r.name} takes from this action`, String(r.taken ?? 0))
+    const raw = await ui.ask(t('card.damageAsk', { name: r.name }), String(r.taken ?? 0))
     const n = Math.round(Number(raw))
     if (raw !== null && Number.isFinite(n) && n >= 0 && r.token_id)
       store.send({ type: 'combat.override', card_id: msg.id, target_id: r.token_id, damage: n })
@@ -85,9 +84,9 @@
   }
 
   const heading = $derived.by(() => {
-    if (card.check) return card.check.mode === 'blind' ? 'Blind roll' : card.check.mode === 'gm' ? 'GM asks (private)' : 'GM asks'
+    if (card.check) return card.check.mode === 'blind' ? t('card.blindRoll') : card.check.mode === 'gm' ? t('card.gmAsksPrivate') : t('card.gmAsks')
     if (!targets.length) return card.actor_name
-    const names = targets.length > 2 ? `${targets.length} targets` : targets.map((r) => r.name).join(', ')
+    const names = targets.length > 2 ? t('card.targets', { n: targets.length }) : targets.map((r) => r.name).join(', ')
     return `${card.actor_name} → ${names}`
   })
 
@@ -123,7 +122,7 @@
 
 <div class="card" class:undone class:hidden={card.hidden}>
   <header>
-    <button class="title" onclick={() => (open = !open)} aria-expanded={open} title="Show the dice">
+    <button class="title" onclick={() => (open = !open)} aria-expanded={open} title={t('card.showDice')}>
       <span class="dot" style:background={msg.color}></span>
       <span class="who">{heading}</span>
       <span class="action">· {card.action}</span>
@@ -131,9 +130,9 @@
     {#if badge}<span class="badge-out {badge.cls}">{badge.label}</span>{/if}
     {#if mine && card.seqs.length}
       {#if undone}
-        <button class="icon" title="Redo" aria-label="Redo" onclick={() => store.redoCard(msg.id)}>↷</button>
+        <button class="icon" title={t('tools.redo')} aria-label={t('tools.redo')} onclick={() => store.redoCard(msg.id)}>↷</button>
       {:else}
-        <button class="icon" title="Undo this action" aria-label="Undo" onclick={() => store.undoCard(msg.id)}>↶</button>
+        <button class="icon" title={t('card.undoAction')} aria-label={t('tools.undo')} onclick={() => store.undoCard(msg.id)}>↶</button>
       {/if}
     {/if}
   </header>
@@ -144,12 +143,12 @@
       {#if r.attack}<span class="hp">{r.attack}</span>{/if}
       {#if r.outcome === 'pending'}
         {#if canRoll(r) && !undone}
-          <button class="rollbtn" title="Roll the saving throw (Shift: advantage, Ctrl: disadvantage)"
+          <button class="rollbtn" title={t('card.rollSave')}
             onclick={(e) => r.token_id && store.rollPending(msg.id, r.token_id, e.shiftKey ? 'advantage' : e.ctrlKey ? 'disadvantage' : 'normal')}
             >🎲 {card.check ? 'Roll' : `${ABILITY[r.save ?? ''] ?? ''} save`}</button
           >
         {:else}
-          <span class="mini pending">⏳ {card.check ? 'waiting' : `${ABILITY[r.save ?? ''] ?? ''} save`}</span>
+          <span class="mini pending">⏳ {card.check ? t('card.waiting') : t('card.save', { ability: abilityShort(r.save ?? '') })}</span>
         {/if}
       {:else if card.check}
         <span class="mini {OUTCOME[r.outcome]?.cls ?? 'rolled'}" data-outcome={r.outcome}
@@ -159,62 +158,62 @@
         <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
       {/if}
       {#if store.isGm && !undone && r.outcome === 'failed' && r.lr}
-        <button class="lr" title="Legendary Resistance: the creature succeeds instead"
+        <button class="lr" title={t('card.lrTitle')}
           onclick={() => r.token_id && store.send({ type: 'combat.legendary_resistance', card_id: msg.id, target_id: r.token_id })}
-          >◆ Resist ({r.lr} left)</button
+          >◆ {t('card.lr', { n: r.lr })}</button
         >
       {/if}
       {#if r.pending_apply}
         <span class="dmg">≈{r.proposed}</span>
         {#if canApply(r) && !undone}
-          <button class="rollbtn" onclick={() => r.token_id && store.send({ type: 'combat.apply_row', card_id: msg.id, target_id: r.token_id })}>Apply</button>
+          <button class="rollbtn" onclick={() => r.token_id && store.send({ type: 'combat.apply_row', card_id: msg.id, target_id: r.token_id })}>{t('card.apply')}</button>
         {:else}
-          <span class="mini pending">waiting for the GM</span>
+          <span class="mini pending">{t('card.waitingGm')}</span>
         {/if}
       {/if}
       {#if store.isGm && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss' || r.taken != null)}
         <span class="gm-menu">
-          <button class="icon small" title="GM: change this result" aria-label="Change result" onclick={() => (menuFor = menuFor === r.token_id ? null : r.token_id)}>⋯</button>
+          <button class="icon small" title={t('card.changeTitle')} aria-label={t('card.change')} onclick={() => (menuFor = menuFor === r.token_id ? null : r.token_id)}>⋯</button>
           {#if menuFor === r.token_id}
             <span class="menu panel">
-              {#if r.taken != null}<button onclick={() => editDamage(r)}>Edit damage</button>{/if}
+              {#if r.taken != null}<button onclick={() => editDamage(r)}>{t('card.editDamage')}</button>{/if}
               {#if card.kind === 'attack' && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss')}
-                <button onclick={() => flip(r)}>{r.outcome === 'miss' ? 'Make it a hit' : 'Make it a miss'}</button>
+                <button onclick={() => flip(r)}>{r.outcome === 'miss' ? t('card.makeHit') : t('card.makeMiss')}</button>
               {/if}
             </span>
           {/if}
         </span>
       {/if}
-      {#if r.healed}<span class="heal">+{r.healed}{r.heal_kind === 'temp' ? ' temp' : ''}</span>{/if}
+      {#if r.healed}<span class="heal">+{r.heal_kind === 'temp' ? t('card.healedTemp', { n: r.healed }) : r.healed}</span>{/if}
       {#if r.effect}<span class="effect">{r.effect}</span>{/if}
       {#if r.total != null && !r.token_id}<span class="num">{r.total}</span>{/if}
       {#if damageText(r)}<span class="dmg" class:applied={r.taken != null}>{damageText(r)}</span>{/if}
       {#if health(r)}<span class="hp">{health(r)}</span>{/if}
       {#each r.added ?? [] as s (s)}<span class="status" title={s}>{icon(s)}</span>{/each}
-      {#if r.conc}<span class="conc" title="Concentration">◎ {r.conc}</span>{/if}
+      {#if r.conc}<span class="conc" title={t('card.concentration')}>◎ {r.conc}</span>{/if}
       {#if mine && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit')}
         {#if adding === r.token_id}
           <form class="extra" onsubmit={(e) => (e.preventDefault(), submitExtra(r))}>
             <!-- svelte-ignore a11y_autofocus -->
-            <input bind:value={extra} placeholder="3d6 piercing" aria-label="Extra damage" autofocus onblur={() => !extra && (adding = null)} />
+            <input bind:value={extra} placeholder={t('card.extraPlaceholder')} aria-label={t('card.extraDamage')} autofocus onblur={() => !extra && (adding = null)} />
           </form>
         {:else}
-          <button class="plus" title="Add damage: Sneak Attack, Smite, Hex… (doubled on a critical)" onclick={() => ((adding = r.token_id), (extra = ''))}>＋ Damage</button>
+          <button class="plus" title={t('card.addDamageTitle')} onclick={() => ((adding = r.token_id), (extra = ''))}>＋ {t('card.damage')}</button>
         {/if}
       {/if}
     </div>
     {#if r.notes?.length}<div class="sub">{r.notes.join(' · ')}</div>{/if}
   {/each}
   {#if card.rows.length > 3 && !showAll}
-    <button class="more" onclick={() => (showAll = true)}>+{card.rows.length - 3} more ▸</button>
+    <button class="more" onclick={() => (showAll = true)}>{t('card.more', { n: card.rows.length - 3 })} ▸</button>
   {/if}
   {#if card.notes?.length}<div class="sub">{card.notes.join(' · ')}</div>{/if}
   {#if card.warnings?.length}<div class="warn">{card.warnings.join(' · ')}</div>{/if}
   {#if store.isGm && waiting.length && !undone}
-    <button class="more" onclick={() => store.rollRest(msg.id)}>Roll the rest ({waiting.length})</button>
+    <button class="more" onclick={() => store.rollRest(msg.id)}>{t('card.rollRest', { n: waiting.length })}</button>
   {/if}
-  {#if card.duration}<div class="sub">Duration: {card.duration}</div>{/if}
-  {#if undone}<div class="sub">Undone by {card.undone_by}</div>{/if}
+  {#if card.duration}<div class="sub">{t('card.duration', { duration: card.duration })}</div>{/if}
+  {#if undone}<div class="sub">{t('card.undoneBy', { name: card.undone_by ?? '' })}</div>{/if}
 
   {#if open}
     <div class="details">
@@ -222,14 +221,14 @@
         {@const d20 = roll(r.d20)}
         {#if d20}
           <div class="label">
-            {card.check ? card.action : card.save ? `${ABILITY[card.save.ability]} save` : 'Attack'}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · DC ${r.dc}` : ''}{r.ac != null ? ` · AC ${r.ac}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
+            {card.check ? card.action : card.save ? t('card.save', { ability: abilityShort(card.save.ability) }) : t('card.attack')}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · ${t('card.dc', { dc: r.dc })}` : ''}{r.ac != null ? ` · ${t('card.ac', { ac: r.ac })}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
           </div>
           <RollView roll={d20} />
         {/if}
         {#each r.damage ?? [] as d, j (j)}
           {@const dr = roll(d.roll)}
           {#if dr}
-            <div class="label">{d.extra ? 'Extra damage' : 'Damage'} {d.type}</div>
+            <div class="label">{d.extra ? t('card.extraDamageType', { type: d.type }) : t('card.damageType', { type: d.type })}</div>
             <RollView roll={dr} />
           {/if}
         {/each}

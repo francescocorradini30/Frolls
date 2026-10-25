@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // Credits and licences: the SRD 5.2 attribution the CC-BY-4.0 licence requires.
   import { ui } from '../state/ui.svelte'
   import Dialog from './ui/Dialog.svelte'
@@ -7,11 +8,11 @@
     ['Svelte', 'MIT'], ['PixiJS', 'MIT'], ['Vite', 'MIT'], ['TypeScript', 'Apache-2.0'],
     ['FastAPI', 'MIT'], ['Starlette', 'BSD-3-Clause'], ['Pydantic', 'MIT'], ['SQLAlchemy', 'MIT'],
     ['Alembic', 'MIT'], ['asyncpg', 'Apache-2.0'], ['Pillow', 'MIT-CMU'], ['Uvicorn', 'BSD-3-Clause'],
-    ['PostgreSQL', 'PostgreSQL Licence'],
+    ['PostgreSQL', 'PostgreSQL License'],
   ]
 </script>
 
-<Dialog title="Credits and licences" size="md" onClose={() => (ui.creditsOpen = false)}>
+<Dialog title={t('credits.title')} size="md" onClose={() => (ui.creditsOpen = false)}>
   <p class="brand">Frolls <span class="muted">v{__APP_VERSION__}</span></p>
   <h4>System Reference Document 5.2</h4>
   <p data-testid="srd-attribution">
@@ -21,14 +22,12 @@
     <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noreferrer">https://creativecommons.org/licenses/by/4.0/legalcode</a>.
   </p>
   <p class="muted">
-    The SRD text was reformatted into structured data (monsters, spells, classes, items) with the help of
-    <a href="https://open5e.com" target="_blank" rel="noreferrer">Open5e</a>, and shortened in places for the interface.
+    {t('credits.open5e')} <a href="https://open5e.com" target="_blank" rel="noreferrer">Open5e</a>.
   </p>
   <p class="muted">
-    Frolls is an independent product compatible with the fifth edition. It is not affiliated with, endorsed or
-    sponsored by Wizards of the Coast.
+    {t('credits.independent')}
   </p>
-  <h4>Open-source software</h4>
+  <h4>{t('credits.software')}</h4>
   <ul>
     {#each LIBRARIES as [name, licence] (name)}<li>{name} <span class="muted">· {licence}</span></li>{/each}
   </ul>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Character, Handout, JournalFolder } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { initials } from '../util/ids'
@@ -129,7 +130,7 @@
       draggable={store.isGm}
       ondragstart={(e) => dragCharacter(e, c)}
       onclick={() => (store.openCharacterId = c.id)}
-      title={store.isGm ? 'Open · drag onto the map to place its token, or onto a folder' : 'Open'}
+      title={store.isGm ? t('journal.openDrag') : t('journal.open')}
     >
       {#if c.avatar}
         <img class="avatar" src={c.avatar} alt="" />
@@ -153,15 +154,15 @@
       draggable={store.isGm}
       ondragstart={(e) => { e.dataTransfer?.setData(HANDOUT_TYPE, h.id); e.dataTransfer!.effectAllowed = 'move' }}
       onclick={() => openHandout(h)}
-      title="Open"
+      title={t('journal.open')}
       data-handout={h.id}
     >
       <span class="avatar initials">📜</span>
       <span class="name">{h.name}</span>
       {#if store.isGm}
-        {#if (h.shared_with ?? []).length}<span class="muted shared" title="Shared">👁 {(h.shared_with ?? []).includes('all') ? 'all' : (h.shared_with ?? []).length}</span>{/if}
+        {#if (h.shared_with ?? []).length}<span class="muted shared" title={t('journal.shared')}>👁 {(h.shared_with ?? []).includes('all') ? t('journal.sharedAll') : (h.shared_with ?? []).length}</span>{/if}
       {:else if !seen.has(h.id)}
-        <span class="unread" title="New"></span>
+        <span class="unread" title={t('journal.new')}></span>
       {/if}
     </button>
   </li>
@@ -172,7 +173,7 @@
   <input
     class="name-input"
     bind:value={nameValue}
-    placeholder="Folder name"
+    placeholder={t('journal.folderName')}
     maxlength="120"
     autofocus
     onkeydown={(e) => {
@@ -198,7 +199,7 @@
         ondragleave={() => dropTarget === f.id && (dropTarget = null)}
         ondrop={(e) => drop(e, f.id)}
       >
-        <button class="toggle" onclick={() => toggle(f.id)} aria-label={collapsed.has(f.id) ? 'Expand' : 'Collapse'}
+        <button class="toggle" onclick={() => toggle(f.id)} aria-label={collapsed.has(f.id) ? t('journal.expand') : t('journal.collapse')}
           >{collapsed.has(f.id) ? '▸' : '▾'}</button
         >
         {#if naming?.mode === 'rename' && naming.id === f.id}
@@ -206,13 +207,13 @@
         {:else}
           <span class="name folder-name">📁 {f.name}</span>
           <span class="actions">
-            <button class="mini" title="New subfolder" onclick={() => startNaming({ mode: 'new', parent: f.id })}
+            <button class="mini" title={t('journal.newSubfolder')} onclick={() => startNaming({ mode: 'new', parent: f.id })}
               >＋</button
             >
-            <button class="mini" title="Rename" onclick={() => startNaming({ mode: 'rename', id: f.id }, f.name)}
+            <button class="mini" title={t('common.rename')} onclick={() => startNaming({ mode: 'rename', id: f.id }, f.name)}
               >✎</button
             >
-            <button class="mini" title="Delete folder (its content moves up)" onclick={() => store.deleteFolder(f.id)}
+            <button class="mini" title={t('journal.deleteFolder')} onclick={() => store.deleteFolder(f.id)}
               >✕</button
             >
           </span>
@@ -232,17 +233,17 @@
 
 <div class="journal">
   <div class="top">
-    <input class="search" type="search" placeholder="Search characters" bind:value={query} aria-label="Search characters" />
+    <input class="search" type="search" placeholder={t('journal.search')} bind:value={query} aria-label={t('journal.search')} />
     {#if store.isGm}
       <div class="buttons">
-        <button class="btn small primary" onclick={() => (store.wizardFor = '')} title="Build a character step by step">+ Character</button>
-        <button class="btn small" onclick={newCharacter} title="An empty journal entry">+ Blank</button>
-        <button class="btn small" onclick={() => (store.openHandoutId = store.createHandout())} title="A picture or text to share with players">+ Handout</button>
-        <button class="btn small" onclick={() => startNaming({ mode: 'new', parent: null })}>+ Folder</button>
+        <button class="btn small primary" onclick={() => (store.wizardFor = '')} title={t('journal.buildTitle')}>{t('check.newCharacter')}</button>
+        <button class="btn small" onclick={newCharacter} title={t('journal.blankTitle')}>{t('journal.blank')}</button>
+        <button class="btn small" onclick={() => (store.openHandoutId = store.createHandout())} title={t('journal.handoutTitle')}>{t('journal.handout')}</button>
+        <button class="btn small" onclick={() => startNaming({ mode: 'new', parent: null })}>{t('journal.folder')}</button>
       </div>
     {:else if store.option('player_creation')}
       <div class="buttons">
-        <button class="btn small primary" onclick={() => (store.wizardFor = '')}>+ Create my character</button>
+        <button class="btn small primary" onclick={() => (store.wizardFor = '')}>{t('journal.createMine')}</button>
       </div>
     {/if}
   </div>
@@ -251,7 +252,7 @@
     <ul class="tree">
       {#each results as c (c.id)}{@render characterRow(c)}{/each}
       {#each handoutResults as h (h.id)}{@render handoutRow(h)}{/each}
-      {#if !results.length && !handoutResults.length}<li class="muted empty">No match.</li>{/if}
+      {#if !results.length && !handoutResults.length}<li class="muted empty">{t('journal.noMatch')}</li>{/if}
     </ul>
   {:else if store.isGm}
     <ul
@@ -267,12 +268,12 @@
       {#each charactersIn(null) as c (c.id)}{@render characterRow(c)}{/each}
       {#each handoutsIn(null) as h (h.id)}{@render handoutRow(h)}{/each}
       {#if !store.characters.length && !store.folders.length}
-        <li class="muted empty">No characters yet. Create one, then drag it onto the map to place its token.</li>
+        <li class="muted empty">{t('journal.emptyGm')}</li>
       {/if}
     </ul>
     {#if archived.length}
       <button class="archived-toggle" onclick={() => (showArchived = !showArchived)}>
-        {showArchived ? '▾' : '▸'} Archived ({archived.length})
+        {showArchived ? '▾' : '▸'} {t('journal.archived', { n: archived.length })}
       </button>
       {#if showArchived}
         <ul class="tree archived">{#each archived as c (c.id)}{@render characterRow(c)}{/each}</ul>
@@ -284,23 +285,23 @@
   {:else}
     <ul class="tree">
       {#each store.characters as c (c.id)}{@render characterRow(c)}{:else}
-        <li class="muted empty">You have no character yet: the GM assigns one to you{store.option('player_creation') ? ', or create your own above' : ''}.</li>
+        <li class="muted empty">{store.option('player_creation') ? t('journal.emptyPlayerCreate') : t('journal.emptyPlayer')}</li>
       {/each}
     </ul>
     {#if !store.characters.some((c) => c.player_id === store.me?.id) && store.claimable.length}
-      <h4 class="section">Characters nobody plays yet</h4>
+      <h4 class="section">{t('journal.claimable')}</h4>
       <ul class="tree" data-testid="claimable">
         {#each store.claimable as c (c.id)}
           <li class="claim">
             {#if c.avatar}<img class="avatar" src={c.avatar} alt="" />{:else}<span class="avatar initials">{initials(c.name)}</span>{/if}
             <span class="name">{c.name}</span>
-            <button class="btn small primary" onclick={() => store.send({ type: 'char.claim', id: c.id })}>Play {c.name}</button>
+            <button class="btn small primary" onclick={() => store.send({ type: 'char.claim', id: c.id })}>{t('journal.play', { name: c.name })}</button>
           </li>
         {/each}
       </ul>
     {/if}
     {#if activeHandouts.length}
-      <h4 class="section">Shared with you</h4>
+      <h4 class="section">{t('journal.sharedWithYou')}</h4>
       <ul class="tree" data-testid="shared-handouts">{#each activeHandouts as h (h.id)}{@render handoutRow(h)}{/each}</ul>
     {/if}
   {/if}

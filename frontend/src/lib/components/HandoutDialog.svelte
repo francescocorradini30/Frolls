@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // A handout: the GM edits it and picks who sees it; a player reads it.
   import type { Handout } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -42,19 +43,19 @@
   }
 </script>
 
-<Dialog title="Handout" size="lg" onClose={close}>
+<Dialog title={t('handout.title')} size="lg" onClose={close}>
   {#snippet header()}
     {#if store.isGm}
-      <input class="title" bind:value={name} onblur={save} maxlength="120" aria-label="Handout name" />
+      <input class="title" bind:value={name} onblur={save} maxlength="120" aria-label={t('handout.name')} />
     {:else}
       <strong class="title">📜 {handout.name}</strong>
     {/if}
   {/snippet}
 
     {#if store.isGm}
-      <div class="share" aria-label="Shared with">
-        <span class="muted">Shared with</span>
-        <button class:active={shared.includes('all')} onclick={() => share('all')}>All players</button>
+      <div class="share" aria-label={t('handout.sharedWith')}>
+        <span class="muted">{t('handout.sharedWith')}</span>
+        <button class:active={shared.includes('all')} onclick={() => share('all')}>{t('handout.allPlayers')}</button>
         {#each players as p (p.id)}
           <button class:active={shared.includes(p.id) || shared.includes('all')} disabled={shared.includes('all')}
             style:--dot={p.color} onclick={() => share(p.id)}>{p.name}</button>
@@ -63,28 +64,28 @@
     {/if}
 
     {#if handout.image}
-      <button class="picture" class:zoom onclick={() => (zoom = !zoom)} title={zoom ? 'Fit' : 'Zoom'}>
+      <button class="picture" class:zoom onclick={() => (zoom = !zoom)} title={zoom ? t('show.fit') : t('show.zoom')}>
         <img src={handout.image} alt={handout.name} />
       </button>
     {/if}
     {#if store.isGm}
       <div class="row">
-        <button class="btn small" onclick={upload}>{handout.image ? 'Change picture' : 'Add picture'}</button>
-        {#if handout.image}<button class="btn small" onclick={() => store.updateHandout(handout.id, { image: null })}>Remove picture</button>{/if}
+        <button class="btn small" onclick={upload}>{handout.image ? t('coll.changePicture') : t('coll.addPicture')}</button>
+        {#if handout.image}<button class="btn small" onclick={() => store.updateHandout(handout.id, { image: null })}>{t('handout.removePicture')}</button>{/if}
       </div>
-      <label>Text the players see
+      <label>{t('handout.text')}
         <textarea rows="6" bind:value={text} onblur={save} maxlength="20000"></textarea>
       </label>
-      <label>GM notes (only you)
+      <label>{t('handout.gmNotes')}
         <textarea rows="3" bind:value={notes} onblur={save} maxlength="20000"></textarea>
       </label>
       <div class="row end">
         <button class="btn small primary" onclick={() => (save(), store.showToPlayers({ handoutId: handout.id }, shared.length && !shared.includes('all') ? shared : null))}
-          title="Open it on the players' screens now (the ones it is shared with, or everyone)">📣 Show to players</button>
+          title={t('handout.showTitle')}>📣 {t('handout.show')}</button>
         <button class="btn small" onclick={() => store.updateHandout(handout.id, { archived: !handout.archived })}
-          >{handout.archived ? 'Restore' : 'Archive'}</button
+          >{handout.archived ? t('common.restore') : t('common.archive')}</button
         >
-        <button class="btn small danger" onclick={async () => (await ui.confirm(`Delete "${handout.name}"?`, { ok: 'Delete', danger: true })) && (store.deleteHandout(handout.id), onClose())}>Delete</button>
+        <button class="btn small danger" onclick={async () => (await ui.confirm(t('handout.deleteConfirm', { name: handout.name }), { ok: t('common.delete'), danger: true })) && (store.deleteHandout(handout.id), onClose())}>{t('common.delete')}</button>
       </div>
     {:else if handout.text.trim()}
       <p class="text">{handout.text}</p>

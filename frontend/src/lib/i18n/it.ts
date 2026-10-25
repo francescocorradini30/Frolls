@@ -2,7 +2,11 @@
 import type { Catalog } from './en'
 import { app } from './it/app'
 import { chat } from './it/chat'
+import { collections } from './it/collections'
 import { common } from './it/common'
+import { dialogs } from './it/dialogs'
+import { gm } from './it/gm'
+import { journal } from './it/journal'
 import { panels } from './it/panels'
 import { rules } from './it/rules'
 import { settings } from './it/settings'
@@ -11,7 +15,11 @@ import { tools } from './it/tools'
 export const it: Catalog = {
   ...app,
   ...chat,
+  ...collections,
   ...common,
+  ...dialogs,
+  ...gm,
+  ...journal,
   ...panels,
   ...rules,
   ...settings,
