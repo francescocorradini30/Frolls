@@ -84,7 +84,6 @@
   function place() {
     save()
     store.placingEncounter = { id: draft.id, layer: hidden ? 'gm' : 'objects' }
-    store.toast('Click the map where the monsters go (Esc cancels)')
   }
 
   async function remove() {

@@ -1056,6 +1056,7 @@ await pl.locator('.bar .slot').first().waitFor({ timeout: 3000 }).catch(() => {}
 check('the action bar shows the attacks of my token', (await pl.locator('.bar .slot').first().textContent().catch(() => ''))?.includes('Battleaxe'))
 await pl.keyboard.press('1')
 check('pressing 1 starts target mode', await pl.evaluate(() => window.__store.targeting?.label === 'Battleaxe'))
+check('target mode shows the mode banner with its keys', (await pl.getByTestId('mode-banner').textContent().catch(() => ''))?.includes('Esc cancel'))
 await pl.screenshot({ path: `${OUT}/pl-targeting.png` })
 const gobAt = await toClient(pl, 1575, 1645)
 await pl.mouse.move(gobAt.x, gobAt.y)
@@ -1254,6 +1255,9 @@ await gm.waitForFunction(() => window.__store.chat.findLast((m) => m.roll?.card?
 check('a blind check never reaches the player', await pl.evaluate(() => !window.__store.chat.some((m) => m.roll?.card?.check?.mode === 'blind')))
 
 // Awards: XP advancement gates Level up; the GM's award unlocks it.
+await pl.evaluate(() => window.__store.send({ type: 'party.award', character_ids: ['x'], xp: 1 }))
+await pl.locator('.toast.error').first().waitFor({ timeout: 3000 }).catch(() => {})
+check('a server error shows as an error toast', (await pl.locator('.toast.error').count()) >= 1)
 await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'xp' } }))
 await gm.evaluate((id) => { window.__store.awardFor = { characterIds: [id], xp: 300 } }, miraId)
 const award = gm.getByRole('dialog', { name: 'Award' })

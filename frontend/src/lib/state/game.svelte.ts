@@ -143,9 +143,14 @@ export interface EngineEvents {
 
 type Listeners = { [K in keyof EngineEvents]: Set<EngineEvents[K]> }
 
+export type ToastKind = 'info' | 'success' | 'error'
+
 export interface Toast {
   id: number
   text: string
+  kind: ToastKind
+  /** How many times the same message came in a row. */
+  count: number
 }
 
 export interface DrawStyle {
@@ -369,10 +374,20 @@ export class GameStore {
     for (const fn of this.listeners[event]) (fn as (...a: unknown[]) => void)(...args)
   }
 
-  toast(text: string): void {
+  /** A short message: errors stay longer; the same message again counts up instead of stacking. */
+  toast(text: string, kind: ToastKind = 'info'): void {
+    const same = this.toasts.find((t) => t.text === text && t.kind === kind)
+    if (same) {
+      same.count++
+      return
+    }
     const id = ++this.toastSeq
-    this.toasts.push({ id, text })
-    setTimeout(() => (this.toasts = this.toasts.filter((t) => t.id !== id)), 4000)
+    this.toasts.push({ id, text, kind, count: 1 })
+    setTimeout(() => this.dismissToast(id), kind === 'error' ? 6000 : 4000)
+  }
+
+  dismissToast(id: number): void {
+    this.toasts = this.toasts.filter((t) => t.id !== id)
   }
 
   // --- Incoming ---------------------------------------------------------------
@@ -502,6 +517,8 @@ export class GameStore {
         if (msg.page_id === this.page?.id) this.emit('ping', msg)
         break
       case 'error':
+        this.toast(msg.detail, 'error')
+        break
       case 'notice':
         this.toast(msg.detail)
         break
@@ -546,7 +563,7 @@ export class GameStore {
         this.homebrew = msg.entries
         break
       case 'homebrew.saved':
-        this.toast('Saved to homebrew')
+        this.toast('Saved to homebrew', 'success')
         break
       case 'char.built':
         this.wizardFor = null
@@ -591,8 +608,8 @@ export class GameStore {
         if (msg.rid) this.pendingChats.delete(msg.rid)
         if (!pending) break
         if (msg.target) {
+          // The mode banner explains what to do.
           this.targetPick = pending
-          this.toast('Click the target token (Esc to cancel)')
         } else {
           this.queryPrompt = { ...pending, queries: msg.queries }
         }
@@ -873,7 +890,7 @@ export class GameStore {
         })
       } else if (name === 'award') {
         // !award <xp> <character,ids>
-        if (!this.isGm) this.toast('Only the GM hands out rewards')
+        if (!this.isGm) this.toast('Only the GM hands out rewards', 'error')
         else this.awardFor = { xp: Number(args[0]) || 0, characterIds: (args[1] ?? '').split(',').filter(Boolean) }
       } else if (name === 'deathsave') {
         this.sheetRoll(args[0], 'death_save')
@@ -1130,7 +1147,7 @@ export class GameStore {
       const res = await fetch(`/api/compendium/catalog?v=${encodeURIComponent(this.catalogV)}`)
       if (res.ok) this.catalog = (await res.json()) as CompendiumCatalog
     } catch {
-      this.toast('Could not load the classes and species')
+      this.toast('Could not load the classes and species', 'error')
     }
   }
 

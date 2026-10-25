@@ -8,6 +8,7 @@
   import Sidebar from './lib/components/Sidebar.svelte'
   import Toasts from './lib/components/Toasts.svelte'
   import ShowOverlay from './lib/components/ShowOverlay.svelte'
+  import ModeBanner from './lib/components/ModeBanner.svelte'
   import ConfirmHost from './lib/components/ui/ConfirmHost.svelte'
   import Toolbar from './lib/components/Toolbar.svelte'
   import TopBar from './lib/components/TopBar.svelte'
@@ -141,6 +142,7 @@
       <QueryDialog pending={store.queryPrompt} />
     {/key}
   {/if}
+  <ModeBanner />
   <ShowOverlay />
   <ConfirmHost />
   <Toasts />
