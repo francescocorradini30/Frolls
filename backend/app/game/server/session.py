@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import auth, compendium
+from app import __version__, auth, compendium
 from app.config import settings
 from app.db import session_scope
 from app.game import options, units
@@ -126,6 +126,7 @@ class SessionMixin(ServerBase):
         conn.send(
             {
                 "type": "welcome",
+                "version": __version__,
                 "you": player_dict(player, True, private=True),
                 "game": self._game_for(player),
                 "players": [player_dict(pl, pl.id in online) for pl in self.players.values()],

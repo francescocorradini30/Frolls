@@ -104,6 +104,7 @@
     <div class="about">
       <button type="button" class="btn small" onclick={() => (ui.shortcutsOpen = true)}>⌨ Shortcuts (?)</button>
       <button type="button" class="btn small" onclick={() => (ui.creditsOpen = true)}>Credits & licences</button>
+      <span class="version muted">Frolls v{__APP_VERSION__}</span>
     </div>
     <button type="button" class="btn danger leave"
       onclick={async () => (await ui.confirm(`Leave the game? You can come back as ${store.me?.name ?? 'yourself'} from the join screen.`, { ok: 'Leave', danger: true })) && onLeave()}
@@ -116,6 +117,11 @@
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .version {
+    align-self: center;
+    margin-left: auto;
+    font-size: 0.8rem;
   }
   .leave {
     margin-top: 12px;

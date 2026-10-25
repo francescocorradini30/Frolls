@@ -1087,6 +1087,8 @@ export type HpChange = 'damage' | 'healing' | 'temp'
 export type ServerMessage = { seq?: number } & (
   | {
       type: 'welcome'
+      /** Server version: differs from the client's after a publish until the page reloads. */
+      version: string
       you: Player
       game: GameState
       players: Player[]

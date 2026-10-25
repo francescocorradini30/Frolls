@@ -103,7 +103,11 @@
   {/if}
 
   <div class="right">
-    <span class="status" data-status={store.status}>{statusLabel[store.status]}</span>
+    {#if store.serverVersion !== __APP_VERSION__}
+      <button class="btn small primary" onclick={() => location.reload()}
+        title={`Frolls ${store.serverVersion} is out (this page runs ${__APP_VERSION__})`}>Update · reload</button>
+    {/if}
+    <span class="status" data-status={store.status} title={`Frolls v${__APP_VERSION__}`}>{statusLabel[store.status]}</span>
     {#if store.me}
       <span class="me">
         <i style:background={store.me.color}></i>

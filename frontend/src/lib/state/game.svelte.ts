@@ -243,6 +243,8 @@ export class GameStore {
   wizardFor = $state<string | null>(null)
   catalog = $state<CompendiumCatalog | null>(null)
   catalogV = ''
+  /** Version the server runs; set from welcome. */
+  serverVersion = $state(__APP_VERSION__)
   buildPreview = $state<BuildPreview | null>(null)
   /** Answer to the wizard's Quick build: the build with every choice filled. */
   quickBuild = $state<BuildPreview | null>(null)
@@ -422,6 +424,7 @@ export class GameStore {
         this.me = msg.you
         this.options = msg.options
         this.catalogV = msg.catalog_v
+        this.serverVersion = msg.version
         this.homebrew = msg.homebrew ?? []
         this.game = msg.game
         this.emit('turn')

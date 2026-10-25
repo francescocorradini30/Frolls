@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from starlette.testclient import WebSocketTestSession
 
+from app import __version__
 from app.api import assets
 from app.game.server import server
 
@@ -59,6 +60,7 @@ def test_welcome_creates_default_page(client: TestClient) -> None:
     with client.websocket_connect(WS) as ws:
         state = join(ws, "gm", "Master", gm=True)
         assert len(state["welcome"]["pages"]) == 1
+        assert state["welcome"]["version"] == __version__
         assert state["snapshot"]["objects"] == []
 
 
