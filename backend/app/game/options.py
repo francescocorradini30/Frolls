@@ -9,6 +9,8 @@ their defaults. A new switch is one `Option` here; the code that uses it reads
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.i18n import tr
+
 Kind = Literal["bool", "choice", "int"]
 
 
@@ -35,15 +37,15 @@ class Option:
             isinstance(value, int) and not isinstance(value, bool) and self.min <= value <= self.max
         )
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self, locale: str | None = None) -> dict[str, Any]:
         return {
             "key": self.key,
-            "section": self.section,
-            "label": self.label,
-            "help": self.help,
+            "section": tr(locale, self.section),
+            "label": tr(locale, self.label),
+            "help": tr(locale, self.help),
             "default": self.default,
             "kind": self.kind,
-            "choices": [list(c) for c in self.choices],
+            "choices": [[value, tr(locale, label)] for value, label in self.choices],
             "min": self.min,
             "max": self.max,
         }
@@ -296,7 +298,7 @@ def validate(patch: dict[str, Any]) -> str | None:
     return None
 
 
-def catalog() -> list[dict[str, Any]]:
-    """The options for the client, grouped by section in panel order."""
+def catalog(locale: str | None = None) -> list[dict[str, Any]]:
+    """The options for the client in its language, grouped by section in panel order."""
     ordered = sorted(CATALOG, key=lambda o: SECTIONS.index(o.section))
-    return [o.as_dict() for o in ordered]
+    return [o.as_dict(locale) for o in ordered]

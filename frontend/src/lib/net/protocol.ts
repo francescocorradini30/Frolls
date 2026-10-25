@@ -1087,6 +1087,7 @@ export type HpChange = 'damage' | 'healing' | 'temp'
 
 /** Every server message carries `seq`: the last committed event when it was sent. */
 export type ServerMessage = { seq?: number } & (
+  | { type: 'options'; options: GameOption[] }
   | {
       type: 'welcome'
       /** Server version: differs from the client's after a publish until the page reloads. */

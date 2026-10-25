@@ -416,6 +416,9 @@ export class GameStore {
   private receive(msg: ServerMessage): void {
     if (msg.seq !== undefined) this.lastSeq = msg.seq
     switch (msg.type) {
+      case 'options':
+        this.options = msg.options
+        break
       case 'welcome':
         // The server may hand back an existing player with the same name.
         if (this.identity && this.identity.id !== msg.you.id) {

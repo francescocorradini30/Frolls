@@ -7,8 +7,9 @@ from __future__ import annotations
 from typing import Any
 
 from app.i18n.it import IT
+from app.i18n.it_options import IT_OPTIONS
 
-CATALOGS: dict[str, dict[str, str]] = {"it": IT}
+CATALOGS: dict[str, dict[str, str]] = {"it": {**IT, **IT_OPTIONS}}
 
 
 def tr(locale: str | None, text: str, **params: Any) -> str:

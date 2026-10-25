@@ -148,7 +148,7 @@ class SessionMixin(ServerBase):
                 # append: `chat` holds only the messages missed while disconnected.
                 "chat_mode": "replace" if new_chat is None else "append",
                 "resumed": resume is not None,
-                "options": options.catalog(),
+                "options": options.catalog(conn.locale),
                 "catalog_v": compendium.catalog_version(),
                 "homebrew": self._homebrew_for(player),
             }
@@ -227,6 +227,9 @@ class SessionMixin(ServerBase):
             await s.execute(update(Player).where(Player.id == player.id).values(**values))
         for k, v in values.items():
             setattr(player, k, v)
+        if msg.settings is not None and msg.settings.locale:
+            # The rules panel is drawn from the catalog: send it again in the new language.
+            conn.send({"type": "options", "options": options.catalog(msg.settings.locale)})
         # Settings are private and already applied by the client: only name/colour are news.
         if values.keys() - {"settings"}:
             self._broadcast_players()

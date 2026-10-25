@@ -52,3 +52,24 @@ def test_errors_reach_the_player_in_their_language(client: TestClient) -> None:
         while (msg := ws.receive_json())["type"] != "error":
             pass
         assert msg["detail"] == "Uso: /em azione"
+
+
+def test_every_game_option_has_an_italian_text() -> None:
+    from app.game.options import CATALOG, SECTIONS
+    from app.i18n.it_options import IT_OPTIONS
+
+    texts = set(SECTIONS)
+    for o in CATALOG:
+        texts |= {o.label, o.help, *(c for _, c in o.choices)}
+    assert texts - IT_OPTIONS.keys() == set()
+
+
+def test_changing_language_sends_the_options_again(client: TestClient) -> None:
+    with client.websocket_connect(WS) as ws:
+        join(ws, "it2", "Bea")
+        ws.send_json({"type": "player.update", "settings": {"locale": "it"}})
+        while (msg := ws.receive_json())["type"] != "options":
+            pass
+        flanking = next(o for o in msg["options"] if o["key"] == "flanking")
+        assert flanking["label"] == "Fiancheggiamento"
+        assert flanking["section"] == "Regole della casa"
