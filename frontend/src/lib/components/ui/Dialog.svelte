@@ -12,6 +12,7 @@
     width,
     onClose,
     onkey,
+    onBlankDblClick,
     closeOnBackdrop = true,
     hideTitle = false,
     children,
@@ -25,6 +26,8 @@
     onClose: () => void
     /** The dialog's own keys, before Escape and Tab are handled. */
     onkey?: (e: KeyboardEvent) => void
+    /** A double click on an empty spot of the window (not on a control or on text). */
+    onBlankDblClick?: () => void
     closeOnBackdrop?: boolean
     hideTitle?: boolean
     children: Snippet
@@ -50,6 +53,30 @@
     return [...box.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
       (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
     )
+  }
+
+  /** True when the pointer is on nothing the user could mean: no control, no text under it. */
+  function isBlank(e: MouseEvent): boolean {
+    const el = e.target as HTMLElement
+    if (el.closest('input, textarea, select, button, a, label, img, [contenteditable], [role=button], [tabindex]:not([tabindex="-1"])')) return false
+    const range = document.createRange()
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue
+      range.selectNodeContents(node)
+      for (const r of range.getClientRects()) {
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return false
+      }
+    }
+    return true
+  }
+
+  // The second press of a double click on a blank spot would select nearby text.
+  function onMouseDown(e: MouseEvent) {
+    if (onBlankDblClick && e.detail > 1 && isBlank(e)) e.preventDefault()
+  }
+
+  function onDblClick(e: MouseEvent) {
+    if (onBlankDblClick && isBlank(e)) onBlankDblClick()
   }
 
   function onKey(e: KeyboardEvent) {
@@ -80,6 +107,7 @@
 <div class="backdrop" role="presentation" style:z-index="calc(var(--z-dialog) + {ui.depth(id) * 10})"
   onclick={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose()}>
   <div bind:this={box} class="dialog panel {size}" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={onKey}
+    onmousedown={onMouseDown} ondblclick={onDblClick}
     style:width={width ? `${width}px` : undefined}>
     {#if !hideTitle || header}
       <header>

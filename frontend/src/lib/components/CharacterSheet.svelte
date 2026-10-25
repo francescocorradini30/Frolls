@@ -9,6 +9,7 @@
   import SheetPlay from './SheetPlay.svelte'
   import StatBlock from './StatBlock.svelte'
   import Dialog from './ui/Dialog.svelte'
+  import MiniWindow from './ui/MiniWindow.svelte'
 
   let { character, onClose }: { character: Character; onClose: () => void } = $props()
 
@@ -27,6 +28,8 @@
   let uploading = $state(false)
   let confirmDelete = $state(false)
   let tab = $state<'sheet' | 'bio'>(start.sheet ? 'sheet' : 'bio')
+  /** Double click on a blank spot: shrink to a movable chip; the form keeps its edits. */
+  let minimized = $state(false)
 
   let levelUp = $state(false)
   let levelClass = $state(start.sheet?.build?.classes?.[0]?.key ?? '')
@@ -151,7 +154,22 @@
   }
 </script>
 
-<Dialog title={t('cs.title')} width={tab === 'sheet' && character.sheet ? 980 : 560} {onClose} onkey={onKey}>
+{#if minimized}
+<MiniWindow label={t('mini.open', { name })} storeKey="frolls.sheetChip" onRestore={() => (minimized = false)} {onClose}>
+  {#if avatar}
+    <img class="avatar small" src={avatar} alt="" />
+  {:else}
+    <span class="avatar small initials">{initials(name)}</span>
+  {/if}
+  <strong class="chip-name">{name}</strong>
+  {#if character.sheet?.hp}
+    {@const hp = character.sheet.hp}
+    <span class="chip-hp" title={t('mini.hp')}>{hp.current}/{hp.max}{#if hp.temp} +{hp.temp}{/if}</span>
+  {/if}
+</MiniWindow>
+{:else}
+<Dialog title={t('cs.title')} width={tab === 'sheet' && character.sheet ? 980 : 560} {onClose} onkey={onKey}
+  onBlankDblClick={() => (minimized = true)}>
   {#snippet header()}
     <div class="identity">
       {#if avatar}
@@ -357,8 +375,25 @@
     {/if}
   {/snippet}
 </Dialog>
+{/if}
 
 <style>
+  .avatar.small {
+    width: 28px;
+    height: 28px;
+    font-size: 0.7rem;
+  }
+  .chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip-hp {
+    font-size: 0.75rem;
+    color: var(--success);
+    font-variant-numeric: tabular-nums;
+  }
   .btn.ready {
     border-color: var(--success);
     box-shadow: 0 0 10px var(--success);
