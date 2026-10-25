@@ -27,6 +27,7 @@ from app.game.server.base import (
     _rng,
     _tags,
 )
+from app.i18n import L
 from app.models import (
     Asset,
     Character,
@@ -211,7 +212,7 @@ class WorldMixin(ServerBase):
             raise GameError("not in the compendium")
         data = sheet.model_dump()
         if any(s["name"] == item["name"] for s in data["spells"]):
-            raise GameError("{name} already has {name2}", name=character.name, name2=item['name'])
+            raise GameError("{name} already has {name2}", name=character.name, name2=item["name"])
         spell = {**item["spell"], "id": str(uuid.uuid4())}
         data["spells"].append(spell)
         data = Sheet.model_validate(data).model_dump()
@@ -246,7 +247,7 @@ class WorldMixin(ServerBase):
         if any(
             t.name.casefold() == name.casefold() and t.id != table_id for t in self.tables.values()
         ):
-            raise GameError("there is already a table named \"{name}\"", name=name)
+            raise GameError('there is already a table named "{name}"', name=name)
         return name
 
     def _send_tables(self, upsert: list[RollableTable], removed: list[str]) -> None:
@@ -317,8 +318,9 @@ class WorldMixin(ServerBase):
                 continue
             side = _rng.randrange(len(sides)) if msg.side is None else msg.side
             if side >= len(sides):
-                raise GameError("{value} has only {sides} sides",
-                    value=_describe([obj]), sides=len(sides))
+                raise GameError(
+                    "{value} has only {sides} sides", value=_describe([obj]), sides=len(sides)
+                )
             patches.append(p.ObjectPatch(id=obj.id, props={"side": side, "image": sides[side]}))
         if patches:
             await self.on_obj_update(conn, p.ObjectUpdate(type="obj.update", patches=patches))
@@ -478,7 +480,12 @@ class WorldMixin(ServerBase):
             _rng.shuffle(pile)
             summary = f"{'recalled and ' if msg.action == 'recall' else ''}shuffled {name}"
             await self._save_deck(deck, {"pile": pile, "hands": hands}, msg.type, summary)
-            await self._card_chat(player, summary)
+            await self._card_chat(
+                player,
+                L("recalled and shuffled {deck}", deck=name)
+                if msg.action == "recall"
+                else L("shuffled {deck}", deck=name),
+            )
             return
 
         if msg.action == "draw":
@@ -506,7 +513,15 @@ class WorldMixin(ServerBase):
                 msg.type,
                 summary,
             )
-            await self._card_chat(player, summary)
+            chat_cards = L("1 card") if msg.count == 1 else L("{n} cards", n=msg.count)
+            await self._card_chat(
+                player,
+                L("drew {cards} from {deck}", cards=chat_cards, deck=name)
+                if to == player.id
+                else L(
+                    "dealt {cards} from {deck} to {name}", cards=chat_cards, deck=name, name=who
+                ),
+            )
             return
 
         if msg.action == "play":
@@ -520,8 +535,9 @@ class WorldMixin(ServerBase):
             else:
                 self._require_gm(conn)
                 if len(deck.pile) < msg.count:
-                    raise GameError("{name} has only {pile} cards left",
-                        name=name, pile=len(deck.pile))
+                    raise GameError(
+                        "{name} has only {pile} cards left", name=name, pile=len(deck.pile)
+                    )
                 played = deck.pile[len(deck.pile) - msg.count :][::-1]
                 values["pile"] = deck.pile[: len(deck.pile) - msg.count]
             holder = {cid: pid for pid, ids in deck.hands.items() for cid in ids}
@@ -570,7 +586,16 @@ class WorldMixin(ServerBase):
             summary = f"played {what}{how} from {name}"
             await self._add_objects(objs, msg.type, summary)
             await self._save_deck(deck, values, msg.type, summary)
-            await self._card_chat(player, summary)
+            if len(objs) > 1 or msg.face_down:
+                played: Any = L("1 card") if len(objs) == 1 else L("{n} cards", n=len(objs))
+            else:
+                played = L('"{card}"', card=objs[0].props["name"])
+            await self._card_chat(
+                player,
+                L("played {cards} face down from {deck}", cards=played, deck=name)
+                if msg.face_down
+                else L("played {cards} from {deck}", cards=played, deck=name),
+            )
             return
 
         if msg.action == "discard":
@@ -578,7 +603,12 @@ class WorldMixin(ServerBase):
             n = len(msg.card_ids)
             summary = f"discarded {n} card{'s' if n != 1 else ''} from {name}"
             await self._save_deck(deck, {"hands": hands}, msg.type, summary)
-            await self._card_chat(player, summary)
+            await self._card_chat(
+                player,
+                L("discarded 1 card from {deck}", deck=name)
+                if n == 1
+                else L("discarded {n} cards from {deck}", n=n, deck=name),
+            )
             return
 
         # take: card tokens from the table into the hand.
@@ -603,7 +633,9 @@ class WorldMixin(ServerBase):
 
     async def _card_chat(self, player: Player, text: str) -> None:
         """Card moves are announced in chat, as at a real table: "Aria drew 1 card from …"."""
-        await self._post_chat(player, player.name, content=text + ".", roll=None, kind="emote")
+        await self._post_chat(
+            player, player.name, content=L("{text}.", text=text), roll=None, kind="emote"
+        )
 
     async def _after_card_tokens_change(self, objs: list[MapObject]) -> None:
         """Counts of the decks whose card tokens were created or deleted elsewhere."""

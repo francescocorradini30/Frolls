@@ -11,6 +11,7 @@ from typing import Any
 from app.game import protocol as p
 from app.game.server.base import SKILL_LABELS, Connection, GameError, ServerBase
 from app.game.server.capture import captured
+from app.i18n import L
 from app.models import MapObject
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -20,7 +21,9 @@ from app.rules5e.data import ABILITIES, ABILITY_NAMES, SKILLS
 def check_label(roll: str, key: str) -> str:
     if roll == "skill":
         return SKILL_LABELS[key]
-    return f"{ABILITY_NAMES[key]} {'save' if roll == 'save' else 'check'}"
+    if roll == "save":
+        return L("{ability} save", ability=ABILITY_NAMES[key])
+    return L("{ability} check", ability=ABILITY_NAMES[key])
 
 
 def group_result(rows: list[dict[str, Any]], rule: str) -> dict[str, Any] | None:
@@ -53,7 +56,7 @@ class ChecksMixin(ServerBase):
             raise GameError("select the tokens that roll")
         label = check_label(msg.roll, msg.key)
         if msg.passive:
-            label = f"Passive {label}"
+            label = L("Passive {check}", check=label)
         self.capture.summary = f"asked for {label}" + (f" (DC {msg.dc})" if msg.dc else "")
         blind = msg.mode == "blind"
         card: dict[str, Any] = {

@@ -13,6 +13,7 @@ from app.game import chat
 from app.game import protocol as p
 from app.game.serialize import object_dict
 from app.game.server.base import Connection, GameError, ServerBase
+from app.i18n import L
 from app.models import Character, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import inventory
@@ -45,8 +46,9 @@ class CharactersMixin(ServerBase):
         if not player.is_gm and build.base_scores is not None:
             allowed = METHODS.get(self.option_or("ability_scores", "standard"), METHODS["standard"])
             if build.method not in allowed:
-                raise GameError("this game does not allow {method} ability scores",
-                    method=build.method)
+                raise GameError(
+                    "this game does not allow {method} ability scores", method=build.method
+                )
             if build.method == "roll":
                 rolled = sorted(getattr(self, "rolled_scores", {}).get(player.id, []))
                 if sorted(build.base_scores.model_dump().values()) != rolled:
@@ -101,10 +103,10 @@ class CharactersMixin(ServerBase):
         if not hasattr(self, "rolled_scores"):
             self.rolled_scores = {}
         self.rolled_scores[player.id] = values
-        fields = [[f"Roll {i + 1}", f"[[#{i}]]"] for i in range(6)]
+        fields = [[L("Roll {n}", n=i + 1), f"[[#{i}]]"] for i in range(6)]
         template = {
             "name": "default",
-            "title": f"{player.name} rolls ability scores",
+            "title": L("{name} rolls ability scores", name=player.name),
             "fields": fields,
         }
         await self._post_chat(
@@ -214,8 +216,11 @@ class CharactersMixin(ServerBase):
             raise GameError("already level 20")
         advancement = self.option_or("advancement", "free")
         if not player.is_gm and advancement == "xp" and sheet.xp < XP_TABLE[sheet.level]:
-            raise GameError("{name} needs {value} XP to level up",
-                name=character.name, value=XP_TABLE[sheet.level])
+            raise GameError(
+                "{name} needs {value} XP to level up",
+                name=character.name,
+                value=XP_TABLE[sheet.level],
+            )
         if not player.is_gm and advancement == "milestone" and sheet.levels_granted < 1:
             raise GameError("the GM has not granted a level yet")
         rule = self.option_or("hp_on_level", "average")
@@ -245,12 +250,15 @@ class CharactersMixin(ServerBase):
         character.sheet = out.model_dump()
         self._broadcast_character(character, character.player_id)
         await self._sync_tokens(character)
-        fields = [["Class", out.classes], ["Hit points", f"+{gained} (max {out.hp.max})"]]
+        fields: list[list[Any]] = [
+            [L("Class"), out.classes],
+            [L("Hit points"), L("+{n} (max {max})", n=gained, max=out.hp.max)],
+        ]
         if inline:
-            fields.insert(1, ["Hit die", "[[#0]]"])
+            fields.insert(1, [L("Hit die"), "[[#0]]"])
         template = {
             "name": "default",
-            "title": f"{character.name}: level {out.level}",
+            "title": L("{name}: level {level}", name=character.name, level=out.level),
             "fields": fields,
         }
         await self._post_chat(

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.i18n import tr
+from app.i18n import CATALOGS, L, freeze, localize, tr
 from app.i18n.it import IT
 from tests.test_game import WS, join
 
@@ -33,8 +33,34 @@ def test_every_player_error_has_an_italian_text() -> None:
     assert not missing, missing
 
 
+def _literals(node: ast.expr) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.IfExp):
+        return _literals(node.body) + _literals(node.orelse)
+    return []
+
+
+def test_every_chat_text_has_an_italian_text() -> None:
+    italian = CATALOGS["it"]
+    missing = []
+    for path in APP.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "L"
+            ):
+                missing += [
+                    f"{path.name}:{node.lineno} {t}"
+                    for t in _literals(node.args[0])
+                    if t not in italian
+                ]
+    assert not missing, missing
+
+
 def test_italian_texts_use_the_same_placeholders() -> None:
-    wrong = [en for en, it in IT.items() if _fields(en) != _fields(it)]
+    wrong = [en for en, it in CATALOGS["it"].items() if _fields(en) != _fields(it)]
     assert not wrong, wrong
 
 
@@ -73,3 +99,10 @@ def test_changing_language_sends_the_options_again(client: TestClient) -> None:
         flanking = next(o for o in msg["options"] if o["key"] == "flanking")
         assert flanking["label"] == "Fiancheggiamento"
         assert flanking["section"] == "Regole della casa"
+
+
+def test_markers_are_written_per_reader() -> None:
+    line = freeze({"title": L("{name} is dying", name="Ada"), "fields": [[L("Damage"), "3"]]})
+    assert localize(line, "it") == {"title": "Ada sta morendo", "fields": [["Danni", "3"]]}
+    assert localize(line, None) == {"title": "Ada is dying", "fields": [["Damage", "3"]]}
+    assert L("takes {n} {type} damage", n=4, type=L("fire")) == "takes 4 fire damage"
