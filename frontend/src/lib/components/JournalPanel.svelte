@@ -284,9 +284,21 @@
   {:else}
     <ul class="tree">
       {#each store.characters as c (c.id)}{@render characterRow(c)}{:else}
-        <li class="muted empty">You have no character yet: the GM assigns one to you.</li>
+        <li class="muted empty">You have no character yet: the GM assigns one to you{store.option('player_creation') ? ', or create your own above' : ''}.</li>
       {/each}
     </ul>
+    {#if !store.characters.some((c) => c.player_id === store.me?.id) && store.claimable.length}
+      <h4 class="section">Characters nobody plays yet</h4>
+      <ul class="tree" data-testid="claimable">
+        {#each store.claimable as c (c.id)}
+          <li class="claim">
+            {#if c.avatar}<img class="avatar" src={c.avatar} alt="" />{:else}<span class="avatar initials">{initials(c.name)}</span>{/if}
+            <span class="name">{c.name}</span>
+            <button class="btn small primary" onclick={() => store.send({ type: 'char.claim', id: c.id })}>Play {c.name}</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if activeHandouts.length}
       <h4 class="section">Shared with you</h4>
       <ul class="tree" data-testid="shared-handouts">{#each activeHandouts as h (h.id)}{@render handoutRow(h)}{/each}</ul>
@@ -295,6 +307,15 @@
 </div>
 
 <style>
+  .claim {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+  }
+  .claim .name {
+    flex: 1;
+  }
   .section {
     margin: 8px 4px 0;
     font-size: 0.75rem;

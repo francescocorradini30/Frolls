@@ -2,7 +2,7 @@
 // Isolated servers and database: see harness.mjs. Needs a local Chrome or Edge.
 // Usage: npm run e2e            (headless)
 //        HEADED=1 npm run e2e   (watch it)
-import { OUT, check, drag, launchBrowser, report, results, startServers, state, tab as openTab, toClient } from './harness.mjs'
+import { BASE, OUT, check, drag, launchBrowser, report, results, startServers, state, tab as openTab, toClient } from './harness.mjs'
 
 const stopServers = await startServers()
 const browser = await launchBrowser()
@@ -1370,6 +1370,15 @@ check('Ctrl+Shift+P pauses the game for the player', (await cover.count()) === 1
 await gm.getByRole('button', { name: 'Resume' }).first().click()
 await cover.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
 check('Resume lifts the pause', (await cover.count()) === 0)
+
+// Join screen: the same browser offers "Continue as", and offline players can be rejoined.
+const again = await pl.context().newPage()
+await again.goto(BASE)
+const cont = again.getByRole('button', { name: /Continue as/ })
+await cont.waitFor({ timeout: 4000 }).catch(() => {})
+check('the join screen offers Continue as the last identity', (await cont.textContent().catch(() => ''))?.includes('Aria'))
+check('the players list for rejoining comes from the server', await again.evaluate(async () => (await (await fetch('/api/players')).json()).some((p) => p.name === 'Master')))
+await again.close()
 
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)

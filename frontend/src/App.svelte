@@ -159,11 +159,11 @@
   <ModeBanner />
   {#if ui.shortcutsOpen}<ShortcutsOverlay />{/if}
   {#if ui.paletteOpen}<CommandPalette />{/if}
-  {#if ui.creditsOpen}<Credits />{/if}
   <ShowOverlay />
   <ConfirmHost />
   <Toasts />
 {/if}
+{#if ui.creditsOpen}<Credits />{/if}
 
 <style>
   .app {

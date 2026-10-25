@@ -814,6 +814,13 @@ export interface Shown {
   handout_id?: string
 }
 
+/** A player character nobody plays yet, offered to players without one. */
+export interface Claimable {
+  id: string
+  name: string
+  avatar: string | null
+}
+
 export type HandoutPatch = Partial<Omit<Handout, 'id'>>
 
 export interface JournalFolder {
@@ -868,6 +875,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'handout.create'; id: string; handout: HandoutPatch }
   | { type: 'handout.update'; id: string; patch: HandoutPatch }
   | { type: 'handout.delete'; id: string }
+  | { type: 'char.claim'; id: string }
   | { type: 'show.set'; image?: string | null; handout_id?: string | null; title?: string; to?: string[] | null }
   | { type: 'show.clear' }
   | { type: 'game.pause'; paused: boolean }
@@ -1079,7 +1087,7 @@ export type ServerMessage = { seq?: number } & (
       game: GameState
       players: Player[]
       pages: Page[]
-      journal: { characters: Character[]; handouts: Handout[]; folders: JournalFolder[] }
+      journal: { characters: Character[]; handouts: Handout[]; claimable?: Claimable[]; folders: JournalFolder[] }
       macros: Macro[]
       tables: RollableTable[]
       decks: Deck[]
@@ -1131,6 +1139,7 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'journal.upsert'; characters?: Character[]; handouts?: Handout[]; folders?: JournalFolder[] }
   | { type: 'journal.removed'; character_ids?: string[]; handout_ids?: string[]; folder_ids?: string[] }
   | { type: 'show'; show: Shown | null }
+  | { type: 'journal.claimable'; characters: Claimable[] }
   | { type: 'pause'; paused: boolean }
   | { type: 'macro.upsert'; macros: Macro[] }
   | { type: 'macro.removed'; ids: string[] }

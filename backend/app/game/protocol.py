@@ -364,6 +364,13 @@ class CharacterUpdate(_Msg):
     patch: CharacterPatch
 
 
+class CharacterClaim(_Msg):
+    """A player takes a player character nobody plays yet (option player_claim)."""
+
+    type: Literal["char.claim"]
+    id: Id
+
+
 class CharacterDelete(_Msg):
     type: Literal["char.delete"]
     id: Id
@@ -1141,6 +1148,7 @@ ClientMessage = Annotated[
     | HistoryGet
     | EventRevert
     | CharacterCreate
+    | CharacterClaim
     | CharacterUpdate
     | CharacterDelete
     | FolderCreate

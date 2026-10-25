@@ -1,19 +1,47 @@
 <script lang="ts">
-  import { newIdentity, type Identity } from '../state/identity'
+  import { onMount } from 'svelte'
+  import { lastIdentity, newIdentity, type Identity } from '../state/identity'
+  import { ui } from '../state/ui.svelte'
   import { PLAYER_COLORS } from '../theme'
   import ColorSwatches from './ColorSwatches.svelte'
 
   let { onJoin }: { onJoin: (identity: Identity) => void } = $props()
 
+  interface Known {
+    id: string
+    name: string
+    color: string
+    is_gm: boolean
+    online: boolean
+  }
+
+  const last = lastIdentity()
   let name = $state('')
   let color = $state<string>(PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)])
   let isGm = $state(false)
+  let known = $state<Known[]>([])
+  /** Players who can come back (offline), and the GM already at the table. */
+  const offline = $derived(known.filter((p) => !p.online && p.id !== last?.id))
+  const gmOnline = $derived(known.find((p) => p.is_gm && p.online))
+
+  onMount(async () => {
+    try {
+      const res = await fetch('/api/players')
+      if (res.ok) known = await res.json()
+    } catch {
+      /* the list is a convenience: joining works without it */
+    }
+  })
 
   function submit(e: SubmitEvent) {
     e.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) return
     onJoin(newIdentity(trimmed, color, isGm))
+  }
+
+  function rejoin(p: { id: string; name: string; color: string; is_gm: boolean }) {
+    onJoin({ id: p.id, name: p.name, color: p.color, is_gm: p.is_gm })
   }
 </script>
 
@@ -22,10 +50,29 @@
     <h1 class="text-gradient">Frolls</h1>
     <p class="muted">Join the game. Each browser tab is a different player.</p>
 
+    {#if last}
+      <button type="button" class="btn primary continue" onclick={() => rejoin(last)}>
+        Continue as <i style:background={last.color}></i> {last.name} ({last.is_gm ? 'GM' : 'Player'})
+      </button>
+    {/if}
+    {#if offline.length}
+      <div class="field">
+        <span>Rejoin as</span>
+        <div class="chips">
+          {#each offline as p (p.id)}
+            <button type="button" class="chip" onclick={() => rejoin(p)} title="Come back with this player's characters, macros and cards">
+              <i style:background={p.color}></i>{p.name}{p.is_gm ? ' (GM)' : ''}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    {#if last || offline.length}<div class="or muted">or join as someone new</div>{/if}
+
     <label class="field">
       <span>Name</span>
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={name} maxlength="60" placeholder="e.g. Aria the Ranger" autofocus />
+      <input bind:value={name} maxlength="60" placeholder="e.g. Aria the Ranger" autofocus={!last} />
     </label>
 
     <div class="field">
@@ -39,9 +86,14 @@
         <button type="button" class:active={!isGm} onclick={() => (isGm = false)}>Player</button>
         <button type="button" class:active={isGm} onclick={() => (isGm = true)}>Game Master</button>
       </div>
+      {#if gmOnline}<small class="muted">GM at the table: {gmOnline.name}. One GM per game is usually enough.</small>{/if}
     </div>
 
     <button class="btn primary" type="submit" disabled={!name.trim()}>Join</button>
+    <footer class="muted">
+      <button type="button" class="link" onclick={() => (ui.creditsOpen = true)}>Credits</button>
+      <span>v{__APP_VERSION__}</span>
+    </footer>
   </form>
 </div>
 
@@ -75,5 +127,50 @@
   }
   p {
     margin: -8px 0 0;
+  }
+  i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin: 0 4px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: flex;
+    align-items: center;
+    padding: 3px 10px 3px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .chip:hover {
+    border-color: var(--accent);
+  }
+  .or {
+    text-align: center;
+    font-size: 0.8rem;
+    margin: -6px 0;
+  }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    margin-top: -6px;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent-3);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
   }
 </style>

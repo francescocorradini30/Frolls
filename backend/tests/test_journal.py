@@ -49,7 +49,7 @@ def test_players_see_only_their_character_without_gm_notes(client: TestClient) -
 
     with client.websocket_connect(WS) as pl:
         journal = join(pl, "p1", "Aria")["welcome"]["journal"]
-        assert journal == {"characters": [], "handouts": [], "folders": []}
+        assert journal == {"characters": [], "handouts": [], "claimable": [], "folders": []}
 
 
 def test_player_edits_only_story_fields_of_own_character(client: TestClient) -> None:

@@ -1,4 +1,5 @@
 import type {
+  Claimable,
   Shown,
   Handout,
   HandoutPatch,
@@ -187,6 +188,8 @@ export class GameStore {
   openCharacterId = $state<string | null>(null)
   /** Journal: handouts (all for the GM, the shared ones for a player). */
   handouts = $state<Handout[]>([])
+  /** Player characters I may claim (players without a character). */
+  claimable = $state<Claimable[]>([])
   openHandoutId = $state<string | null>(null)
   /** What the GM shows now (players see it as an overlay, the GM as a pill). */
   showing = $state<Shown | null>(null)
@@ -415,6 +418,7 @@ export class GameStore {
         this.assets = msg.assets
         this.characters = msg.journal.characters
         this.handouts = msg.journal.handouts ?? []
+        this.claimable = msg.journal.claimable ?? []
         this.folders = msg.journal.folders
         if (this.speakingAs && !this.character(this.speakingAs)) this.speakingAs = null
         if (msg.chat_mode === 'append') {
@@ -534,6 +538,9 @@ export class GameStore {
           this.history.push(msg.event)
           if (this.history.length > 200) this.history.splice(0, this.history.length - 200)
         }
+        break
+      case 'journal.claimable':
+        this.claimable = msg.characters
         break
       case 'pause':
         this.paused = msg.paused

@@ -212,6 +212,14 @@ CATALOG: tuple[Option, ...] = (
         (("bonus", "A Bonus Action (SRD 5.2)"), ("action", "An action")),
     ),
     Option(
+        "player_claim",
+        "Characters",
+        "Players can claim an unassigned character",
+        "A player without a character sees the player characters nobody plays yet in the "
+        "Journal and can take one.",
+        True,
+    ),
+    Option(
         "player_creation",
         "Characters",
         "Players create and level up their own characters",

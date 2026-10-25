@@ -53,6 +53,12 @@ class JournalMixin(ServerBase):
                 for h in self.handouts.values()
                 if self._sees_handout(player, h)
             ],
+            # Player characters a player without one may take.
+            "claimable": (
+                [{"id": c.id, "name": c.name, "avatar": c.avatar} for c in self._claimable()]
+                if not player.is_gm and self.option_or("player_claim", True)
+                else []
+            ),
             # Folders organise the GM's journal; players see their entries flat.
             "folders": [folder_dict(f) for f in self.folders.values()] if player.is_gm else [],
         }
@@ -276,6 +282,7 @@ class JournalMixin(ServerBase):
             s.add(character)
         self.characters[character.id] = character
         self._broadcast_character(character, None)
+        self._send_claimable()
 
     async def on_char_update(self, conn: Connection, msg: p.CharacterUpdate) -> None:
         player = conn.player
@@ -297,10 +304,46 @@ class JournalMixin(ServerBase):
         for k, v in values.items():
             setattr(character, k, v)
         self._broadcast_character(character, old_player)
+        if values.keys() & {"player_id", "archived", "name", "avatar", "sheet"}:
+            self._send_claimable()
         if "sheet" in values:
             await self._sync_tokens(character)
             if (old_sheet or {}).get("size") != (character.sheet or {}).get("size"):
                 await self._fit_tokens(character)
+
+    def _claimable(self) -> list[Character]:
+        """Player characters nobody plays (offered to players without one)."""
+        return [
+            c
+            for c in self.characters.values()
+            if c.player_id is None and not c.archived and (c.sheet or {}).get("kind") == "pc"
+        ]
+
+    async def on_char_claim(self, conn: Connection, msg: p.CharacterClaim) -> None:
+        player = conn.player
+        assert player is not None
+        if not self.option_or("player_claim", True) and not player.is_gm:
+            raise GameError("the GM assigns the characters in this game")
+        character = self._get_character(msg.id)
+        if character not in self._claimable():
+            raise GameError(f"{character.name} cannot be claimed")
+        if not player.is_gm and self._own_character(player) is not None:
+            raise GameError("you already play a character")
+        async with self._commit(msg.type, f'{player.name} claimed "{character.name}"') as s:
+            await s.execute(
+                update(Character).where(Character.id == character.id).values(player_id=player.id)
+            )
+        character.player_id = player.id
+        self._broadcast_character(character, None)
+        self._send_claimable()
+
+    def _send_claimable(self) -> None:
+        """Tell players without a character which ones they can claim."""
+        names = [{"id": c.id, "name": c.name, "avatar": c.avatar} for c in self._claimable()]
+        allowed = self.option_or("player_claim", True)
+        for c in self.connections:
+            if c.player and not c.player.is_gm:
+                c.send({"type": "journal.claimable", "characters": names if allowed else []})
 
     async def on_char_delete(self, conn: Connection, msg: p.CharacterDelete) -> None:
         self._require_gm(conn)
@@ -321,6 +364,7 @@ class JournalMixin(ServerBase):
             if c.player and self._sees_character(c.player, character):
                 c.send({"type": "journal.removed", "character_ids": [character.id]})
         self._publish_objects(linked, [], {})
+        self._send_claimable()
 
     async def on_folder_create(self, conn: Connection, msg: p.FolderCreate) -> None:
         self._require_gm(conn)
