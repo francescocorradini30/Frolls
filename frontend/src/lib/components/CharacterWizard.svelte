@@ -252,14 +252,16 @@
         {#if background}
           <div class="row">
             <span>{t('wiz.increase')}</span>
-            {#each background.abilities as a (a)}
-              <label>{a.toUpperCase()}
-                <select value={draft.bg_increase[a] ?? 0} aria-label={t('wiz.increaseOne', { ability: NAMES[a] })}
-                  onchange={(e) => setIncrease(a, Number(e.currentTarget.value) as 0 | 1 | 2)}>
-                  <option value={0}>+0</option><option value={1}>+1</option><option value={2}>+2</option>
-                </select></label>
-            {/each}
-            <button class="btn small" onclick={recommendedIncrease}>{t('wiz.recommended')}</button>
+            <span class="picks">
+              {#each background.abilities as a (a)}
+                <label>{abilityShort(a)}
+                  <select value={draft.bg_increase[a] ?? 0} aria-label={t('wiz.increaseOne', { ability: NAMES[a] })}
+                    onchange={(e) => setIncrease(a, Number(e.currentTarget.value) as 0 | 1 | 2)}>
+                    <option value={0}>+0</option><option value={1}>+1</option><option value={2}>+2</option>
+                  </select></label>
+              {/each}
+              <button class="btn small" onclick={recommendedIncrease}>{t('wiz.recommended')}</button>
+            </span>
           </div>
         {/if}
         <h4>{t('featSrc.species')}</h4>
@@ -489,6 +491,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  .picks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
   }
   .row.end {
     justify-content: flex-end;

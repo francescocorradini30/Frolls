@@ -42,7 +42,7 @@ export const wizard: typeof en = {
   'wiz.back': 'Indietro',
   'wiz.skip': 'Salta per ora',
   'wiz.next': 'Avanti',
-  'wiz.noSpecies': 'nessuna specie',
+  'wiz.noSpecies': 'nessuna razza',
   'wiz.noBackground': 'nessun background',
   'wiz.saves': (p) => `Tiri salvezza: ${p.list}`,
   'wiz.skills': (p) => `Abilità: ${p.list}`,

@@ -44,7 +44,7 @@ export const play: typeof en = {
   'play.notes': 'Note',
   'featSrc.class': 'Classe',
   'featSrc.subclass': 'Sottoclasse',
-  'featSrc.species': 'Specie',
+  'featSrc.species': 'Razza',
   'featSrc.background': 'Background',
   'featSrc.feat': 'Talenti',
   'featSrc.custom': 'Personalizzati',
