@@ -15,6 +15,7 @@ import { play } from './en/play'
 import { rules } from './en/rules'
 import { settings } from './en/settings'
 import { sheet } from './en/sheet'
+import { sheet_edit } from './en/sheet-edit'
 import { sidebar } from './en/sidebar'
 import { token } from './en/token'
 import { tools } from './en/tools'
@@ -35,6 +36,7 @@ export const en = {
   ...rules,
   ...settings,
   ...sheet,
+  ...sheet_edit,
   ...sidebar,
   ...token,
   ...tools,

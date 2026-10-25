@@ -15,6 +15,7 @@ import { play } from './it/play'
 import { rules } from './it/rules'
 import { settings } from './it/settings'
 import { sheet } from './it/sheet'
+import { sheet_edit } from './it/sheet-edit'
 import { sidebar } from './it/sidebar'
 import { token } from './it/token'
 import { tools } from './it/tools'
@@ -35,6 +36,7 @@ export const it: Catalog = {
   ...rules,
   ...settings,
   ...sheet,
+  ...sheet_edit,
   ...sidebar,
   ...token,
   ...tools,

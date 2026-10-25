@@ -96,3 +96,8 @@ export function skillName(key: string): string {
 export function sizeName(key: string): string {
   return lookup(`size.${key}`) ?? key.charAt(0).toUpperCase() + key.slice(1)
 }
+
+/** "fire" / "fuoco" for a damage type key; other text comes back as it is. */
+export function damageType(key: string | null | undefined): string {
+  return key ? (lookup(`damage.${key}`) ?? key) : ''
+}
