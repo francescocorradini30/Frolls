@@ -4,6 +4,8 @@
   "version": "0.1.6",
   "scripts": {
     "dev": "\"backend/.venv/Scripts/python\" scripts/dev.py",
+    "backup": "\"backend/.venv/Scripts/python\" scripts/backup.py",
+    "backup:test": "\"backend/.venv/Scripts/python\" scripts/backup.py --restore-test",
     "setup": "cd backend && python -m venv .venv && \".venv/Scripts/python\" -m pip install -e \".[dev]\" && cd .. && npm install && npm --prefix frontend install",
     "e2e": "node e2e/game.mjs",
     "test": "cd backend && \".venv/Scripts/python\" -m pytest && cd .. && npm --prefix frontend run check",

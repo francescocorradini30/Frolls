@@ -42,3 +42,6 @@ CLAUDE.local.md
 
 # Open5e download cache (scripts/open5e_cache.py)
 backend/scripts/.open5e-cache/
+
+# Database backups (scripts/backup.py)
+backups/
