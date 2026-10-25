@@ -2,6 +2,7 @@
   import type { ChatMessage, Roll } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import RollView from './RollView.svelte'
+  import { i18n, t } from '../i18n/index.svelte'
   import CombatCard from './CombatCard.svelte'
 
   let { msg, compact }: { msg: ChatMessage; compact: boolean } = $props()
@@ -30,7 +31,7 @@
 
   /** Natural value of the kept d20, to highlight 20s and 1s. */
   function natural(roll: Roll): number | null {
-    const term = roll.terms.find((t) => t.sides === 20)
+    const term = roll.terms.find((x) => x.sides === 20)
     return term?.dice.find((d) => d.kept)?.value ?? null
   }
 
@@ -40,11 +41,11 @@
   const whisperLabel = $derived.by(() => {
     if (msg.kind !== 'whisper' || !msg.recipients) return ''
     const names = msg.recipients.map((r) => (r === 'gm' ? 'GM' : store.playerName(r)))
-    return msg.player_id === store.me?.id ? `to ${names.join(', ')}` : 'to you'
+    return msg.player_id === store.me?.id ? t('chat.whisperTo', { names: names.join(', ') }) : t('chat.whisperToYou')
   })
 
   const time = $derived(
-    new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    new Date(msg.created_at).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' }),
   )
 </script>
 
@@ -59,9 +60,9 @@
   {#if !compact && msg.kind !== 'emote' && msg.kind !== 'desc'}
     <header>
       <span class="who" style:color={msg.color}>{msg.speaker}</span>
-      {#if msg.kind === 'whisper'}<span class="tag">whisper {whisperLabel}</span>{/if}
-      {#if msg.gm_only}<span class="tag">roll to GM</span>{/if}
-      {#if msg.kind === 'ooc'}<span class="tag">out of character</span>{/if}
+      {#if msg.kind === 'whisper'}<span class="tag">{whisperLabel}</span>{/if}
+      {#if msg.gm_only}<span class="tag">{t('chat.toGm')}</span>{/if}
+      {#if msg.kind === 'ooc'}<span class="tag">{t('chat.ooc')}</span>{/if}
       {#if store.settings.chat_timestamps}<time>{time}</time>{/if}
     </header>
   {/if}

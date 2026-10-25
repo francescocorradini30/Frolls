@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   // The one modal dialog: backdrop, focus on open, Tab kept inside, Escape for the top one,
   // focus given back on close. Stacked dialogs layer on --z-dialog.
   import type { Snippet } from 'svelte'
@@ -83,7 +84,7 @@
     {#if !hideTitle || header}
       <header>
         {#if header}{@render header()}{:else}<h3>{title}</h3>{/if}
-        <button class="close" aria-label="Close" onclick={onClose}>✕</button>
+        <button class="close" aria-label={t('common.close')} onclick={onClose}>✕</button>
       </header>
     {/if}
     <div class="body">{@render children()}</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   // Shows ui.confirm() and ui.ask() prompts in the app's style.
   import { ui } from '../../state/ui.svelte'
   import Dialog from './Dialog.svelte'
@@ -11,7 +12,7 @@
 
 {#if ui.prompt}
   {@const p = ui.prompt}
-  <Dialog title={p.kind === 'confirm' ? 'Confirm' : p.text} size="sm" onClose={() => ui.answer(p.kind === 'confirm' ? false : null)}>
+  <Dialog title={p.kind === 'confirm' ? t('confirm.title') : p.text} size="sm" onClose={() => ui.answer(p.kind === 'confirm' ? false : null)}>
     {#if p.kind === 'confirm'}
       <p class="text">{p.text}</p>
     {:else}
@@ -19,7 +20,7 @@
       <input bind:value autofocus aria-label={p.text} onkeydown={(e) => e.key === 'Enter' && ui.answer(value)} />
     {/if}
     {#snippet actions()}
-      <button class="btn" onclick={() => ui.answer(p.kind === 'confirm' ? false : null)}>Cancel</button>
+      <button class="btn" onclick={() => ui.answer(p.kind === 'confirm' ? false : null)}>{t('common.cancel')}</button>
       <button class="btn primary" class:danger={p.danger} data-testid="confirm-ok"
         onclick={() => ui.answer(p.kind === 'confirm' ? true : value)}>{p.ok}</button>
     {/snippet}

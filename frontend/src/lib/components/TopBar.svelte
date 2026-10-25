@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
 
   let { onPageSettings }: { onPageSettings: () => void } = $props()
   const online = $derived(store.players.filter((p) => p.online))
 
-  const statusLabel = { connecting: 'Connecting…', online: 'Online', offline: 'Offline' }
+  const statusLabel = $derived({ connecting: t('top.connecting'), online: t('top.online'), offline: t('top.offline') })
 
   let menuFor = $state<string | null>(null)
   // The page strip scrolls horizontally, which would clip an absolutely
@@ -34,13 +35,13 @@
 
   async function rename(id: string, current: string) {
     menuFor = null
-    const name = (await ui.ask('Page name', current))?.trim()
+    const name = (await ui.ask(t('top.pageName'), current))?.trim()
     if (name) store.send({ type: 'page.update', id, patch: { name } })
   }
 
   async function remove(id: string, name: string) {
     menuFor = null
-    if (await ui.confirm(`Delete page "${name}" and all its contents?`, { ok: 'Delete', danger: true })) {
+    if (await ui.confirm(t('top.deletePage', { name }), { ok: t('common.delete'), danger: true })) {
       store.send({ type: 'page.delete', id })
     }
   }
@@ -52,12 +53,12 @@
   <span class="brand text-gradient">Frolls</span>
 
   {#if store.isGm}
-    <nav class="pages" aria-label="Pages" onscroll={() => (menuFor = null)}>
+    <nav class="pages" aria-label={t('top.pages')} onscroll={() => (menuFor = null)}>
       {#each store.pages as pg (pg.id)}
         {@const here = playersOn(pg.id)}
         <div class="tab" class:active={store.page?.id === pg.id}>
           <button class="tab-main" onclick={() => store.viewPage(pg.id)} title={pg.name}>
-            {#if store.game?.player_page_id === pg.id}<span class="flag" title="Players page">⚑</span>{/if}
+            {#if store.game?.player_page_id === pg.id}<span class="flag" title={t('top.playersPage')}>⚑</span>{/if}
             <span class="tab-name">{pg.name}</span>
             {#if here.length}
               <span class="dots" title={here.map((p) => p.name).join(', ')}>
@@ -68,35 +69,35 @@
           </button>
           <button
             class="tab-menu"
-            aria-label="Page actions"
+            aria-label={t('top.pageActions')}
             aria-expanded={menuFor === pg.id}
             onclick={(e) => toggleMenu(e, pg.id)}>▾</button
           >
           {#if menuFor === pg.id}
             <div class="menu panel" role="menu" style:left="{menuPos.left}px" style:top="{menuPos.top}px">
               <button onclick={() => store.send({ type: 'game.player_page', page_id: pg.id })}>
-                Move all players here
+                {t('top.moveAll')}
               </button>
               {#each store.players.filter((p) => !p.is_gm) as p (p.id)}
                 <button onclick={() => store.send({ type: 'game.player_page', page_id: pg.id, player_id: p.id })}>
-                  Move only {p.name} here
+                  {t('top.moveOne', { name: p.name })}
                 </button>
               {/each}
               <hr />
-              <button onclick={() => rename(pg.id, pg.name)}>Rename</button>
+              <button onclick={() => rename(pg.id, pg.name)}>{t('common.rename')}</button>
               <button
                 onclick={() => {
                   store.viewPage(pg.id)
                   onPageSettings()
-                }}>Page settings</button
+                }}>{t('top.pageSettings')}</button
               >
-              <button onclick={() => store.send({ type: 'page.duplicate', id: pg.id })}>Duplicate</button>
-              <button class="danger" onclick={() => remove(pg.id, pg.name)}>Delete</button>
+              <button onclick={() => store.send({ type: 'page.duplicate', id: pg.id })}>{t('common.duplicate')}</button>
+              <button class="danger" onclick={() => remove(pg.id, pg.name)}>{t('common.delete')}</button>
             </div>
           {/if}
         </div>
       {/each}
-      <button class="icon-btn add" title="New page" onclick={() => store.send({ type: 'page.create' })}>＋</button>
+      <button class="icon-btn add" title={t('top.newPage')} onclick={() => store.send({ type: 'page.create' })}>＋</button>
     </nav>
   {:else}
     <span class="page-name">{store.page?.name ?? ''}</span>
@@ -105,7 +106,7 @@
   <div class="right">
     {#if store.serverVersion !== __APP_VERSION__}
       <button class="btn small primary" onclick={() => location.reload()}
-        title={`Frolls ${store.serverVersion} is out (this page runs ${__APP_VERSION__})`}>Update · reload</button>
+        title={t('top.updateTitle', { server: store.serverVersion, client: __APP_VERSION__ })}>{t('top.update')}</button>
     {/if}
     <span class="status" data-status={store.status} title={`Frolls v${__APP_VERSION__}`}>{statusLabel[store.status]}</span>
     {#if store.me}
@@ -115,10 +116,10 @@
         {#if store.me.is_gm}<em class="badge">GM</em>{/if}
       </span>
     {/if}
-    <button class="online" title="Players online" aria-label="Players online" onclick={() => ui.openTab('settings', 'players')}>
+    <button class="online" title={t('top.playersOnline')} aria-label={t('top.playersOnline')} onclick={() => ui.openTab('settings', 'players')}>
       {#each online as p (p.id)}<i style:background={p.color} title={p.name}></i>{/each}
     </button>
-    <button class="btn small" class:active={ui.trackerOpen} onclick={() => (ui.trackerOpen = !ui.trackerOpen)} title="Turn order" aria-label="Turn order">⚔</button>
+    <button class="btn small" class:active={ui.trackerOpen} onclick={() => (ui.trackerOpen = !ui.trackerOpen)} title={t('top.turnOrder')} aria-label={t('top.turnOrder')}>⚔</button>
   </div>
 </header>
 

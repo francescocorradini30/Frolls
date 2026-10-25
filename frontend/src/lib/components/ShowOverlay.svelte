@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // What the GM shows: a lightbox for players (✕ closes it for me only), a pill for the GM.
   import { store } from '../state/game.svelte'
 
@@ -7,7 +8,7 @@
   const show = $derived(store.showing)
   const audience = $derived.by(() => {
     if (!show) return ''
-    if (!show.to) return 'all players'
+    if (!show.to) return t('show.allPlayers')
     return show.to.map((id) => store.playerName(id)).join(', ')
   })
 </script>
@@ -15,29 +16,29 @@
 {#if store.paused}
   {#if store.isGm}
     <div class="pill paused" role="status">
-      <span>⏸ Game paused</span>
-      <button class="btn small primary" onclick={() => store.send({ type: 'game.pause', paused: false })}>Resume</button>
+      <span>⏸ {t('show.paused')}</span>
+      <button class="btn small primary" onclick={() => store.send({ type: 'game.pause', paused: false })}>{t('show.resume')}</button>
     </div>
   {:else}
-    <div class="pause-cover" role="status" aria-label="Game paused"><span>⏸ Game paused</span></div>
+    <div class="pause-cover" role="status" aria-label={t('show.paused')}><span>⏸ {t('show.paused')}</span></div>
   {/if}
 {/if}
 
 {#if show && store.isGm}
   <div class="pill" role="status">
-    <span>📣 Showing <b>{show.title || 'a picture'}</b> to {audience}</span>
-    <button class="btn small" onclick={() => store.send({ type: 'show.clear' })}>Close for all</button>
+    <span>📣 {t('show.showing', { what: show.title || t('show.aPicture'), to: audience })}</span>
+    <button class="btn small" onclick={() => store.send({ type: 'show.clear' })}>{t('show.closeAll')}</button>
   </div>
 {:else if show && dismissed !== show.id}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (dismissed = show.id)}>
-    <div class="box panel" role="dialog" aria-label="Shown by the GM" tabindex="-1"
+    <div class="box panel" role="dialog" aria-label={t('show.byGm')} tabindex="-1"
       onkeydown={(e) => e.key === 'Escape' && (dismissed = show.id)}>
       <header>
         <strong>{show.title}</strong>
-        <button class="icon" aria-label="Close" onclick={() => (dismissed = show.id)}>✕</button>
+        <button class="icon" aria-label={t('common.close')} onclick={() => (dismissed = show.id)}>✕</button>
       </header>
       {#if show.image}
-        <button class="picture" class:zoom onclick={() => (zoom = !zoom)} title={zoom ? 'Fit' : 'Zoom'}>
+        <button class="picture" class:zoom onclick={() => (zoom = !zoom)} title={zoom ? t('show.fit') : t('show.zoom')}>
           <img src={show.image} alt={show.title} />
         </button>
       {/if}

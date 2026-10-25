@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { tick } from 'svelte'
   import { store } from '../state/game.svelte'
   import ChatMessageView from './ChatMessageView.svelte'
@@ -64,21 +65,21 @@
     {#each store.chat as msg, i (msg.id)}
       <ChatMessageView {msg} compact={compact(i)} />
     {:else}
-      <p class="empty muted">No messages yet. Try typing <code>d20</code>.</p>
+      <p class="empty muted">{t('chat.empty')} <code>d20</code></p>
     {/each}
   </div>
 
   {#if showHelp}
     <div class="help">
-      <p><code>d20</code>, <code>2d6+3</code>, <code>4d6dl1</code> → direct roll</p>
-      <p><code>2d20kh1</code> advantage · <code>2d20kl1</code> disadvantage</p>
-      <p><code>8d6!</code> exploding · <code>5d10&gt;8</code> successes · <code>1d20r1</code> reroll</p>
-      <p><code>I hit for [[1d8+3]]</code> → inline roll</p>
-      <p><code>/w Name msg</code> whisper · <code>/w gm msg</code></p>
+      <p><code>d20</code>, <code>2d6+3</code>, <code>4d6dl1</code> → {t('chat.help.direct')}</p>
+      <p><code>2d20kh1</code> {t('chat.help.adv')} · <code>2d20kl1</code> {t('chat.help.dis')}</p>
+      <p><code>8d6!</code> {t('chat.help.exploding')} · <code>5d10&gt;8</code> {t('chat.help.successes')} · <code>1d20r1</code> {t('chat.help.reroll')}</p>
+      <p><code>{t('chat.help.inlineExample')}</code> → {t('chat.help.inline')}</p>
+      <p><code>/w {t('chat.help.nameMsg')}</code> {t('chat.help.whisper')} · <code>/w gm {t('chat.help.msg')}</code></p>
       <p><code>#Macro</code> · <code>%&#123;Character|Ability&#125;</code> · <code>@&#123;selected|hp&#125;</code> · <code>@&#123;target|hp&#125;</code></p>
-      <p><code>?&#123;Bonus|0&#125;</code> asks before rolling · <code>&amp;&#123;template:default&#125; &#123;&#123;name=Title&#125;&#125; &#123;&#123;Hit=[[1d20]]&#125;&#125;</code></p>
-      <p><code>/gr 1d20</code> roll to GM only · <code>/em</code> emote · <code>/ooc</code></p>
-      {#if store.isGm}<p><code>/desc text</code> narration</p>{/if}
+      <p><code>?&#123;Bonus|0&#125;</code> {t('chat.help.query')} · <code>&amp;&#123;template:default&#125; &#123;&#123;name=Title&#125;&#125; &#123;&#123;Hit=[[1d20]]&#125;&#125;</code></p>
+      <p><code>/gr 1d20</code> {t('chat.help.gmRoll')} · <code>/em</code> {t('chat.help.emote')} · <code>/ooc</code></p>
+      {#if store.isGm}<p><code>/desc {t('chat.help.text')}</code> {t('chat.help.narration')}</p>{/if}
     </div>
   {/if}
 
@@ -88,21 +89,21 @@
       onkeydown={onKey}
       rows="2"
       maxlength="4000"
-      aria-label="Chat message"
+      aria-label={t('chat.message')}
     ></textarea>
     <div class="actions">
-      <button class="icon-btn" title="Command help" onclick={() => (showHelp = !showHelp)}>?</button>
+      <button class="icon-btn" title={t('chat.helpTitle')} onclick={() => (showHelp = !showHelp)}>?</button>
       {#if store.isGm}
-        <select class="as" bind:value={store.speakingAs} title="Speaking as" aria-label="Speaking as">
-          <option value={null}>As {store.me?.name ?? 'me'}</option>
+        <select class="as" bind:value={store.speakingAs} title={t('chat.speakingAs')} aria-label={t('chat.speakingAs')}>
+          <option value={null}>{t('chat.as', { name: store.me?.name ?? '' })}</option>
           {#each [...store.characters].filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name)) as c (c.id)}
-            <option value={c.id}>As {c.name}</option>
+            <option value={c.id}>{t('chat.as', { name: c.name })}</option>
           {/each}
         </select>
       {:else if store.myCharacter}
-        <span class="as muted" title="In chat you speak with your character's name">As {store.myCharacter.name}</span>
+        <span class="as muted" title={t('chat.asCharacterHint')}>{t('chat.as', { name: store.myCharacter.name })}</span>
       {/if}
-      <button class="btn primary small" onclick={send} disabled={!text.trim()}>Send</button>
+      <button class="btn primary small" onclick={send} disabled={!text.trim()}>{t('chat.send')}</button>
     </div>
   </div>
 </section>

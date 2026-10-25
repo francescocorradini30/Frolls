@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Layer } from '../net/protocol'
   import { store, type Tool } from '../state/game.svelte'
 
@@ -16,48 +17,48 @@
     onUploadImage: () => void
   } = $props()
 
-  const TOOLS: { id: Tool; icon: string; label: string; key?: string }[] = [
-    { id: 'select', icon: '➤', label: 'Select and move', key: 'V' },
-    { id: 'ruler', icon: '📏', label: 'Ruler', key: 'R' },
-  ]
-  const DRAW: { id: Tool; icon: string; label: string }[] = [
-    { id: 'draw-free', icon: '✎', label: 'Freehand (D)' },
-    { id: 'draw-line', icon: '╱', label: 'Line' },
-    { id: 'draw-rect', icon: '▭', label: 'Rectangle' },
-    { id: 'draw-ellipse', icon: '◯', label: 'Ellipse' },
-    { id: 'draw-polygon', icon: '⬠', label: 'Polygon (click to add points, double-click to close)' },
-    { id: 'text', icon: 'T', label: 'Text (T)' },
-    { id: 'eraser', icon: '⌫', label: 'Eraser: drag over drawings to delete them (E)' },
-  ]
-  const LAYERS: { id: Layer; icon: string; label: string }[] = [
-    { id: 'map', icon: '🗺', label: 'Map layer (backgrounds and scenery)' },
-    { id: 'objects', icon: '♟', label: 'Objects & Tokens layer' },
-    { id: 'gm', icon: '👁', label: 'GM layer (hidden from players)' },
-  ]
+  const TOOLS = $derived<{ id: Tool; icon: string; label: string }[]>([
+    { id: 'select', icon: '➤', label: t('tools.select') },
+    { id: 'ruler', icon: '📏', label: t('tools.ruler') },
+  ])
+  const DRAW = $derived<{ id: Tool; icon: string; label: string }[]>([
+    { id: 'draw-free', icon: '✎', label: t('tools.free') },
+    { id: 'draw-line', icon: '╱', label: t('tools.line') },
+    { id: 'draw-rect', icon: '▭', label: t('tools.rect') },
+    { id: 'draw-ellipse', icon: '◯', label: t('tools.ellipse') },
+    { id: 'draw-polygon', icon: '⬠', label: t('tools.polygon') },
+    { id: 'text', icon: 'T', label: t('tools.text') },
+    { id: 'eraser', icon: '⌫', label: t('tools.eraser') },
+  ])
+  const LAYERS = $derived<{ id: Layer; icon: string; label: string }[]>([
+    { id: 'map', icon: '🗺', label: t('tools.layerMap') },
+    { id: 'objects', icon: '♟', label: t('tools.layerObjects') },
+    { id: 'gm', icon: '👁', label: t('tools.layerGm') },
+  ])
 
-  const FOG: { id: Tool; icon: string; label: string }[] = [
-    { id: 'fog-reveal', icon: '▭', label: 'Reveal a rectangle' },
-    { id: 'fog-hide', icon: '▬', label: 'Hide a rectangle' },
-    { id: 'fog-reveal-poly', icon: '⬠', label: 'Reveal a polygon (click the points, double-click to close)' },
-    { id: 'fog-hide-poly', icon: '⬟', label: 'Hide a polygon (click the points, double-click to close)' },
-  ]
+  const FOG = $derived<{ id: Tool; icon: string; label: string }[]>([
+    { id: 'fog-reveal', icon: '▭', label: t('tools.fogReveal') },
+    { id: 'fog-hide', icon: '▬', label: t('tools.fogHide') },
+    { id: 'fog-reveal-poly', icon: '⬠', label: t('tools.fogRevealPoly') },
+    { id: 'fog-hide-poly', icon: '⬟', label: t('tools.fogHidePoly') },
+  ])
 
   let open = $state<'draw' | 'fog' | null>(null)
-  const fogActive = $derived(FOG.some((t) => t.id === store.tool))
+  const fogActive = $derived(FOG.some((f) => f.id === store.tool))
   const fogOn = $derived(!!store.page?.fog?.enabled)
 
-  const drawActive = $derived(DRAW.find((t) => t.id === store.tool))
+  const drawActive = $derived(DRAW.find((d) => d.id === store.tool))
 </script>
 
 <svelte:window onclick={() => (open = null)} />
 
-<aside class="toolbar" aria-label="Tools">
-  {#each TOOLS as t (t.id)}
+<aside class="toolbar" aria-label={t('tools.aria')}>
+  {#each TOOLS as tool (tool.id)}
     <button
       class="tool"
-      class:active={store.tool === t.id}
-      title={`${t.label}${t.key ? ` (${t.key})` : ''}`}
-      onclick={() => (store.tool = t.id)}>{t.icon}</button
+      class:active={store.tool === tool.id}
+      title={tool.label}
+      onclick={() => (store.tool = tool.id)}>{tool.icon}</button
     >
   {/each}
 
@@ -65,7 +66,7 @@
     <button
       class="tool"
       class:active={!!drawActive}
-      title="Drawing"
+      title={t('tools.drawing')}
       onclick={(e) => {
         e.stopPropagation()
         open = open === 'draw' ? null : 'draw'
@@ -73,25 +74,25 @@
     >
     {#if open === 'draw'}
       <div class="flyout panel">
-        {#each DRAW as t (t.id)}
-          <button class="tool" class:active={store.tool === t.id} title={t.label} onclick={() => (store.tool = t.id)}
-            >{t.icon}</button
+        {#each DRAW as d (d.id)}
+          <button class="tool" class:active={store.tool === d.id} title={d.label} onclick={() => (store.tool = d.id)}
+            >{d.icon}</button
           >
         {/each}
         <div class="style" role="presentation" onclick={(e) => e.stopPropagation()}>
-          <label title="Stroke color"><input type="color" bind:value={store.drawStyle.stroke} /></label>
-          <label title="Stroke width">
+          <label title={t('tools.strokeColor')}><input type="color" bind:value={store.drawStyle.stroke} /></label>
+          <label title={t('tools.strokeWidth')}>
             <input type="range" min="1" max="24" bind:value={store.drawStyle.strokeWidth} />
           </label>
-          <label class="fill" title="Fill">
+          <label class="fill" title={t('tools.fill')}>
             <input
               type="checkbox"
               checked={store.drawStyle.fill !== null}
               onchange={(e) => (store.drawStyle.fill = e.currentTarget.checked ? store.drawStyle.stroke : null)}
             />
-            fill
+            {t('tools.fillLabel')}
           </label>
-          <label title="Text size">
+          <label title={t('tools.textSize')}>
             <input type="number" min="8" max="200" bind:value={store.drawStyle.fontSize} />
           </label>
         </div>
@@ -102,7 +103,7 @@
   <button
     class="tool"
     class:active={store.tool === 'template-circle'}
-    title="Spell area (drag from the centre)"
+    title={t('tools.area')}
     onclick={() => (store.tool = 'template-circle')}>◎</button
   >
 
@@ -110,15 +111,15 @@
   <button
     class="tool"
     disabled={!store.undoLabel}
-    title={store.undoLabel ? `Undo: ${store.undoLabel} (Ctrl+Z)` : 'Nothing to undo'}
-    aria-label="Undo"
+    title={store.undoLabel ? t('tools.undoStep', { step: store.undoLabel }) : t('tools.nothingUndo')}
+    aria-label={t('tools.undo')}
     onclick={() => store.undo()}>↶</button
   >
   <button
     class="tool"
     disabled={!store.redoLabel}
-    title={store.redoLabel ? `Redo: ${store.redoLabel} (Ctrl+Y)` : 'Nothing to redo'}
-    aria-label="Redo"
+    title={store.redoLabel ? t('tools.redoStep', { step: store.redoLabel }) : t('tools.nothingRedo')}
+    aria-label={t('tools.redo')}
     onclick={() => store.redo()}>↷</button
   >
 
@@ -134,8 +135,8 @@
         class="tool"
         class:active={fogActive}
         class:fog-on={fogOn}
-        title="Fog of war"
-        aria-label="Fog of war"
+        title={t('tools.fog')}
+        aria-label={t('tools.fog')}
         onclick={(e) => {
           e.stopPropagation()
           open = open === 'fog' ? null : 'fog'
@@ -143,14 +144,14 @@
       >
       {#if open === 'fog'}
         <div class="flyout panel" role="presentation" onclick={(e) => e.stopPropagation()}>
-          {#each FOG as t (t.id)}
-            <button class="tool" class:active={store.tool === t.id} title={t.label} aria-label={t.label}
-              onclick={() => (store.tool = t.id)}>{t.icon}</button>
+          {#each FOG as f (f.id)}
+            <button class="tool" class:active={store.tool === f.id} title={f.label} aria-label={f.label}
+              onclick={() => (store.tool = f.id)}>{f.icon}</button>
           {/each}
           <div class="style">
-            <label class="fill"><input type="checkbox" checked={fogOn} onchange={(e) => store.setFog(e.currentTarget.checked)} /> fog on this page</label>
-            <button class="btn small" onclick={() => store.resetFog('reveal')}>Reveal all</button>
-            <button class="btn small" onclick={() => store.resetFog('hide')}>Hide all</button>
+            <label class="fill"><input type="checkbox" checked={fogOn} onchange={(e) => store.setFog(e.currentTarget.checked)} /> {t('tools.fogOn')}</label>
+            <button class="btn small" onclick={() => store.resetFog('reveal')}>{t('tools.revealAll')}</button>
+            <button class="btn small" onclick={() => store.resetFog('hide')}>{t('tools.hideAll')}</button>
           </div>
         </div>
       {/if}
@@ -159,18 +160,18 @@
     <button
       class="tool"
       class:active={store.tool === 'pin'}
-      title="Map pin: click on the map to place one"
-      aria-label="Map pin"
+      title={t('tools.pin')}
+      aria-label={t('tools.pinAria')}
       onclick={() => (store.tool = 'pin')}>📍</button
     >
-    <button class="tool" title="New token" onclick={onAddToken}>⊕</button>
-    <button class="tool" title="Upload image (token or map, depending on the layer)" onclick={onUploadImage}>🖼</button>
+    <button class="tool" title={t('tools.newToken')} onclick={onAddToken}>⊕</button>
+    <button class="tool" title={t('tools.upload')} onclick={onUploadImage}>🖼</button>
   {/if}
 
   <div class="spacer"></div>
-  <button class="tool" title="Zoom in" onclick={() => onZoom(1.25)}>＋</button>
-  <button class="zoom" title="Fit page to screen" onclick={onFit}>{Math.round(zoom * 100)}%</button>
-  <button class="tool" title="Zoom out" onclick={() => onZoom(0.8)}>－</button>
+  <button class="tool" title={t('tools.zoomIn')} onclick={() => onZoom(1.25)}>＋</button>
+  <button class="zoom" title={t('tools.fit')} onclick={onFit}>{Math.round(zoom * 100)}%</button>
+  <button class="tool" title={t('tools.zoomOut')} onclick={() => onZoom(0.8)}>－</button>
 </aside>
 
 <style>

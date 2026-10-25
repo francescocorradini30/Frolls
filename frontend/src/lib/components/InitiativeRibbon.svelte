@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // Turn order at a glance, top centre of the map, only in combat: who acts now (glow),
   // who is next, how hurt monsters look, dying characters' death saves, legendary pips.
   // Shows "Your turn" when one of my creatures starts acting.
@@ -67,7 +68,7 @@
 
   // The browser tab says it too, for players looking at another window.
   $effect(() => {
-    document.title = myTurnNow ? '● Your turn – Frolls' : 'Frolls'
+    document.title = myTurnNow ? `● ${t('turn.yours')} – Frolls` : 'Frolls'
   })
 
   /** A soft two-note chime (Web Audio), if the player turned it on. */
@@ -115,9 +116,9 @@
 </script>
 
 {#if order.length && round > 0}
-  <div class="ribbon panel" aria-label="Turn order">
-    <span class="round">Round {round}</span>
-    {#if upNext}<span class="upnext" data-testid="up-next">You're up next</span>{/if}
+  <div class="ribbon panel" aria-label={t('top.turnOrder')}>
+    <span class="round">{t('turn.round', { n: round })}</span>
+    {#if upNext}<span class="upnext" data-testid="up-next">{t('turn.upNext')}</span>{/if}
     <div class="chips">
       {#each order as e (e.id)}
         {@const o = obj(e)}
@@ -129,7 +130,7 @@
           class:now={active.has(e.id)}
           class:next={e.id === next}
           class:down={defeated(o)}
-          title={`${e.name} · ${e.value}${e.id === next ? ' · on deck' : ''}`}
+          title={e.id === next ? t('turn.chipNext', { name: e.name, value: e.value }) : `${e.name} · ${e.value}`}
           onclick={() => focus(e)}
         >
           <span class="avatar" style:--h={h ?? 1} class:ring={h !== null}>
@@ -141,17 +142,17 @@
         </button>
       {/each}
     </div>
-    <button class="icon-btn" title="Turn tracker" aria-label="Turn tracker" onclick={onOpenTracker}>⋯</button>
+    <button class="icon-btn" title={t('turn.tracker')} aria-label={t('turn.tracker')} onclick={onOpenTracker}>⋯</button>
     {#if store.isGm || store.activeEntries.some((e) => { const o = obj(e); return !!o && store.controls(o) })}
-      <button class="btn small primary" title={store.isGm ? 'Next turn' : 'End my turn (Ctrl+Enter)'} onclick={() => store.send({ type: 'turn.next' })}>
-        {store.isGm ? 'Next ▶' : 'End turn ▶'}
+      <button class="btn small primary" title={store.isGm ? t('turn.next') : t('turn.endMine')} onclick={() => store.send({ type: 'turn.next' })}>
+        {store.isGm ? t('turn.nextShort') : t('turn.end')} ▶
       </button>
     {/if}
   </div>
 {/if}
 
 {#if banner}
-  <div class="banner" aria-live="assertive"><span class="text-gradient">Your turn</span></div>
+  <div class="banner" aria-live="assertive"><span class="text-gradient">{t('turn.yours')}</span></div>
 {/if}
 
 <style>

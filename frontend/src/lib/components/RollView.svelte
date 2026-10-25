@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Die, Roll, RollTerm } from '../net/protocol'
+  import { num, t } from '../i18n/index.svelte'
 
   let { roll }: { roll: Roll } = $props()
 
@@ -13,7 +14,7 @@
   }
 
   function fmt(n: number): string {
-    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '')
+    return num(n)
   }
 
   const successMode = $derived(roll.terms.length === 1 && roll.terms[0].success_mode)
@@ -37,7 +38,7 @@
   </div>
   <div class="total" class:text={!!roll.text}>
     {roll.text ?? fmt(roll.total)}
-    {#if successMode}<small>{roll.total === 1 ? 'success' : 'successes'}</small>{/if}
+    {#if successMode}<small>{t('roll.successes', { n: roll.total })}</small>{/if}
   </div>
 </div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { PendingChat } from '../state/game.svelte'
   import { store } from '../state/game.svelte'
@@ -15,7 +16,7 @@
   }
 </script>
 
-<Dialog title="Roll questions" size="sm" onClose={() => store.answerQueries(null)}>
+<Dialog title={t('query.title')} size="sm" onClose={() => store.answerQueries(null)}>
   <form onsubmit={submit}>
     {#each pending.queries as q, i (q.prompt)}
       <label class="field">
@@ -31,8 +32,8 @@
       </label>
     {/each}
     <div class="buttons">
-      <button type="button" class="btn" onclick={() => store.answerQueries(null)}>Cancel</button>
-      <button type="submit" class="btn primary">Roll</button>
+      <button type="button" class="btn" onclick={() => store.answerQueries(null)}>{t('common.cancel')}</button>
+      <button type="submit" class="btn primary">{t('query.roll')}</button>
     </div>
   </form>
 </Dialog>

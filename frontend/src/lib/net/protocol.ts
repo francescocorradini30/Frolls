@@ -14,6 +14,8 @@ export interface PlayerSettings {
   turn_autoselect?: boolean
   /** A soft chime when my turn starts. */
   turn_chime?: boolean
+  /** Interface language; the server also writes its errors and notices in it. */
+  locale?: 'en' | 'it'
   /** GM checklist flags, sent whole. */
   onboarding?: Partial<Record<'page_seen' | 'rules_seen' | 'combat_started' | 'hidden', boolean>>
 }

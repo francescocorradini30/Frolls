@@ -3,22 +3,28 @@
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
   import ColorSwatches from './ColorSwatches.svelte'
+  import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte'
 
   let { onLeave }: { onLeave: () => void } = $props()
 
   const me = $derived(store.me)
 
-  const MEASUREMENTS: { value: Measurement; label: string; cell: string }[] = [
-    { value: 'metric', label: 'Metric', cell: '1 cell = 1.5 m' },
-    { value: 'imperial', label: 'Imperial', cell: '1 cell = 5 ft' },
-  ]
+  const MEASUREMENTS = $derived<{ value: Measurement; label: string; cell: string }[]>([
+    { value: 'metric', label: t('settings.metric'), cell: t('settings.cellMetric') },
+    { value: 'imperial', label: t('settings.imperial'), cell: t('settings.cellImperial') },
+  ])
+
+  function setLocale(locale: Locale): void {
+    i18n.locale = locale
+    store.updateSettings({ locale })
+  }
 </script>
 
 {#if me}
   <form class="settings" onsubmit={(e) => e.preventDefault()}>
-    <h4>Profile</h4>
+    <h4>{t('settings.profile')}</h4>
     <label class="field">
-      <span>Name</span>
+      <span>{t('settings.name')}</span>
       <input
         value={me.name}
         maxlength="60"
@@ -30,44 +36,52 @@
       />
     </label>
     <div class="field">
-      <span>Color</span>
+      <span>{t('settings.color')}</span>
       <ColorSwatches value={me.color} onchange={(color) => store.updateProfile({ color })} />
     </div>
-
-    <h4>Map</h4>
     <div class="field">
-      <span>Mouse wheel</span>
+      <span>{t('settings.language')}</span>
+      <div class="segmented">
+        {#each LOCALES as l (l.value)}
+          <button type="button" lang={l.value} class:active={i18n.locale === l.value} onclick={() => setLocale(l.value)}>{l.label}</button>
+        {/each}
+      </div>
+    </div>
+
+    <h4>{t('settings.map')}</h4>
+    <div class="field">
+      <span>{t('settings.wheel')}</span>
       <div class="segmented">
         <button type="button" class:active={store.settings.wheel === 'zoom'} onclick={() => store.updateSettings({ wheel: 'zoom' })}>
-          Zoom
+          {t('settings.wheelZoom')}
         </button>
         <button type="button" class:active={store.settings.wheel === 'pan'} onclick={() => store.updateSettings({ wheel: 'pan' })}>
-          Pan the map
+          {t('settings.wheelPan')}
         </button>
       </div>
     </div>
     {#if store.settings.wheel === 'pan'}
-      <p class="hint muted">Use Ctrl + wheel to zoom. Shift + wheel pans horizontally.</p>
+      <p class="hint muted">{t('settings.wheelPanHint')}</p>
     {/if}
 
-    <h4>Chat</h4>
+    <h4>{t('settings.chat')}</h4>
     <label class="check">
       <input
         type="checkbox"
         checked={store.settings.chat_timestamps}
         onchange={(e) => store.updateSettings({ chat_timestamps: e.currentTarget.checked })}
       />
-      Show message timestamps
+      {t('settings.timestamps')}
     </label>
 
-    <h4>Combat</h4>
+    <h4>{t('settings.combat')}</h4>
     <label class="check">
       <input
         type="checkbox"
         checked={store.settings.turn_autoselect}
         onchange={(e) => store.updateSettings({ turn_autoselect: e.currentTarget.checked })}
       />
-      Select my token when my turn starts
+      {t('settings.turnAutoselect')}
     </label>
     <label class="check">
       <input
@@ -75,13 +89,13 @@
         checked={!!store.settings.turn_chime}
         onchange={(e) => store.updateSettings({ turn_chime: e.currentTarget.checked })}
       />
-      Play a soft chime when my turn starts
+      {t('settings.turnChime')}
     </label>
 
     {#if store.isGm}
-      <h4>Game</h4>
+      <h4>{t('settings.game')}</h4>
       <div class="field">
-        <span>Measurement units</span>
+        <span>{t('settings.units')}</span>
         <div class="segmented">
           {#each MEASUREMENTS as m (m.value)}
             <button
@@ -96,19 +110,18 @@
         </div>
       </div>
       <p class="hint muted">
-        {MEASUREMENTS.find((m) => m.value === store.measurement)?.cell}. Switching systems converts the page scales
-        (5 ft = 1.5 m, 1 mi = 1.5 km) for all players.
+        {t('settings.unitsHint', { cell: MEASUREMENTS.find((m) => m.value === store.measurement)?.cell ?? '' })}
       </p>
     {/if}
 
     <div class="about">
-      <button type="button" class="btn small" onclick={() => (ui.shortcutsOpen = true)}>⌨ Shortcuts (?)</button>
-      <button type="button" class="btn small" onclick={() => (ui.creditsOpen = true)}>Credits & licences</button>
+      <button type="button" class="btn small" onclick={() => (ui.shortcutsOpen = true)}>⌨ {t('settings.shortcuts')}</button>
+      <button type="button" class="btn small" onclick={() => (ui.creditsOpen = true)}>{t('settings.credits')}</button>
       <span class="version muted">Frolls v{__APP_VERSION__}</span>
     </div>
     <button type="button" class="btn danger leave"
-      onclick={async () => (await ui.confirm(`Leave the game? You can come back as ${store.me?.name ?? 'yourself'} from the join screen.`, { ok: 'Leave', danger: true })) && onLeave()}
-      >Leave game</button>
+      onclick={async () => (await ui.confirm(t('settings.leaveConfirm', { name: store.me?.name ?? '' }), { ok: t('settings.leaveOk'), danger: true })) && onLeave()}
+      >{t('settings.leave')}</button>
   </form>
 {/if}
 

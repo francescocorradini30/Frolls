@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // "Get your table ready": steps that tick themselves from the game's state.
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
@@ -14,15 +15,15 @@
   let copied = $state(false)
 
   const steps = $derived([
-    { id: 'map', done: hasMap, title: 'Put a map on the page', hint: 'Drop an image on the map while the Map layer is active, or use 🖼 Upload in the toolbar.' },
-    { id: 'page', done: !!flags.page_seen, title: 'Check the grid and the scale', hint: 'Page settings: grid size, cell scale, snap.', action: { label: 'Page settings', run: () => ui.openTab('settings', 'page') } },
-    { id: 'players', done: players.length > 0, title: 'Invite your players', hint: 'Send them this address; each opens it, types a name and joins.', action: { label: copied ? 'Copied ✓' : 'Copy the link', run: copyLink } },
-    { id: 'characters', done: players.length > 0 && withoutCharacter.length === 0, title: 'Every player has a character',
-      hint: withoutCharacter.length ? `Still without one: ${withoutCharacter.map((p) => p.name).join(', ')}. They can create or claim one in the Journal.` : 'Players create them in the Journal, or you set "Played by".',
-      action: { label: '+ Character', run: () => (store.wizardFor = '') } },
-    { id: 'encounter', done: encounters > 0, title: 'Prepare an encounter', hint: 'Pick monsters against the party\'s XP budget and save it.', action: { label: 'Encounter builder', run: () => openEncounter() } },
-    { id: 'rules', done: !!flags.rules_seen, title: 'Choose the automation and house rules', hint: 'How much Frolls does for you: attacks, saves, initiative, crits, flanking…', action: { label: 'Game rules', run: () => ui.openTab('settings', 'rules') } },
-    { id: 'combat', done: !!flags.combat_started, title: 'Try a combat', hint: 'Select a few tokens and press Start combat in the turn order (Ctrl+Z undoes what you try).', action: { label: 'Turn order', run: () => (ui.trackerOpen = true) } },
+    { id: 'map', done: hasMap, title: t('check.map'), hint: t('check.mapHint') },
+    { id: 'page', done: !!flags.page_seen, title: t('check.page'), hint: t('check.pageHint'), action: { label: t('top.pageSettings'), run: () => ui.openTab('settings', 'page') } },
+    { id: 'players', done: players.length > 0, title: t('check.players'), hint: t('check.playersHint'), action: { label: copied ? t('check.copied') : t('check.copyLink'), run: copyLink } },
+    { id: 'characters', done: players.length > 0 && withoutCharacter.length === 0, title: t('check.characters'),
+      hint: withoutCharacter.length ? t('check.charactersMissing', { names: withoutCharacter.map((p) => p.name).join(', ') }) : t('check.charactersHint'),
+      action: { label: t('check.newCharacter'), run: () => (store.wizardFor = '') } },
+    { id: 'encounter', done: encounters > 0, title: t('check.encounter'), hint: t('check.encounterHint'), action: { label: t('check.encounterBuilder'), run: () => openEncounter() } },
+    { id: 'rules', done: !!flags.rules_seen, title: t('check.rules'), hint: t('check.rulesHint'), action: { label: t('check.gameRules'), run: () => ui.openTab('settings', 'rules') } },
+    { id: 'combat', done: !!flags.combat_started, title: t('check.combat'), hint: t('check.combatHint'), action: { label: t('top.turnOrder'), run: () => (ui.trackerOpen = true) } },
   ])
   const done = $derived(steps.filter((s) => s.done).length)
 
@@ -36,7 +37,7 @@
       await navigator.clipboard.writeText(location.origin)
       copied = true
     } catch {
-      store.toast(`Send your players: ${location.origin}`)
+      store.toast(t('check.sendPlayers', { url: location.origin }))
     }
   }
 </script>
@@ -45,8 +46,8 @@
   <header>
     <div class="ring" style:--p={done / steps.length}><span>{done}/{steps.length}</span></div>
     <div>
-      <strong>Get your table ready</strong>
-      <p class="muted">Each step ticks itself when it's done.</p>
+      <strong>{t('check.title')}</strong>
+      <p class="muted">{t('check.subtitle')}</p>
     </div>
   </header>
   <ol>
@@ -61,7 +62,7 @@
       </li>
     {/each}
   </ol>
-  <button class="btn small hide" onclick={() => store.updateSettings({ onboarding: { ...flags, hidden: true } })}>Hide the checklist</button>
+  <button class="btn small hide" onclick={() => store.updateSettings({ onboarding: { ...flags, hidden: true } })}>{t('check.hide')}</button>
 </div>
 
 <style>

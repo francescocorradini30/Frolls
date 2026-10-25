@@ -49,6 +49,8 @@ class PlayerSettings(BaseModel):
     # Select my token (and bring it into view) when my turn starts.
     turn_autoselect: bool | None = None
     turn_chime: bool | None = None
+    # Interface language; the server also writes its errors and notices in it.
+    locale: Literal["en", "it"] | None = None
     # GM checklist flags (page_seen, rules_seen, combat_started, hidden), sent whole.
     onboarding: (
         dict[Literal["page_seen", "rules_seen", "combat_started", "hidden"], bool] | None

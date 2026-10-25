@@ -1,0 +1,15 @@
+export const common = {
+  'common.delete': 'Delete',
+  'common.rename': 'Rename',
+  'common.duplicate': 'Duplicate',
+  'common.cancel': 'Cancel',
+  'common.save': 'Save',
+  'common.close': 'Close',
+  'common.ok': 'OK',
+  'common.add': 'Add',
+  'common.edit': 'Edit',
+  'common.remove': 'Remove',
+  'common.search': 'Search',
+  'common.none': 'None',
+  'common.name': 'Name',
+}

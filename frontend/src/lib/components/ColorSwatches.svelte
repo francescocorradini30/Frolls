@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { PLAYER_COLORS } from '../theme'
 
   let { value, onchange }: { value: string; onchange: (color: string) => void } = $props()
@@ -12,11 +13,11 @@
       class:active={value === c}
       style:background={c}
       style:--c={c}
-      aria-label={`Color ${c}`}
+      aria-label={t('colors.swatch', { color: c })}
       onclick={() => onchange(c)}
     ></button>
   {/each}
-  <input type="color" {value} onchange={(e) => onchange(e.currentTarget.value)} aria-label="Custom color" />
+  <input type="color" {value} onchange={(e) => onchange(e.currentTarget.value)} aria-label={t('colors.custom')} />
 </div>
 
 <style>

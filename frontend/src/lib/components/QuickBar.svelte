@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
 
   // My macros marked for the bar.
@@ -16,7 +17,7 @@
 </script>
 
 {#if macros.length || actions.length}
-  <div class="quickbar" role="toolbar" aria-label="Quick bar">
+  <div class="quickbar" role="toolbar" aria-label={t('quickbar.aria')}>
     {#each macros as m (m.id)}
       <button class="btn small" title={m.action} onclick={() => store.sendChat(m.action)}>{m.name}</button>
     {/each}

@@ -3,8 +3,8 @@
   // of my tokens on combat cards. Never blocks: the GM can always roll the rest.
   import { store } from '../state/game.svelte'
   import { isActivation, keyIsBusy } from '../util/keys'
+  import { abilityShort, t } from '../i18n/index.svelte'
 
-  const ABILITY: Record<string, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' }
 
   const pending = $derived(store.pendingSaves)
   /** Mine to roll: GMs only see their own (monsters roll at once) plus a summary per card. */
@@ -72,24 +72,24 @@
     {#each store.prompts as pr (pr.id)}
       <div class="prompt panel">
         <div class="what">
-          <strong>Opportunity attack</strong>
-          <span class="muted">{pr.target_name} leaves the reach of {pr.actor_name}</span>
+          <strong>{t('prompt.opportunity')}</strong>
+          <span class="muted">{t('prompt.leavesReach', { target: pr.target_name, actor: pr.actor_name })}</span>
         </div>
         <div class="buttons">
           <button class="btn small primary" onclick={() => store.acceptPrompt(pr)}>⚔ {pr.attack_name}</button>
-          <button class="btn small" onclick={() => store.dismissPrompt(pr)}>Let it go</button>
+          <button class="btn small" onclick={() => store.dismissPrompt(pr)}>{t('prompt.letGo')}</button>
         </div>
       </div>
     {/each}
     {#each store.pendingInitiative as e (e.id)}
       <div class="prompt panel">
         <div class="what">
-          <strong>Roll initiative</strong>
-          <span class="muted">{e.name}{e.surprised ? ' · surprised (disadvantage)' : ''}</span>
+          <strong>{t('prompt.initiative')}</strong>
+          <span class="muted">{e.surprised ? t('prompt.surprised', { name: e.name }) : e.name}</span>
         </div>
         <div class="buttons">
-          <button class="btn small primary" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id)}>🎲 Roll</button>
-          <button class="btn small" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id, 'advantage')}>Adv</button>
+          <button class="btn small primary" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id)}>🎲 {t('prompt.roll')}</button>
+          <button class="btn small" onclick={() => e.object_id && store.rollInitiativeFor(e.object_id, 'advantage')}>{t('prompt.adv')}</button>
         </div>
       </div>
     {/each}
@@ -97,35 +97,35 @@
       {@const d = store.pendingDeathSave}
       <div class="prompt panel death">
         <div class="what">
-          <strong>Death saving throw</strong>
-          <span class="muted">{d.entry.name} is dying</span>
+          <strong>{t('prompt.deathSave')}</strong>
+          <span class="muted">{t('prompt.dying', { name: d.entry.name })}</span>
         </div>
-        <button class="btn small primary" onclick={() => store.sheetRoll(d.characterId, 'death_save')}>🎲 Roll death save</button>
+        <button class="btn small primary" onclick={() => store.sheetRoll(d.characterId, 'death_save')}>🎲 {t('prompt.rollDeathSave')}</button>
       </div>
     {/if}
     {#each mine as { msg, row } (`${msg.id}:${row.token_id}`)}
       <div class="prompt panel">
         <div class="what">
           {#if msg.roll?.card?.kind === 'check'}
-            <strong>{msg.roll.card.action}{row.dc ? ` · DC ${row.dc}` : ''}</strong>
-            <span class="muted">{row.name} · asked by the GM</span>
+            <strong>{row.dc ? t('prompt.checkDc', { action: msg.roll.card.action, dc: row.dc }) : msg.roll.card.action}</strong>
+            <span class="muted">{t('prompt.askedByGm', { name: row.name })}</span>
           {:else}
-            <strong>{ABILITY[row.save ?? ''] ?? ''} save · DC {row.dc}</strong>
+            <strong>{t('prompt.saveDc', { ability: abilityShort(row.save ?? ''), dc: row.dc ?? 0 })}</strong>
             <span class="muted">{row.name} · {msg.roll?.card?.action}</span>
           {/if}
         </div>
         <div class="buttons">
-          <button class="btn small" title="Disadvantage (Shift+D)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'disadvantage')}>Dis</button>
-          <button class="btn small primary" title="Roll (Enter)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id)}>🎲 Roll</button>
-          <button class="btn small" title="Advantage (Shift+A)" onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'advantage')}>Adv</button>
+          <button class="btn small" title={t('prompt.disTitle')} onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'disadvantage')}>{t('prompt.dis')}</button>
+          <button class="btn small primary" title={t('prompt.rollTitle')} onclick={() => row.token_id && store.rollPending(msg.id, row.token_id)}>🎲 {t('prompt.roll')}</button>
+          <button class="btn small" title={t('prompt.advTitle')} onclick={() => row.token_id && store.rollPending(msg.id, row.token_id, 'advantage')}>{t('prompt.adv')}</button>
         </div>
       </div>
     {/each}
     {#each legendary as l (l.token.id)}
       <div class="prompt panel gm">
         <div class="what">
-          <strong>{l.token.props.name || 'Token'} {'◆'.repeat(l.left)}{'◇'.repeat(Math.max(0, l.max - l.left))}</strong>
-          <span class="muted">Legendary actions, after another creature's turn</span>
+          <strong>{l.token.props.name || t('prompt.token')} {'◆'.repeat(l.left)}{'◇'.repeat(Math.max(0, l.max - l.left))}</strong>
+          <span class="muted">{t('prompt.legendary')}</span>
         </div>
         <div class="buttons wrap">
           {#each l.actions as a (a.id)}
@@ -137,10 +137,10 @@
     {#each waitingCards as c (c.id)}
       <div class="prompt panel gm">
         <div class="what">
-          <strong>Waiting: {c.names.join(', ')}</strong>
+          <strong>{t('prompt.waiting', { names: c.names.join(', ') })}</strong>
           <span class="muted">{c.action}</span>
         </div>
-        <button class="btn small" onclick={() => store.rollRest(c.id)}>Roll the rest</button>
+        <button class="btn small" onclick={() => store.rollRest(c.id)}>{t('prompt.rollRest')}</button>
       </div>
     {/each}
   </div>

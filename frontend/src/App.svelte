@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './lib/i18n/index.svelte'
   import CharacterSheet from './lib/components/CharacterSheet.svelte'
   import CharacterWizard from './lib/components/CharacterWizard.svelte'
   import JoinDialog from './lib/components/JoinDialog.svelte'
@@ -44,9 +45,9 @@
   async function sitDown(id: number) {
     try {
       const user = await currentUser()
-      if (!user) return (blocked = 'Sign in to play.')
+      if (!user) return (blocked = t('app.signIn'))
       const games = await api<GameEntry[]>('/api/games')
-      if (!games.some((g) => g.id === id)) return (blocked = "You're not in this game. Ask the GM for the invite link.")
+      if (!games.some((g) => g.id === id)) return (blocked = t('app.notInGame'))
       // The server sends the real player (name, color, role) in its welcome.
       identity = { id: user.id, name: user.name, color: PLAYER_COLORS[0], is_gm: false }
     } catch (e) {
@@ -90,10 +91,10 @@
     }
     if (e.altKey && !e.ctrlKey && /^Digit[1-6]$/.test(e.code)) {
       const tabs: Tab[] = ['chat', 'journal', 'compendium', 'tools', ...(store.isGm ? (['table'] as Tab[]) : []), 'settings']
-      const t = tabs[Number(e.code.slice(5)) - 1]
-      if (t) {
+      const tab = tabs[Number(e.code.slice(5)) - 1]
+      if (tab) {
         e.preventDefault()
-        ui.openTab(t)
+        ui.openTab(tab)
       }
       return
     }
@@ -138,8 +139,8 @@
   <Privacy />
 {:else if blocked || store.gone}
   <div class="blocked">
-    <p>{store.gone ? 'This game does not exist any more.' : blocked}</p>
-    <a class="btn primary" href="/">Go to the lobby</a>
+    <p>{store.gone ? t('app.gone') : blocked}</p>
+    <a class="btn primary" href="/">{t('app.toLobby')}</a>
   </div>
 {:else if !identity}
   {#if openTable}<JoinDialog onJoin={join} />{/if}

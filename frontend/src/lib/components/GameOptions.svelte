@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { GameOption } from '../net/protocol'
   import { store } from '../state/game.svelte'
 
@@ -18,9 +19,9 @@
 </script>
 
 <div class="options">
-  <input class="search" type="search" placeholder="Search game settings" bind:value={query} />
+  <input class="search" type="search" placeholder={t('options.search')} bind:value={query} />
   {#if !store.isGm}
-    <p class="hint muted">The GM chooses these rules. You can read them here.</p>
+    <p class="hint muted">{t('options.playerHint')}</p>
   {/if}
   {#each sections as [section, list] (section)}
     <h4>{section}</h4>
@@ -80,7 +81,7 @@
       </div>
     {/each}
   {:else}
-    <p class="hint muted">No setting matches.</p>
+    <p class="hint muted">{t('options.noMatch')}</p>
   {/each}
 </div>
 

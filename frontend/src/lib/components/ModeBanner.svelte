@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   // A pill over the map while a click-on-the-map mode is active: what to do and its keys.
   import { store } from '../state/game.svelte'
 
@@ -9,24 +10,24 @@
   }
 
   const mode = $derived.by<Mode | null>(() => {
-    const t = store.targeting
-    if (t) {
-      const what = t.area && !t.point ? 'Click where the area goes' : t.multi || t.area ? 'Pick the targets' : 'Pick a target'
+    const tg = store.targeting
+    if (tg) {
+      const what = tg.area && !tg.point ? t('mode.placeArea') : tg.multi || tg.area ? t('mode.pickTargets') : t('mode.pickTarget')
       return {
-        text: `🎯 ${t.label}: ${what}`,
+        text: `🎯 ${t('mode.action', { action: tg.label, what })}`,
         keys: [
-          { label: t.mode === 'advantage' ? 'A advantage ✓' : 'A advantage', run: () => store.setTargetMode(t.mode === 'advantage' ? 'normal' : 'advantage') },
-          { label: t.mode === 'disadvantage' ? 'D disadvantage ✓' : 'D disadvantage', run: () => store.setTargetMode(t.mode === 'disadvantage' ? 'normal' : 'disadvantage') },
-          { label: 'C cover' },
-          { label: 'Enter confirm', run: () => store.confirmTargeting() },
+          { label: `${t('mode.advantage')}${tg.mode === 'advantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'advantage' ? 'normal' : 'advantage') },
+          { label: `${t('mode.disadvantage')}${tg.mode === 'disadvantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'disadvantage' ? 'normal' : 'disadvantage') },
+          { label: t('mode.cover') },
+          { label: t('mode.confirm'), run: () => store.confirmTargeting() },
         ],
         cancel: () => store.cancelTargeting(),
       }
     }
-    if (store.targetPick) return { text: '🎯 Click the target token', keys: [], cancel: () => store.cancelTarget() }
+    if (store.targetPick) return { text: `🎯 ${t('mode.clickTarget')}`, keys: [], cancel: () => store.cancelTarget() }
     if (store.placingEncounter)
       return {
-        text: `📍 Click the map where the monsters go${store.placingEncounter.layer === 'gm' ? ' (hidden)' : ''}`,
+        text: `📍 ${store.placingEncounter.layer === 'gm' ? t('mode.placeMonstersHidden') : t('mode.placeMonsters')}`,
         keys: [],
         cancel: () => (store.placingEncounter = null),
       }
@@ -40,7 +41,7 @@
     {#each mode.keys as k (k.label)}
       {#if k.run}<button class="chip" onclick={k.run}>{k.label}</button>{:else}<span class="chip static">{k.label}</span>{/if}
     {/each}
-    <button class="chip cancel" onclick={mode.cancel}>Esc cancel</button>
+    <button class="chip cancel" onclick={mode.cancel}>{t('mode.cancel')}</button>
   </div>
 {/if}
 

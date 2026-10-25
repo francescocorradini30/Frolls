@@ -56,6 +56,7 @@ import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
+import { i18n } from '../i18n/index.svelte'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -422,6 +423,9 @@ export class GameStore {
           if (this.gameId === OPEN_GAME_ID) saveIdentity(this.identity)
         }
         this.me = msg.you
+        // The language follows the player across devices; a first visit tells the server.
+        if (msg.you.settings?.locale) i18n.locale = msg.you.settings.locale
+        else this.updateSettings({ locale: i18n.locale })
         this.options = msg.options
         this.catalogV = msg.catalog_v
         this.serverVersion = msg.version
