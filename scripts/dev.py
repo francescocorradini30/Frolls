@@ -151,6 +151,8 @@ def main() -> int:
     env = {k: v for k, v in os.environ.items() if k != "NO_COLOR"} | {
         "PYTHONUNBUFFERED": "1",
         "FORCE_COLOR": "1",
+        # Local development: sign in with just a name (each tab its own user).
+        "FROLLS_DEV_LOGIN": os.environ.get("FROLLS_DEV_LOGIN", "true"),
     }
     servers = {
         "api": subprocess.Popen(

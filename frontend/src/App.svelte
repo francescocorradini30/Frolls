@@ -2,6 +2,10 @@
   import CharacterSheet from './lib/components/CharacterSheet.svelte'
   import CharacterWizard from './lib/components/CharacterWizard.svelte'
   import JoinDialog from './lib/components/JoinDialog.svelte'
+  import Lobby from './lib/components/Lobby.svelte'
+  import Privacy from './lib/components/Privacy.svelte'
+  import { api, currentUser, OPEN_GAME_ID, parseRoute, type GameEntry } from './lib/net/api'
+  import { PLAYER_COLORS } from './lib/theme'
   import MapView from './lib/components/MapView.svelte'
   import QueryDialog from './lib/components/QueryDialog.svelte'
   import EffectDialog from './lib/components/EffectDialog.svelte'
@@ -24,14 +28,34 @@
   import { keyIsBusy } from './lib/util/keys'
   import { clearIdentity, loadIdentity, saveIdentity, type Identity } from './lib/state/identity'
 
-  let identity = $state<Identity | null>(loadIdentity())
+  const route = parseRoute(location.pathname)
+  const gameId = route.kind === 'game' ? route.id : null
+  // The open test table lets each tab pick a name; other games take the player from the account.
+  const openTable = gameId === OPEN_GAME_ID
+  let identity = $state<Identity | null>(openTable ? loadIdentity() : null)
+  let blocked = $state('')
   let zoom = $state(1)
   let map: MapView | undefined = $state()
   const openCharacter = $derived(store.character(store.openCharacterId))
   const openHandout = $derived(store.handouts.find((h) => h.id === store.openHandoutId))
 
+  if (gameId !== null && !openTable) void sitDown(gameId)
+
+  async function sitDown(id: number) {
+    try {
+      const user = await currentUser()
+      if (!user) return (blocked = 'Sign in to play.')
+      const games = await api<GameEntry[]>('/api/games')
+      if (!games.some((g) => g.id === id)) return (blocked = "You're not in this game. Ask the GM for the invite link.")
+      // The server sends the real player (name, color, role) in its welcome.
+      identity = { id: user.id, name: user.name, color: PLAYER_COLORS[0], is_gm: false }
+    } catch (e) {
+      blocked = (e as Error).message
+    }
+  }
+
   $effect(() => {
-    if (identity) store.connect(identity)
+    if (identity && gameId !== null) store.connect(identity, gameId)
     return () => store.disconnect()
   })
 
@@ -100,6 +124,7 @@
   }
 
   function leave() {
+    if (!openTable) return location.assign('/')
     clearIdentity()
     identity = null
   }
@@ -107,8 +132,17 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-{#if !identity}
-  <JoinDialog onJoin={join} />
+{#if route.kind === 'lobby' || route.kind === 'join'}
+  <Lobby invite={route.kind === 'join' ? route.code : null} />
+{:else if route.kind === 'privacy'}
+  <Privacy />
+{:else if blocked || store.gone}
+  <div class="blocked">
+    <p>{store.gone ? 'This game does not exist any more.' : blocked}</p>
+    <a class="btn primary" href="/">Go to the lobby</a>
+  </div>
+{:else if !identity}
+  {#if openTable}<JoinDialog onJoin={join} />{/if}
 {:else}
   <div class="app">
     <TopBar onPageSettings={() => ui.openTab('settings', 'page')} />
@@ -163,12 +197,24 @@
   {#if ui.shortcutsOpen}<ShortcutsOverlay />{/if}
   {#if ui.paletteOpen}<CommandPalette />{/if}
   <ShowOverlay />
-  <ConfirmHost />
   <Toasts />
 {/if}
+<ConfirmHost />
 {#if ui.creditsOpen}<Credits />{/if}
 
 <style>
+  .blocked {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 16px;
+    text-align: center;
+    background: var(--halftone) 0 0 / 6px 6px, var(--glow), var(--bg);
+  }
+  .blocked a {
+    text-decoration: none;
+  }
   .app {
     display: flex;
     flex-direction: column;

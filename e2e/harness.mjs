@@ -8,7 +8,8 @@ import { chromium } from 'playwright-core'
 
 export const API_PORT = 8001
 export const WEB_PORT = Number(process.env.WEB_PORT ?? 5174)
-export const BASE = `http://localhost:${WEB_PORT}/`
+// The open test table: each tab picks its own name and role.
+export const BASE = `http://localhost:${WEB_PORT}/game/1`
 export const OUT = fileURLToPath(new URL('./out', import.meta.url))
 const BACKEND = fileURLToPath(new URL('../backend', import.meta.url))
 const FRONTEND = fileURLToPath(new URL('../frontend', import.meta.url))

@@ -855,7 +855,7 @@ export interface Resume {
 }
 
 export type ClientMessage = { rid?: string } & (
-  | { type: 'hello'; player: Omit<Player, 'online' | 'settings'>; resume?: Resume }
+  | { type: 'hello'; player: Omit<Player, 'online' | 'settings'>; resume?: Resume; token?: string }
   | { type: 'player.update'; name?: string; color?: string; settings?: PlayerSettings }
   | { type: 'game.settings'; measurement?: Measurement; npc_hp?: NpcHp }
   | { type: 'game.options'; patch: Record<string, OptionValue> }

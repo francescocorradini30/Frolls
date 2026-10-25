@@ -55,6 +55,7 @@ import type {
 import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
+import { devToken, OPEN_GAME_ID } from '../net/api'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -163,6 +164,10 @@ export interface DrawStyle {
 
 export class GameStore {
   status = $state<ConnectionStatus>('connecting')
+  /** The game this tab is in; on the open table the identity is the tab's own choice. */
+  gameId = OPEN_GAME_ID
+  /** The game was deleted (or never existed) while we were connecting. */
+  gone = $state(false)
   me = $state<Player | null>(null)
   game = $state<GameState | null>(null)
   players = $state<Player[]>([])
@@ -337,18 +342,28 @@ export class GameStore {
     if (!this.identity) return
     // Keep the tab identity in sync, or a reconnect would send the old name back.
     this.identity = { ...this.identity, ...patch }
-    saveIdentity(this.identity)
+    if (this.gameId === OPEN_GAME_ID) saveIdentity(this.identity)
     this.send({ type: 'player.update', ...patch })
   }
 
-  connect(identity: Identity): void {
+  connect(identity: Identity, gameId = OPEN_GAME_ID): void {
     this.identity = identity
+    this.gameId = gameId
+    this.gone = false
     this.socket?.close()
-    this.socket = new GameSocket({
-      onOpen: () => this.identity && this.send({ type: 'hello', player: this.identity, resume: this.resumeInfo() }),
-      onStatus: (s) => (this.status = s),
-      onMessage: (m) => this.receive(m),
-    })
+    this.socket = new GameSocket(
+      {
+        onOpen: () => {
+          if (!this.identity) return
+          const token = devToken() ?? undefined
+          this.send({ type: 'hello', player: this.identity, resume: this.resumeInfo(), token })
+        },
+        onStatus: (s) => (this.status = s),
+        onMessage: (m) => this.receive(m),
+        onGone: () => (this.gone = true),
+      },
+      gameId,
+    )
   }
 
   disconnect(): void {
@@ -402,7 +417,7 @@ export class GameStore {
         // The server may hand back an existing player with the same name.
         if (this.identity && this.identity.id !== msg.you.id) {
           this.identity = { ...this.identity, id: msg.you.id }
-          saveIdentity(this.identity)
+          if (this.gameId === OPEN_GAME_ID) saveIdentity(this.identity)
         }
         this.me = msg.you
         this.options = msg.options

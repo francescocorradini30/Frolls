@@ -2,7 +2,7 @@
 // Isolated servers and database: see harness.mjs. Needs a local Chrome or Edge.
 // Usage: npm run e2e            (headless)
 //        HEADED=1 npm run e2e   (watch it)
-import { BASE, OUT, check, drag, launchBrowser, report, results, startServers, state, tab as openTab, toClient } from './harness.mjs'
+import { BASE, OUT, check, drag, errors, launchBrowser, report, results, startServers, state, tab as openTab, toClient } from './harness.mjs'
 
 const stopServers = await startServers()
 const browser = await launchBrowser()
@@ -1385,6 +1385,39 @@ await cont.waitFor({ timeout: 4000 }).catch(() => {})
 check('the join screen offers Continue as the last identity', (await cont.textContent().catch(() => ''))?.includes('Aria'))
 check('the players list for rejoining comes from the server', await again.evaluate(async () => (await (await fetch('/api/players')).json()).some((p) => p.name === 'Master')))
 await again.close()
+
+// Accounts: sign in from the lobby, create a game, invite a second user.
+const root = BASE.replace(/game\/1$/, '')
+const lobby = async (name) => {
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 850 } })).newPage()
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
+  await page.goto(root)
+  await page.getByLabel('Development sign-in name').fill(name)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByText(`Signed in as ${name}`).waitFor({ timeout: 4000 })
+  return page
+}
+const owner = await lobby('Owner')
+await owner.getByLabel('New game name').fill('Crypt')
+await owner.getByRole('button', { name: 'Create game' }).click()
+await owner.waitForFunction(() => window.__store?.me?.is_gm && window.__store?.page, null, { timeout: 8000 })
+const gameUrl = owner.url()
+check('creating a game opens it with the owner as GM', /\/game\/\d+$/.test(gameUrl))
+const code = await owner.evaluate(async () => {
+  const token = sessionStorage.getItem('frolls.token')
+  const games = await (await fetch('/api/games', { headers: { Authorization: `Bearer ${token}` } })).json()
+  return games.find((g) => g.name === 'Crypt').invite_code
+})
+const guest = await lobby('Guest')
+await guest.goto(`${root}join/${code}`)
+await guest.getByRole('button', { name: 'Join Crypt' }).click()
+await guest.waitForFunction(() => window.__store?.me && window.__store?.page, null, { timeout: 8000 })
+check('an invited user joins as a player with their account name', await guest.evaluate(() => window.__store.me.name === 'Guest' && !window.__store.me.is_gm))
+check('the invite lands in the same game', guest.url() === gameUrl)
+const stranger = await lobby('Stranger')
+await stranger.goto(gameUrl)
+check('a user without an invite is kept out', await stranger.getByText(/not in this game/).waitFor({ timeout: 4000 }).then(() => true, () => false))
+for (const p of [owner, guest, stranger]) await p.context().close()
 
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
