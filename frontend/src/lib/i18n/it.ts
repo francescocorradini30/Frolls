@@ -7,6 +7,8 @@ import { common } from './it/common'
 import { dialogs } from './it/dialogs'
 import { gm } from './it/gm'
 import { journal } from './it/journal'
+import { lobby } from './it/lobby'
+import { map } from './it/map'
 import { panels } from './it/panels'
 import { rules } from './it/rules'
 import { settings } from './it/settings'
@@ -20,6 +22,8 @@ export const it: Catalog = {
   ...dialogs,
   ...gm,
   ...journal,
+  ...lobby,
+  ...map,
   ...panels,
   ...rules,
   ...settings,

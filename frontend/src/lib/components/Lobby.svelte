@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte'
   import { onMount } from 'svelte'
   import ColorSwatches from './ColorSwatches.svelte'
   import { api, currentUser, OPEN_GAME_ID, setDevToken, signOut, type GameEntry, type User } from '../net/api'
@@ -90,21 +91,21 @@
   const copyInvite = (g: GameEntry) =>
     act(async () => {
       await navigator.clipboard.writeText(inviteLink(g.invite_code!))
-      notice = `Invite link for ${g.name} copied.`
+      notice = t('lobby.copied', { name: g.name })
     })
 
   const newInvite = (g: GameEntry) =>
     act(async () => {
-      const ok = await ui.confirm(`Make a new invite link for ${g.name}? The old link stops working.`, { ok: 'New link' })
+      const ok = await ui.confirm(t('lobby.newInviteConfirm', { name: g.name }), { ok: t('lobby.newLink') })
       if (!ok) return
       await api(`/api/games/${g.id}/invite`, { method: 'POST' })
       await refresh()
-      notice = 'New invite link ready.'
+      notice = t('lobby.newInviteReady')
     })
 
   const renameGame = (g: GameEntry) =>
     act(async () => {
-      const name = (await ui.ask('New name for the game', g.name, 'Rename'))?.trim()
+      const name = (await ui.ask(t('lobby.renameAsk'), g.name, t('common.rename')))?.trim()
       if (!name || name === g.name) return
       await api(`/api/games/${g.id}`, { method: 'PATCH', body: { name } })
       await refresh()
@@ -114,8 +115,8 @@
     act(async () => {
       if (archived) {
         const ok = await ui.confirm(
-          `Archive ${g.name}? Everything is kept and its players can still open it, but the invite link stops working.`,
-          { ok: 'Archive' },
+          t('lobby.archiveConfirm', { name: g.name }),
+          { ok: t('common.archive') },
         )
         if (!ok) return
       }
@@ -128,8 +129,8 @@
 
   const deleteGame = (g: GameEntry) =>
     act(async () => {
-      const ok = await ui.confirm(`Delete ${g.name} for everyone? Its pages, characters and chat are gone for good.`, {
-        ok: 'Delete game',
+      const ok = await ui.confirm(t('lobby.deleteConfirm', { name: g.name }), {
+        ok: t('lobby.deleteGame'),
         danger: true,
       })
       if (!ok) return
@@ -157,8 +158,8 @@
   const eraseAccount = () =>
     act(async () => {
       const ok = await ui.confirm(
-        'Delete your account? Games you own are deleted; in other games your player stays as "Former player". This cannot be undone.',
-        { ok: 'Delete my account', danger: true },
+        t('lobby.eraseConfirm'),
+        { ok: t('lobby.eraseOk'), danger: true },
       )
       if (!ok) return
       await api('/api/me', { method: 'DELETE' })
@@ -173,63 +174,63 @@
     <h1 class="text-gradient">Frolls</h1>
 
     {#if loading}
-      <p class="muted">Loading…</p>
+      <p class="muted">{t('common.loading')}</p>
     {:else}
       {#if invite}
         {#if invited}
           <section class="invite">
-            <p>You're invited to <b>{invited.name}</b>{#if invited.gm}, run by {invited.gm}{/if}.</p>
+            <p>{invited.gm ? t('lobby.invitedBy', { game: invited.name, gm: invited.gm }) : t('lobby.invited', { game: invited.name })}</p>
           </section>
         {:else}
-          <p class="error">This invite link is not valid any more. Ask the GM for a new one.</p>
+          <p class="error">{t('lobby.badInvite')}</p>
         {/if}
       {/if}
 
       {#if !user}
-        <p class="muted">Sign in to create games or join one.</p>
+        <p class="muted">{t('lobby.signInHint')}</p>
         <div class="signin">
           {#if providers.discord}
-            <a class="btn primary" href={`/api/auth/discord/start?next=${encodeURIComponent(here)}`}>Sign in with Discord</a>
+            <a class="btn primary" href={`/api/auth/discord/start?next=${encodeURIComponent(here)}`}>{t('lobby.discord')}</a>
           {/if}
           {#if providers.google}
-            <a class="btn primary" href={`/api/auth/google/start?next=${encodeURIComponent(here)}`}>Sign in with Google</a>
+            <a class="btn primary" href={`/api/auth/google/start?next=${encodeURIComponent(here)}`}>{t('lobby.google')}</a>
           {/if}
           {#if providers.dev}
             <form class="row" onsubmit={devSignIn}>
-              <input bind:value={devName} maxlength="60" placeholder="Name (development sign-in)" aria-label="Development sign-in name" />
-              <button class="btn" disabled={!devName.trim()}>Sign in</button>
+              <input bind:value={devName} maxlength="60" placeholder={t('lobby.devName')} aria-label={t('lobby.devNameAria')} />
+              <button class="btn" disabled={!devName.trim()}>{t('lobby.signIn')}</button>
             </form>
           {/if}
           {#if !providers.discord && !providers.google && !providers.dev}
-            <p class="muted">No sign-in is set up on this server yet.</p>
+            <p class="muted">{t('lobby.noSignIn')}</p>
           {/if}
         </div>
       {:else}
         <div class="who">
-          <span>Signed in as <b>{user.name}</b></span>
-          <button class="link" onclick={logOut}>Sign out</button>
+          <span>{t('lobby.signedInAs', { name: user.name })}</span>
+          <button class="link" onclick={logOut}>{t('lobby.signOut')}</button>
         </div>
 
         {#if invite && invited}
           <section class="box">
             {#if games.some((g) => g.id === invited!.game_id)}
-              <a class="btn primary" href={`/game/${invited.game_id}`}>Open {invited.name}</a>
+              <a class="btn primary" href={`/game/${invited.game_id}`}>{t('palette.open', { name: invited.name })}</a>
             {:else}
               <label class="field">
-                <span>Your name at this table</span>
+                <span>{t('lobby.yourName')}</span>
                 <input bind:value={joinName} maxlength="60" />
               </label>
               <div class="field">
-                <span>Color</span>
+                <span>{t('settings.color')}</span>
                 <ColorSwatches value={color} onchange={(c) => (color = c)} />
               </div>
-              <button class="btn primary" onclick={joinInvite}>Join {invited.name}</button>
+              <button class="btn primary" onclick={joinInvite}>{t('lobby.joinGame', { name: invited.name })}</button>
             {/if}
           </section>
         {/if}
 
         <section>
-          <h2>Your games</h2>
+          <h2>{t('lobby.yourGames')}</h2>
           <ul class="games">
             {#each active as g (g.id)}
               {@render gameRow(g)}
@@ -237,7 +238,7 @@
           </ul>
           {#if archivedGames.length}
             <details class="archived">
-              <summary>Archived ({archivedGames.length})</summary>
+              <summary>{t('journal.archived', { n: archivedGames.length })}</summary>
               <ul class="games">
                 {#each archivedGames as g (g.id)}
                   {@render gameRow(g)}
@@ -250,41 +251,41 @@
         {#snippet gameRow(g: GameEntry)}
           <li>
             <a class="name" href={`/game/${g.id}`}>{g.name}</a>
-            <span class="badge">{g.open ? 'Test table' : g.is_gm ? 'GM' : 'Player'}</span>
-            <span class="muted count">{g.players} {g.players === 1 ? 'player' : 'players'}</span>
+            <span class="badge">{g.open ? t('lobby.testTable') : g.is_gm ? 'GM' : t('join.player')}</span>
+            <span class="muted count">{t('lobby.players', { n: g.players })}</span>
             {#if g.owner}
               <span class="tools">
                 {#if !g.archived && g.invite_code}
-                  <button class="icon" title="Copy the invite link" onclick={() => copyInvite(g)}>🔗</button>
-                  <button class="icon" title="New invite link (the old one stops working)" onclick={() => newInvite(g)}>↻</button>
+                  <button class="icon" title={t('lobby.copyInvite')} onclick={() => copyInvite(g)}>🔗</button>
+                  <button class="icon" title={t('lobby.newInvite')} onclick={() => newInvite(g)}>↻</button>
                 {/if}
-                <button class="icon" title="Rename the game" onclick={() => renameGame(g)}>✎</button>
+                <button class="icon" title={t('lobby.rename')} onclick={() => renameGame(g)}>✎</button>
                 {#if g.archived}
-                  <button class="icon" title="Restore from the archive" onclick={() => archiveGame(g, false)}>↺</button>
+                  <button class="icon" title={t('lobby.restore')} onclick={() => archiveGame(g, false)}>↺</button>
                 {:else}
-                  <button class="icon" title="Archive the game" onclick={() => archiveGame(g, true)}>📦</button>
+                  <button class="icon" title={t('lobby.archive')} onclick={() => archiveGame(g, true)}>📦</button>
                 {/if}
-                <button class="icon" title="Delete the game" onclick={() => deleteGame(g)}>🗑</button>
+                <button class="icon" title={t('lobby.delete')} onclick={() => deleteGame(g)}>🗑</button>
               </span>
             {/if}
           </li>
         {/snippet}
 
         <form class="box" onsubmit={createGame}>
-          <h2>New game</h2>
-          <input bind:value={newName} maxlength="120" placeholder="Game name, e.g. The Sunken Crypt" aria-label="New game name" />
+          <h2>{t('lobby.newGame')}</h2>
+          <input bind:value={newName} maxlength="120" placeholder={t('lobby.gameNamePlaceholder')} aria-label={t('lobby.gameName')} />
           {#if !invite}
             <div class="field">
-              <span>Your color</span>
+              <span>{t('lobby.yourColor')}</span>
               <ColorSwatches value={color} onchange={(c) => (color = c)} />
             </div>
           {/if}
-          <button class="btn primary" disabled={!newName.trim()}>Create game</button>
+          <button class="btn primary" disabled={!newName.trim()}>{t('lobby.create')}</button>
         </form>
 
         <form class="row" onsubmit={goToCode}>
-          <input bind:value={code} placeholder="Invite link or code" aria-label="Invite link or code" />
-          <button class="btn" disabled={!code.trim()}>Join</button>
+          <input bind:value={code} placeholder={t('lobby.code')} aria-label={t('lobby.code')} />
+          <button class="btn" disabled={!code.trim()}>{t('join.join')}</button>
         </form>
       {/if}
 
@@ -293,13 +294,17 @@
     {/if}
 
     <footer class="muted">
-      <a href="/privacy">Privacy</a>
+      <a href="/privacy">{t('lobby.privacy')}</a>
       {#if user}
-        <button class="link" onclick={exportData}>Export my data</button>
-        <button class="link danger" onclick={eraseAccount}>Delete account</button>
+        <button class="link" onclick={exportData}>{t('lobby.export')}</button>
+        <button class="link danger" onclick={eraseAccount}>{t('lobby.erase')}</button>
       {/if}
-      <button class="link" onclick={() => (ui.creditsOpen = true)}>Credits</button>
-      {#if !user && providers.dev}<a href={`/game/${OPEN_GAME_ID}`}>Open test table</a>{/if}
+      <button class="link" onclick={() => (ui.creditsOpen = true)}>{t('join.credits')}</button>
+      {#if !user && providers.dev}<a href={`/game/${OPEN_GAME_ID}`}>{t('lobby.openTest')}</a>{/if}
+      <select class="lang" value={i18n.locale} aria-label={t('settings.language')}
+        onchange={(e) => (i18n.locale = e.currentTarget.value as Locale)}>
+        {#each LOCALES as l (l.value)}<option value={l.value}>{l.label}</option>{/each}
+      </select>
       <span>v{__APP_VERSION__}</span>
     </footer>
   </div>
@@ -447,5 +452,10 @@
   }
   .link.danger {
     color: var(--danger);
+  }
+  .lang {
+    width: auto;
+    padding: 2px 6px;
+    font-size: inherit;
   }
 </style>

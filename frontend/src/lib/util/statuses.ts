@@ -1,30 +1,44 @@
-/** Token status markers. Ids are stored on tokens; labels shown in the UI. */
-export const STATUSES: { id: string; icon: string; label: string }[] = [
-  { id: 'dead', icon: '💀', label: 'Dead' },
-  { id: 'blinded', icon: '🙈', label: 'Blinded' },
-  { id: 'charmed', icon: '💘', label: 'Charmed' },
-  { id: 'deafened', icon: '🙉', label: 'Deafened' },
-  { id: 'frightened', icon: '😱', label: 'Frightened' },
-  { id: 'grappled', icon: '🤼', label: 'Grappled' },
-  { id: 'incapacitated', icon: '💫', label: 'Incapacitated' },
-  { id: 'invisible', icon: '👻', label: 'Invisible' },
-  { id: 'paralyzed', icon: '⚡', label: 'Paralyzed' },
-  { id: 'petrified', icon: '🗿', label: 'Petrified' },
-  { id: 'poisoned', icon: '🤢', label: 'Poisoned' },
-  { id: 'prone', icon: '🛌', label: 'Prone' },
-  { id: 'restrained', icon: '⛓️', label: 'Restrained' },
-  { id: 'stunned', icon: '😵', label: 'Stunned' },
-  { id: 'unconscious', icon: '💤', label: 'Unconscious' },
-  { id: 'concentrating', icon: '🧠', label: 'Concentrating' },
-  { id: 'bleeding', icon: '🩸', label: 'Bleeding' },
-  { id: 'burning', icon: '🔥', label: 'Burning' },
-  { id: 'frozen', icon: '❄️', label: 'Frozen' },
-  { id: 'hasted', icon: '💨', label: 'Hasted' },
-  { id: 'blessed', icon: '✨', label: 'Blessed' },
-  { id: 'cursed', icon: '🕸️', label: 'Cursed' },
-  { id: 'shield', icon: '🛡️', label: 'Shield' },
-  { id: 'flying', icon: '🪽', label: 'Flying' },
-  { id: 'target', icon: '🎯', label: 'Target' },
+/** Token status markers. Ids are stored on tokens; labels come from the i18n catalog (status.<id>). */
+import { lookup } from '../i18n/index.svelte'
+
+const MARKERS: { id: string; icon: string }[] = [
+  { id: 'dead', icon: '💀' },
+  { id: 'blinded', icon: '🙈' },
+  { id: 'charmed', icon: '💘' },
+  { id: 'deafened', icon: '🙉' },
+  { id: 'frightened', icon: '😱' },
+  { id: 'grappled', icon: '🤼' },
+  { id: 'incapacitated', icon: '💫' },
+  { id: 'invisible', icon: '👻' },
+  { id: 'paralyzed', icon: '⚡' },
+  { id: 'petrified', icon: '🗿' },
+  { id: 'poisoned', icon: '🤢' },
+  { id: 'prone', icon: '🛌' },
+  { id: 'restrained', icon: '⛓️' },
+  { id: 'stunned', icon: '😵' },
+  { id: 'unconscious', icon: '💤' },
+  { id: 'concentrating', icon: '🧠' },
+  { id: 'bleeding', icon: '🩸' },
+  { id: 'burning', icon: '🔥' },
+  { id: 'frozen', icon: '❄️' },
+  { id: 'hasted', icon: '💨' },
+  { id: 'blessed', icon: '✨' },
+  { id: 'cursed', icon: '🕸️' },
+  { id: 'shield', icon: '🛡️' },
+  { id: 'flying', icon: '🪽' },
+  { id: 'target', icon: '🎯' },
 ]
+
+/** A status label in the current language. */
+export function statusLabel(id: string): string {
+  return lookup(`status.${id}`) ?? id
+}
+
+export const STATUSES: { id: string; icon: string; readonly label: string }[] = MARKERS.map((m) => ({
+  ...m,
+  get label() {
+    return statusLabel(m.id)
+  },
+}))
 
 export const STATUS_ICON = new Map(STATUSES.map((s) => [s.id, s.icon]))

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { num, t } from '../i18n/index.svelte'
   import type { TurnAction, TurnEntry } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
@@ -15,11 +16,11 @@
     return !!obj && store.controls(obj)
   }
 
-  const ACTIONS: [TurnAction, string][] = [
-    ['action', 'Action'],
-    ['bonus_action', 'Bonus'],
-    ['reaction', 'Reaction'],
-  ]
+  const ACTIONS = $derived<[TurnAction, string][]>([
+    ['action', t('tracker.action')],
+    ['bonus_action', t('tracker.bonus')],
+    ['reaction', t('tracker.reaction')],
+  ])
   const fighting = $derived(round > 0 && order.length > 0)
   const active = $derived(store.activeEntries)
   const myTurn = $derived(order.length > 0 && (store.isGm || active.some((e) => canEdit(e.object_id))))
@@ -33,7 +34,7 @@
     const moved = entry.moved ?? 0
     if (speed === undefined && !moved) return null
     const metric = store.measurement === 'metric'
-    const show = (ft: number) => (metric ? `${Math.round((ft / 5) * 1.5 * 10) / 10}` : `${ft}`)
+    const show = (ft: number) => (metric ? num(Math.round((ft / 5) * 1.5 * 10) / 10) : `${ft}`)
     return `${show(moved)}${speed !== undefined ? ` / ${show(speed)}` : ''} ${metric ? 'm' : 'ft'}`
   }
 
@@ -42,7 +43,7 @@
   }
 
   async function addCustom() {
-    const name = (await ui.ask('Entry name (e.g. "End of round", "Trap")'))?.trim()
+    const name = (await ui.ask(t('tracker.entryName')))?.trim()
     if (name) store.send({ type: 'turn.add', entry: { id: crypto.randomUUID(), object_id: null, name, value: '0' } })
   }
 
@@ -81,10 +82,10 @@
 </script>
 
 <div class="tracker panel" style:left="{pos.x}px" style:top="{pos.y}px">
-  <header role="group" aria-label="Drag to move the tracker" onpointerdown={startMove}>
-    <strong>Turn Order</strong>
-    <span class="round">Round {round}</span>
-    <button class="icon-btn" aria-label="Close" onpointerdown={(e) => e.stopPropagation()} onclick={onClose}>✕</button>
+  <header role="group" aria-label={t('tracker.drag')} onpointerdown={startMove}>
+    <strong>{t('top.turnOrder')}</strong>
+    <span class="round">{t('turn.round', { n: round })}</span>
+    <button class="icon-btn" aria-label={t('common.close')} onpointerdown={(e) => e.stopPropagation()} onclick={onClose}>✕</button>
   </header>
 
   <ol>
@@ -97,78 +98,78 @@
         ondragover={(e) => e.preventDefault()}
         ondrop={() => drop(i)}
       >
-        <button class="name" onclick={() => focusToken(entry.object_id)} title="Show on map">
+        <button class="name" onclick={() => focusToken(entry.object_id)} title={t('tracker.showOnMap')}>
           {entry.name || 'Unnamed'}
         </button>
         <input
           value={entry.value}
           disabled={!editable}
-          aria-label="Initiative value"
+          aria-label={t('tracker.value')}
           onchange={(e) => setValue(entry.id, e.currentTarget.value)}
         />
         {#if editable}
-          <button class="icon-btn" aria-label="Remove" onclick={() => store.send({ type: 'turn.remove', id: entry.id })}>✕</button>
+          <button class="icon-btn" aria-label={t('common.remove')} onclick={() => store.send({ type: 'turn.remove', id: entry.id })}>✕</button>
         {/if}
       </li>
       {#if i === 0 && fighting}
         {@const move = movement(entry)}
-        <li class="economy" aria-label="This turn">
+        <li class="economy" aria-label={t('tracker.thisTurn')}>
           {#each ACTIONS as [what, text] (what)}
             {@const used = !!entry.used?.[what]}
             <button
               class="chip"
               class:used
               disabled={!editable}
-              title={used ? `${text} used: click to give it back` : `${text} available: click when used`}
+              title={used ? t('tracker.used', { what: text }) : t('tracker.available', { what: text })}
               onclick={() => store.turnUse(entry.id, what, !used)}>{text}</button
             >
           {/each}
-          {#if move}<span class="move" title="Movement this turn">🦶 {move}</span>{/if}
+          {#if move}<span class="move" title={t('tracker.movement')}>🦶 {move}</span>{/if}
         </li>
       {/if}
     {:else}
-      <li class="empty muted">Select some tokens and press "Add selected".</li>
+      <li class="empty muted">{t('tracker.empty')}</li>
     {/each}
   </ol>
 
   <footer>
     <button class="btn small" onclick={() => store.addToTurnOrder(store.selection)} disabled={!store.selection.length}>
-      Add selected
+      {t('tracker.addSelected')}
     </button>
     {#if store.isGm && !fighting && !setup}
-      <button class="btn small primary" title="Put the selected tokens (or every creature on this page) in the tracker and roll initiative"
-        onclick={() => store.send({ type: 'combat.start', token_ids: store.selection })}>⚔ Start combat</button>
+      <button class="btn small primary" title={t('tracker.startTitle')}
+        onclick={() => store.send({ type: 'combat.start', token_ids: store.selection })}>⚔ {t('tracker.start')}</button>
     {/if}
     {#if store.isGm && setup}
-      <button class="btn small primary" title="Roll the initiative still missing and start round 1"
-        onclick={() => store.send({ type: 'combat.begin' })}>▶ Begin round 1</button>
+      <button class="btn small primary" title={t('tracker.beginTitle')}
+        onclick={() => store.send({ type: 'combat.begin' })}>▶ {t('tracker.begin')}</button>
     {/if}
     {#if store.isGm && fighting}
-      <button class="btn small danger" title="End the fight: summary, timed effects end, tracker cleared"
-        onclick={async () => (await ui.confirm('End the combat?', { ok: 'End combat' })) && store.send({ type: 'combat.end' })}>End combat</button>
+      <button class="btn small danger" title={t('tracker.endTitle')}
+        onclick={async () => (await ui.confirm(t('tracker.endConfirm'), { ok: t('tracker.end') })) && store.send({ type: 'combat.end' })}>{t('tracker.end')}</button>
     {/if}
     {#if store.isGm}
       <button
         class="btn small"
         onclick={() => store.rollInitiative(store.selection)}
         disabled={!store.selection.length}
-        title="Roll initiative for the selected tokens: monsters of the same kind share a roll">🎲 Initiative</button
+        title={t('tracker.initTitle')}>🎲 {t('tracker.init')}</button
       >
-      <button class="btn small" onclick={() => store.send({ type: 'turn.sort' })} title="Sort highest first">⇅ Sort</button>
-      <button class="btn small" onclick={addCustom}>＋ Entry</button>
+      <button class="btn small" onclick={() => store.send({ type: 'turn.sort' })} title={t('tracker.sortTitle')}>⇅ {t('tracker.sort')}</button>
+      <button class="btn small" onclick={addCustom}>＋ {t('tracker.entry')}</button>
       <button
         class="btn small danger"
-        onclick={async () => (await ui.confirm('Clear the turn order?', { ok: 'Clear', danger: true })) && store.send({ type: 'turn.set', order: [], round: 0 })}
-        >Clear</button
+        onclick={async () => (await ui.confirm(t('tracker.clearConfirm'), { ok: t('tracker.clear'), danger: true })) && store.send({ type: 'turn.set', order: [], round: 0 })}
+        >{t('tracker.clear')}</button
       >
     {/if}
     <button
       class="btn primary small next"
       onclick={() => store.send({ type: 'turn.next' })}
       disabled={!order.length || !myTurn}
-      title={store.isGm ? 'Next turn' : 'End your turn'}
+      title={store.isGm ? t('turn.next') : t('tracker.endYours')}
     >
-      {store.isGm ? 'Next turn ▶' : 'End turn ▶'}
+      {store.isGm ? t('turn.next') : t('turn.end')} ▶
     </button>
   </footer>
 </div>

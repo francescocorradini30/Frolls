@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Layer } from '../net/protocol'
   import { store } from '../state/game.svelte'
 
@@ -116,12 +117,12 @@
 >
   {#if first}
     {#if ids.length === 1 && (first.kind === 'token' || first.kind === 'image' || first.kind === 'pin')}
-      <button onclick={() => act(() => onEdit(first.id))}>Edit…</button>
+      <button onclick={() => act(() => onEdit(first.id))}>{t('ctx.edit')}</button>
     {/if}
     {#if anyToken && store.isGm}
-      <span class="label">Side in combat</span>
+      <span class="label">{t('ctx.side')}</span>
       <div class="segmented dispo">
-        {#each [['party', 'Party'], ['neutral', 'Neutral'], ['hostile', 'Hostile']] as [value, label] (value)}
+        {#each [['party', t('ctx.party')], ['neutral', t('ctx.neutral')], ['hostile', t('ctx.hostile')]] as [value, label] (value)}
           <button class:active={first.props.disposition === value}
             onclick={() => act(() => store.updateObjects(ids.map((id) => ({ id, props: { disposition: value } }))))}>{label}</button>
         {/each}
@@ -129,30 +130,30 @@
       {#if store.character(first.props.represents)?.sheet?.legendary_uses}
         {@const npc = (first.props.npc ?? {}) as Record<string, unknown>}
         <button onclick={() => act(() => store.updateProps(first.id, { npc: { ...npc, lair: !npc.lair } }))}>
-          {npc.lair ? '☑' : '☐'} In its lair (+1 legendary action)
+          {npc.lair ? '☑' : '☐'} {t('ctx.lair')}
         </button>
       {/if}
     {/if}
     {#if anyToken}
-      <button onclick={() => act(() => store.addToTurnOrder(ids))}>Add to Turn Order</button>
-      <button onclick={() => act(toggleName)}>{first.props.show_name === false ? 'Show' : 'Hide'} name</button>
+      <button onclick={() => act(() => store.addToTurnOrder(ids))}>{t('ctx.addTurn')}</button>
+      <button onclick={() => act(toggleName)}>{first.props.show_name === false ? t('ctx.showName') : t('ctx.hideName')}</button>
     {/if}
     {#if cards.length}
       <hr />
-      <button onclick={() => act(flip)}>Flip card{cards.length > 1 ? 's' : ''}</button>
-      <button onclick={() => act(takeCards)}>Take into my hand</button>
+      <button onclick={() => act(flip)}>{cards.length > 1 ? t('ctx.flipCards') : t('ctx.flipCard')}</button>
+      <button onclick={() => act(takeCards)}>{t('ctx.take')}</button>
     {:else if sided.length}
       <hr />
-      <span class="label">Multi-sided</span>
-      <button onclick={() => act(() => store.tokenSide(sided, null))}>🎲 Random side</button>
+      <span class="label">{t('ctx.multi')}</span>
+      <button onclick={() => act(() => store.tokenSide(sided, null))}>🎲 {t('ctx.random')}</button>
       {#if sides.length}
         <div class="sides">
           {#each sides as side, i (i)}
             <button
               class="side"
               class:current={first?.props.side === i}
-              title={`Side ${i + 1}`}
-              aria-label={`Side ${i + 1}`}
+              title={t('ctx.sideN', { n: i + 1 })}
+              aria-label={t('ctx.sideN', { n: i + 1 })}
               style:background-image={side ? `url(${side})` : 'none'}
               onclick={() => act(() => store.tokenSide(sided, i))}
             >{side ? '' : i + 1}</button>
@@ -162,32 +163,32 @@
     {/if}
     {#if store.isGm && first?.props.image && ids.length === 1}
       <button onclick={() => act(() => store.showToPlayers({ image: first.props.image, title: first.props.name ?? '' }))}
-        title="Show this picture to every player (Shift+Z)">📣 Show to players</button>
+        title={t('ctx.showTitle')}>📣 {t('handout.show')}</button>
     {/if}
     {#if lockable.length}
-      <button onclick={() => act(toggleLock)}>{locked ? '🔓 Unlock' : '🔒 Lock'}</button>
+      <button onclick={() => act(toggleLock)}>{locked ? `🔓 ${t('ctx.unlock')}` : `🔒 ${t('ctx.lock')}`}</button>
     {/if}
     {#if !allAreas}
       <hr />
-      <button onclick={() => act(() => store.send({ type: 'obj.order', ids, to: 'front' }))}>To Front</button>
-      <button onclick={() => act(() => store.send({ type: 'obj.order', ids, to: 'back' }))}>To Back</button>
+      <button onclick={() => act(() => store.send({ type: 'obj.order', ids, to: 'front' }))}>{t('ctx.front')}</button>
+      <button onclick={() => act(() => store.send({ type: 'obj.order', ids, to: 'back' }))}>{t('ctx.back')}</button>
     {/if}
     {#if store.isGm}
       <hr />
-      <span class="label">Move to layer</span>
-      <button disabled={first.layer === 'map'} onclick={() => act(() => moveTo('map'))}>🗺 Map</button>
-      <button disabled={first.layer === 'objects'} onclick={() => act(() => moveTo('objects'))}>♟ Objects & Tokens</button>
+      <span class="label">{t('ctx.moveLayer')}</span>
+      <button disabled={first.layer === 'map'} onclick={() => act(() => moveTo('map'))}>🗺 {t('cmd.group.map')}</button>
+      <button disabled={first.layer === 'objects'} onclick={() => act(() => moveTo('objects'))}>♟ {t('ctx.objects')}</button>
       <button disabled={first.layer === 'gm'} onclick={() => act(() => moveTo('gm'))}>👁 GM</button>
       <hr />
-      <button onclick={() => act(onDuplicate)}>Duplicate (Ctrl+D)</button>
+      <button onclick={() => act(onDuplicate)}>{t('ctx.duplicate')}</button>
     {/if}
     {#if deletable}
-      <button class="danger" onclick={() => act(() => store.deleteObjects(ids))}>Delete (Del)</button>
+      <button class="danger" onclick={() => act(() => store.deleteObjects(ids))}>{t('ctx.delete')}</button>
     {/if}
   {:else}
-    <button onclick={() => act(() => (store.tool = 'select'))}>Select tool</button>
-    <button onclick={() => act(() => (store.tool = 'ruler'))}>Ruler</button>
-    <p class="muted hint">Hold down on an empty spot to ping{store.isGm ? ' (Shift: pull everyone’s view there)' : ''}.</p>
+    <button onclick={() => act(() => (store.tool = 'select'))}>{t('cmd.tool-select')}</button>
+    <button onclick={() => act(() => (store.tool = 'ruler'))}>{t('cmd.tool-ruler')}</button>
+    <p class="muted hint">{store.isGm ? t('ctx.pingGm') : t('ctx.ping')}</p>
   {/if}
 </div>
 

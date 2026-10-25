@@ -7,6 +7,8 @@ import { common } from './en/common'
 import { dialogs } from './en/dialogs'
 import { gm } from './en/gm'
 import { journal } from './en/journal'
+import { lobby } from './en/lobby'
+import { map } from './en/map'
 import { panels } from './en/panels'
 import { rules } from './en/rules'
 import { settings } from './en/settings'
@@ -20,6 +22,8 @@ export const en = {
   ...dialogs,
   ...gm,
   ...journal,
+  ...lobby,
+  ...map,
   ...panels,
   ...rules,
   ...settings,

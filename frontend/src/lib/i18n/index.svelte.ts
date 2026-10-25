@@ -72,3 +72,14 @@ export function abilityName(key: string): string {
 export function abilityShort(key: string): string {
   return (ABILITIES as readonly string[]).includes(key) ? t(`abilityShort.${key as (typeof ABILITIES)[number]}`) : key.toUpperCase()
 }
+
+/** The text for a key built at run time (status ids, option keys…), or undefined if the catalog lacks it. */
+export function lookup(key: string): string | undefined {
+  const msg = (CATALOGS[state.locale] as Record<string, unknown>)[key]
+  return typeof msg === 'string' ? msg : undefined
+}
+
+/** "HP" / "PF" for a token bar key. */
+export function barLabel(key: string): string {
+  return lookup(`bar.${key}`) ?? key
+}

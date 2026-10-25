@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { barLabel, t } from '../i18n/index.svelte'
   import type { Bar, Effect, MapObject } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { BARS } from '../theme'
@@ -20,9 +21,11 @@
   const effects = $derived<Effect[]>(token?.props.effects ?? [])
 
   function remaining(e: Effect): string {
-    if (!e.ending) return e.duration || 'until removed'
-    const by = store.objects.get(e.ending.of)?.props.name ?? 'its creator'
-    return `${e.ending.rounds} round${e.ending.rounds === 1 ? '' : 's'} (${e.ending.when} of ${by}'s turn)`
+    if (!e.ending) return e.duration || t('hud.untilRemoved')
+    const by = store.objects.get(e.ending.of)?.props.name ?? t('hud.itsCreator')
+    return e.ending.when === 'start'
+      ? t('hud.endsStart', { n: e.ending.rounds, name: by })
+      : t('hud.endsEnd', { n: e.ending.rounds, name: by })
   }
 
   /** "12" sets the value, "-5" / "+3" change it relative to the current one, empty clears it.
@@ -74,23 +77,23 @@
             placeholder="–"
             inputmode="decimal"
             title={b.key === 'bar1' && store.character(token.props.represents)?.sheet
-              ? `${b.label}: -12 fire = damage with resistances, +8 = healing, +5 temp = temporary HP`
-              : `${b.label} (type -5 or +3 to subtract or add)`}
-            aria-label={b.label}
+              ? t('hud.hpHint', { bar: barLabel(b.key) })
+              : t('hud.barHint', { bar: barLabel(b.key) })}
+            aria-label={barLabel(b.key)}
             onfocus={(e) => e.currentTarget.select()}
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             onchange={(e) => applyValue(b.key, e.currentTarget.value, e.currentTarget)}
           />
-          {#if bar?.max != null}<span class="max" title={`${b.label} max`}>{bar.max}</span>{/if}
+          {#if bar?.max != null}<span class="max" title={t('hud.barMax', { bar: barLabel(b.key) })}>{bar.max}</span>{/if}
         </div>
       {/each}
     </div>
     <div class="hud panel">
-      <button class="name" onclick={() => onEdit(token.id)} title="Open token settings">
+      <button class="name" onclick={() => onEdit(token.id)} title={t('hud.openSettings')}>
         {token.props.name || 'Token'} ✎
       </button>
       <div class="status-wrap">
-        <button class="btn small" onclick={() => (showStatuses = !showStatuses)}>Statuses ▾</button>
+        <button class="btn small" onclick={() => (showStatuses = !showStatuses)}>{t('hud.statuses')} ▾</button>
         {#if showStatuses}
           <div class="statuses panel">
             {#each STATUSES as s (s.id)}
@@ -105,7 +108,7 @@
       </div>
       <div class="status-wrap">
         <button class="btn small" onclick={() => (showEffects = !showEffects)}>
-          Effects{effects.length ? ` (${effects.length})` : ''} ▾
+          {t('hud.effects')}{effects.length ? ` (${effects.length})` : ''} ▾
         </button>
         {#if showEffects}
           <div class="effects panel">
@@ -113,18 +116,18 @@
               <div class="effect" title={remaining(e)}>
                 <span class="effect-name">{e.name}</span>
                 <small class="muted">{remaining(e)}</small>
-                <button class="mini" aria-label={`Remove ${e.name}`} onclick={() => store.removeEffect(token.id, e.id)}>✕</button>
+                <button class="mini" aria-label={t('hud.removeOne', { name: e.name })} onclick={() => store.removeEffect(token.id, e.id)}>✕</button>
               </div>
             {:else}
-              <p class="muted none">No effects.</p>
+              <p class="muted none">{t('hud.noEffects')}</p>
             {/each}
             {#if token.props.concentrating}
               <button class="btn small" onclick={() => store.endConcentration(token.id)}>
-                End concentration ({token.props.concentrating.name})
+                {t('hud.endConcentration', { name: token.props.concentrating.name })}
               </button>
             {/if}
             <button class="btn small primary" onclick={() => ((store.effectTargets = [...store.selection]), (showEffects = false))}>
-              + Add effect
+              {t('hud.addEffect')}
             </button>
           </div>
         {/if}
