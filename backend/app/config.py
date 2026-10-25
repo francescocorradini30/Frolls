@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     # Tests open a new event loop per client, so pooled connections cannot be reused.
     db_null_pool: bool = False
 
+    # Production: the built frontend (frontend/dist) served by the backend; empty = not served
+    # (development uses Vite).
+    static_dir: str = ""
+    # Uploaded pictures; empty = backend/uploads. Tests point it elsewhere.
+    upload_dir: str = ""
+
     # --- Accounts -----------------------------------------------------------
     # Address of the app as the browser sees it: OAuth redirects come back here.
     public_url: str = "http://localhost:5173"

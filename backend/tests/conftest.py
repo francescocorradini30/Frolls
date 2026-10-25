@@ -1,10 +1,13 @@
 import os
+import tempfile
 
 # Must run before app modules create the engine.
 os.environ["FROLLS_DATABASE_URL"] = "postgresql+asyncpg://frolls:frolls@localhost:5432/frolls_test"
 os.environ["FROLLS_DB_NULL_POOL"] = "true"
 # The open test table accepts self-declared players only with the development sign-in.
 os.environ["FROLLS_DEV_LOGIN"] = "true"
+# Uploads of the tests never land in the development folder.
+os.environ["FROLLS_UPLOAD_DIR"] = os.path.join(tempfile.gettempdir(), "frolls-test-uploads")
 
 import asyncio  # noqa: E402
 from collections.abc import Iterator  # noqa: E402

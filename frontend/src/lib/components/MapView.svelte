@@ -61,7 +61,7 @@
       }
       engine = e
       store.viewCenter = () => e.viewCenter()
-      if (import.meta.env.DEV) Object.assign(window, { __engine: e, __store: store })
+      if (import.meta.env.DEV || import.meta.env.VITE_TEST_HOOKS) Object.assign(window, { __engine: e, __store: store })
     })
     return () => {
       disposed = true

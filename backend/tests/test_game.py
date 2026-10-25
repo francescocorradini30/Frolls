@@ -460,6 +460,19 @@ def test_upload_scales_down_huge_maps(client: TestClient, monkeypatch: pytest.Mo
     assert (r.json()["width"], r.json()["height"]) == (100, 50)
 
 
+def test_upload_large_picture_has_a_preview(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(assets, "PREVIEW_SIDE", 100)
+    big = client.post("/api/assets", files={"file": ("m.png", _png(400, 200), "image/png")})
+    url = big.json()["url"]
+    assert url.endswith("-lg.webp")
+    preview = client.get(url.replace("-lg.webp", "-lg.preview.webp"))
+    assert Image.open(io.BytesIO(preview.content)).size == (100, 50)
+    small = client.post("/api/assets", files={"file": ("s.png", _png(80, 40), "image/png")}).json()
+    assert not small["url"].endswith("-lg.webp")
+
+
 def test_turn_entry_hidden_when_token_moves_to_gm_layer(client: TestClient) -> None:
     with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
         page = join(gm, "gm", "Master", gm=True)["page_id"]

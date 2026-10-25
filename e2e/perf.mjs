@@ -1,16 +1,20 @@
 // Performance targets of the MVP, measured in a real browser:
 //   - 60 fps with an 8192×8192 map and 100 tokens while the camera moves;
 //   - a token move visible to another player in under 150 ms;
-//   - the game page loaded (map and tokens drawn) in under 3 s.
+//   - the game page loaded (map and tokens drawn) in under 3 s on a 20 Mbit/s line;
+//   - under 500 KB of gzipped JavaScript before the app starts;
+//   - no memory left behind when switching pages back and forth.
+// The app is the production build served by the backend, as in production.
 // Isolated servers and database: see harness.mjs. Usage: npm run perf
 // Headless Chrome may render without the GPU (SwiftShader): the renderer is printed, and
 // the fps target is only meaningful with a hardware renderer (HEADED=1 npm run perf).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { BASE, OUT, check, launchBrowser, report, results, startServers, tab as openTab } from './harness.mjs'
+import { BASE, BUILT, OUT, check, launchBrowser, report, results, startServers, tab as openTab } from './harness.mjs'
 
-const stopServers = await startServers()
+const stopServers = await startServers({ built: true })
 const browser = await launchBrowser(['--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--use-angle=d3d11'])
 const tab = (name, gm) => openTab(browser, name, gm)
 const PYTHON = fileURLToPath(new URL('../backend/.venv/Scripts/python.exe', import.meta.url))
@@ -125,16 +129,73 @@ try {
   const median = latencies[Math.floor(latencies.length / 2)]
   check(`a move is visible to the others in < 150 ms (median ${median} ms, max ${latencies.at(-1)} ms)`, median < 150)
 
-  // Page load: a fresh tab until the map and every token are drawn.
+  // Memory: the GM goes to an empty page and back ten times; the heap must not grow.
+  const cdp = await gm.context().newCDPSession(gm)
+  // Pixi keeps destroyed objects until its own collector runs (about a minute later): run it
+  // now, so only memory that would never come back is counted.
+  const heap = async () => {
+    await gm.evaluate(() => {
+      const gc = window.__engine.app.renderer.gc
+      const keep = gc.maxUnusedTime
+      gc.maxUnusedTime = 0
+      gc.run()
+      gc.maxUnusedTime = keep
+    })
+    await cdp.send('HeapProfiler.collectGarbage')
+    return (await cdp.send('Runtime.getHeapUsage')).usedSize
+  }
+  const pages = await gm.evaluate(async () => {
+    const s = window.__store
+    const big = s.page.id
+    s.send({ type: 'page.create', page: { name: 'Empty' } })
+    await new Promise((r) => setTimeout(r, 500))
+    return { big, empty: s.pages.find((p) => p.id !== big).id }
+  })
+  const visit = async (id) => {
+    await gm.evaluate((id) => window.__store.viewPage(id), id)
+    await gm.waitForFunction((id) => window.__store.page?.id === id && window.__engine.views.size >= (id === window.__bigPage ? 101 : 0), id, { timeout: 10000 })
+    await gm.waitForTimeout(300)
+  }
+  await gm.evaluate((id) => (window.__bigPage = id), pages.big)
+  for (let i = 0; i < 2; i++) for (const id of [pages.empty, pages.big]) await visit(id)
+  const before = await heap()
+  for (let i = 0; i < 10; i++) for (const id of [pages.empty, pages.big]) await visit(id)
+  const grown = ((await heap()) - before) / 2 ** 20
+  check(`switching pages leaves no memory behind (${grown.toFixed(1)} MB after 10 round trips)`, grown < 5)
+
+  // Initial JavaScript: the entry script and what it preloads, gzipped.
+  const html = readFileSync(`${BUILT}/index.html`, 'utf-8')
+  const scripts = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1])
+  const kb = scripts.reduce((n, f) => n + gzipSync(readFileSync(`${BUILT}/${f}`)).length, 0) / 1024
+  check(`initial JavaScript under 500 KB gzipped (${kb.toFixed(0)} KB in ${scripts.length} files)`, kb < 500)
+
+  // Page load: a fresh tab on a 20 Mbit/s line until the map and every token are drawn.
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 } })
   const page = await ctx.newPage()
+  const net = await ctx.newCDPSession(page)
+  await net.send('Network.enable')
+  await net.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 30,
+    downloadThroughput: (20e6 / 8) | 0,
+    uploadThroughput: (5e6 / 8) | 0,
+  })
   const t0 = Date.now()
   await page.goto(BASE)
   await page.getByPlaceholder('e.g. Aria the Ranger').fill('Late')
   await page.getByRole('button', { name: 'Join' }).click()
-  await page.waitForFunction(() => window.__engine?.views.size >= 101, null, { timeout: 15000 })
+  // Drawn = every object has a view and the map is on screen: its preview first (Pixi loads
+  // pictures in a worker, so they are not in the page's resource timings).
+  const mapWidth = () => {
+    const v = window.__engine?.views.get('perf-map')
+    if (!v || window.__engine.views.size < 101) return 0
+    return v.body.children.length > 1 ? 8192 : (v.sprite?.texture?.width ?? 0)
+  }
+  await page.waitForFunction(mapWidth, null, { timeout: 30000, polling: 20 }).then((h) => h.jsonValue())
   const load = Date.now() - t0
-  check(`the game loads in < 3 s (${load} ms with 101 objects and an 8192² map)`, load < 3000)
+  await page.waitForFunction((fn) => new Function(`return (${fn})()`)() >= 8192, mapWidth.toString(), { timeout: 30000, polling: 50 })
+  const sharp = Date.now() - t0
+  check(`the game loads in < 3 s on 20 Mbit/s (${load} ms with 101 objects and an 8192² map; full resolution at ${sharp} ms)`, load < 3000)
 } catch (e) {
   results.push(`FAIL aborted: ${e.message.split('\n')[0]}`)
 } finally {

@@ -19,7 +19,8 @@ def test_preview_sends_the_sheet_and_saves_nothing(client: TestClient) -> None:
         join(gm, "gm", "Master", gm=True)
         before = server.seq
         gm.send_json(
-            {"type": "char.build_preview", "rid": "r1", "build": {"classes": [{"key": "srd-2024_rogue"}]},
+            {"type": "char.build_preview", "rid": "r1",
+             "build": {"classes": [{"key": "srd-2024_rogue"}]},
              "quick_class": "srd-2024_rogue", "quick_level": 3}
         )  # fmt: skip
         res = recv(gm, "char.build_preview.result")

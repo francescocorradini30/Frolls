@@ -3,6 +3,7 @@ import type { Bar, MapObject, Page } from '../net/protocol'
 import { initials } from '../util/ids'
 import { BARS, canvasColors, DEFAULT_DRAW_COLOR, DEFAULT_TOKEN_COLOR } from '../theme'
 import { STATUS_ICON } from '../util/statuses'
+import { previewOf } from '../util/upload'
 
 // Text is rasterised once; a higher resolution keeps it crisp when zooming in.
 const TEXT_RESOLUTION = 3
@@ -198,8 +199,22 @@ export class ObjectView {
       if (url !== this.imageUrl) {
         this.imageUrl = url
         sprite.visible = true
+        // A large picture shows its preview first, until the full one has arrived.
+        let full = false
+        const preview = previewOf(url)
+        if (preview && !Assets.cache.has(url) && !tileCache.has(url)) {
+          Assets.load<Texture>(preview)
+            .then((tex) => {
+              if (full || this.imageUrl !== url || sprite.destroyed) return
+              sprite.texture = tex
+              sprite.width = this.obj.width
+              sprite.height = this.obj.height
+            })
+            .catch(() => {})
+        }
         Assets.load<Texture>(url)
           .then((tex) => {
+            full = true
             if (this.imageUrl !== url || sprite.destroyed) return
             const tiled = tilesOf(url, tex)
             if (tiled) return this.showTiles(tiled)

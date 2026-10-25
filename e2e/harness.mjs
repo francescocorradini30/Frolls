@@ -3,13 +3,16 @@
 // game, and helpers. It never touches the dev game.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 
 export const API_PORT = 8001
 export const WEB_PORT = Number(process.env.WEB_PORT ?? 5174)
-// The open test table: each tab picks its own name and role.
-export const BASE = `http://localhost:${WEB_PORT}/game/1`
+// The open test table: each tab picks its own name and role. With the built app
+// (startServers({ built: true })) the backend serves it, so the port changes.
+export let BASE = `http://localhost:${WEB_PORT}/game/1`
 export const OUT = fileURLToPath(new URL('./out', import.meta.url))
 const BACKEND = fileURLToPath(new URL('../backend', import.meta.url))
 const FRONTEND = fileURLToPath(new URL('../frontend', import.meta.url))
@@ -30,11 +33,17 @@ async function waitFor(url) {
   throw new Error(`${url} is not responding`)
 }
 
-/** Start the isolated servers on an empty database; returns a stop function. */
-export async function startServers() {
+/** The production build with the test hooks (window.__store, __engine) kept in. */
+export const BUILT = `${FRONTEND}/dist-test`
+
+/**
+ * Start the isolated servers on an empty database; returns a stop function. `built` serves
+ * the production build from the backend, as in production, instead of the Vite dev server.
+ */
+export async function startServers({ built = false } = {}) {
   // Something else on our ports (e.g. a dev Vite that fell back to 5174) would silently
   // serve the wrong app.
-  for (const port of [API_PORT, WEB_PORT]) {
+  for (const port of built ? [API_PORT] : [API_PORT, WEB_PORT]) {
     const busy = await fetch(`http://localhost:${port}/`).then(
       () => true,
       () => false,
@@ -45,6 +54,17 @@ export async function startServers() {
     ...process.env,
     FROLLS_DATABASE_URL: 'postgresql+asyncpg://frolls:frolls@localhost:5432/frolls_e2e',
     FROLLS_DEV_LOGIN: 'true',
+    // Uploads of the browser tests never land in the development folder.
+    FROLLS_UPLOAD_DIR: join(tmpdir(), 'frolls-e2e-uploads'),
+  }
+  if (built) {
+    execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', BUILT, '--emptyOutDir'], {
+      cwd: FRONTEND,
+      env: { ...process.env, VITE_TEST_HOOKS: '1' },
+      stdio: 'ignore',
+    })
+    apiEnv.FROLLS_STATIC_DIR = BUILT
+    BASE = `http://localhost:${API_PORT}/game/1`
   }
   // Empty database: drop everything, then recreate the schema from the migrations.
   for (const target of ['base', 'head']) {
@@ -54,17 +74,16 @@ export async function startServers() {
       stdio: 'ignore',
     })
   }
-  const servers = [
-    spawn(PYTHON, ['-m', 'uvicorn', 'app.main:app', '--port', String(API_PORT)], { cwd: BACKEND, env: apiEnv }),
-    spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(WEB_PORT), '--strictPort'], {
+  const servers = [spawn(PYTHON, ['-m', 'uvicorn', 'app.main:app', '--port', String(API_PORT)], { cwd: BACKEND, env: apiEnv })]
+  if (!built)
+    servers.push(spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(WEB_PORT), '--strictPort'], {
       cwd: FRONTEND,
       env: {
         ...process.env,
         FROLLS_API_URL: `http://localhost:${API_PORT}`,
         FROLLS_VITE_CACHE_DIR: 'node_modules/.vite-e2e',
       },
-    }),
-  ]
+    }))
   const stop = () => servers.forEach((s) => s.kill())
   process.on('exit', stop)
   await waitFor(`http://localhost:${API_PORT}/health`)

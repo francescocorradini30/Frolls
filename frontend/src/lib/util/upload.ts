@@ -18,6 +18,11 @@ export async function uploadFile(file: File): Promise<Uploaded> {
   return (await res.json()) as Uploaded
 }
 
+/** The quick preview of a large uploaded picture (see api/assets.py), or null. */
+export function previewOf(url: string): string | null {
+  return url.endsWith('-lg.webp') ? url.replace(/-lg\.webp$/, '-lg.preview.webp') : null
+}
+
 export async function uploadImage(file: File): Promise<string> {
   return (await uploadFile(file)).url
 }

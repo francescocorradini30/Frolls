@@ -5,6 +5,10 @@ that only claims to be an image is refused), hidden data and metadata such as th
 position are dropped, oversized pictures are scaled down, and a small thumbnail is made
 for the art library. Animated GIFs and SVGs are kept as they are.
 
+Large pictures (maps) also get a quick preview: `<name>-lg.webp` has `<name>-lg.preview.webp`
+next to it, shown while the full picture loads. The name says it, so every place that keeps
+an image URL gets the preview for free (`previewOf` in the client).
+
 Stored on local disk for now; swap for S3/R2 in production.
 """
 
@@ -15,13 +19,17 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
+from app.config import settings
+
+UPLOAD_DIR = Path(settings.upload_dir or Path(__file__).resolve().parents[2] / "uploads")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_BYTES = 15 * 1024 * 1024
 # Longest side kept: larger maps are scaled down (and load faster).
 MAX_SIDE = 8192
 THUMB_SIDE = 256
+# Pictures larger than this get a preview of this size.
+PREVIEW_SIDE = 2048
 WEBP_QUALITY = 88
 ALLOWED = {
     "image/png": ".png",
@@ -41,8 +49,8 @@ RASTER_FORMATS = {
 router = APIRouter(prefix="/api", tags=["assets"])
 
 
-def _save(data: bytes, ext: str) -> str:
-    name = f"{uuid.uuid4().hex}{ext}"
+def _save(data: bytes, ext: str, name: str | None = None) -> str:
+    name = name or f"{uuid.uuid4().hex}{ext}"
     (UPLOAD_DIR / name).write_bytes(data)
     return f"/uploads/{name}"
 
@@ -94,8 +102,14 @@ async def upload_asset(file: UploadFile) -> dict[str, str | int | None]:
     if max(width, height) > MAX_SIDE:
         scale = MAX_SIDE / max(width, height)
         width, height = round(width * scale), round(height * scale)
+    if max(width, height) > PREVIEW_SIDE:
+        stem = f"{uuid.uuid4().hex}-lg"
+        _save(_webp(image, PREVIEW_SIDE), "", f"{stem}.preview.webp")
+        url = _save(full, "", f"{stem}.webp")
+    else:
+        url = _save(full, ".webp")
     return {
-        "url": _save(full, ".webp"),
+        "url": url,
         "thumb": _save(_webp(image, THUMB_SIDE), ".webp"),
         "width": width,
         "height": height,
