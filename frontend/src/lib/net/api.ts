@@ -19,6 +19,7 @@ export interface GameEntry {
   players: number
   invite_code: string | null
   open?: boolean
+  archived?: boolean
 }
 
 export function devToken(): string | null {

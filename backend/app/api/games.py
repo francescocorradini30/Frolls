@@ -58,6 +58,7 @@ async def my_games(user: Me) -> list[dict[str, Any]]:
             "player": player.name,
             "players": counts.get(game.id, 0),
             "invite_code": game.invite_code if game.owner_id == user.id else None,
+            "archived": game.archived,
         }
         for player, game in mine
         if game.owner_id is not None
@@ -105,6 +106,32 @@ async def create_game(body: NewGame, user: Me) -> dict[str, Any]:
     return {"id": game_id, "invite_code": code}
 
 
+class GamePatch(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=120)] | None = None
+    archived: bool | None = None
+
+
+@router.patch("/games/{game_id}")
+async def update_game(game_id: int, body: GamePatch, user: Me) -> dict[str, Any]:
+    """Rename or (un)archive a game. An archived game keeps everything but takes no new players."""
+    await _owned(game_id, user)
+    name = body.name.strip() if body.name is not None else None
+    if name == "":
+        raise HTTPException(422, "the name cannot be empty")
+    async with session_scope() as s:
+        row = await s.get(Game, game_id)
+        assert row is not None
+        if name is not None:
+            row.name = name
+        if body.archived is not None:
+            row.archived = body.archived
+        out = {"id": row.id, "name": row.name, "archived": row.archived}
+    loaded = rooms.loaded(game_id)
+    if loaded and loaded.game:
+        loaded.game.name, loaded.game.archived = out["name"], out["archived"]
+    return out
+
+
 @router.post("/games/{game_id}/invite")
 async def new_invite(game_id: int, user: Me) -> dict[str, str]:
     """A new invite link; the old one stops working."""
@@ -134,6 +161,8 @@ async def _invited(code: str) -> Game:
         game = await s.scalar(select(Game).where(Game.invite_code == code))
     if game is None:
         raise HTTPException(404, "this invite link is not valid any more")
+    if game.archived:
+        raise HTTPException(410, "this game is archived")
     return game
 
 

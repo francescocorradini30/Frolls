@@ -102,6 +102,30 @@
       notice = 'New invite link ready.'
     })
 
+  const renameGame = (g: GameEntry) =>
+    act(async () => {
+      const name = (await ui.ask('New name for the game', g.name, 'Rename'))?.trim()
+      if (!name || name === g.name) return
+      await api(`/api/games/${g.id}`, { method: 'PATCH', body: { name } })
+      await refresh()
+    })
+
+  const archiveGame = (g: GameEntry, archived: boolean) =>
+    act(async () => {
+      if (archived) {
+        const ok = await ui.confirm(
+          `Archive ${g.name}? Everything is kept and its players can still open it, but the invite link stops working.`,
+          { ok: 'Archive' },
+        )
+        if (!ok) return
+      }
+      await api(`/api/games/${g.id}`, { method: 'PATCH', body: { archived } })
+      await refresh()
+    })
+
+  const active = $derived(games.filter((g) => !g.archived))
+  const archivedGames = $derived(games.filter((g) => g.archived))
+
   const deleteGame = (g: GameEntry) =>
     act(async () => {
       const ok = await ui.confirm(`Delete ${g.name} for everyone? Its pages, characters and chat are gone for good.`, {
@@ -207,22 +231,44 @@
         <section>
           <h2>Your games</h2>
           <ul class="games">
-            {#each games as g (g.id)}
-              <li>
-                <a class="name" href={`/game/${g.id}`}>{g.name}</a>
-                <span class="badge">{g.open ? 'Test table' : g.is_gm ? 'GM' : 'Player'}</span>
-                <span class="muted count">{g.players} {g.players === 1 ? 'player' : 'players'}</span>
-                {#if g.owner && g.invite_code}
-                  <span class="tools">
-                    <button class="icon" title="Copy the invite link" onclick={() => copyInvite(g)}>🔗</button>
-                    <button class="icon" title="New invite link (the old one stops working)" onclick={() => newInvite(g)}>↻</button>
-                    <button class="icon" title="Delete the game" onclick={() => deleteGame(g)}>🗑</button>
-                  </span>
-                {/if}
-              </li>
+            {#each active as g (g.id)}
+              {@render gameRow(g)}
             {/each}
           </ul>
+          {#if archivedGames.length}
+            <details class="archived">
+              <summary>Archived ({archivedGames.length})</summary>
+              <ul class="games">
+                {#each archivedGames as g (g.id)}
+                  {@render gameRow(g)}
+                {/each}
+              </ul>
+            </details>
+          {/if}
         </section>
+
+        {#snippet gameRow(g: GameEntry)}
+          <li>
+            <a class="name" href={`/game/${g.id}`}>{g.name}</a>
+            <span class="badge">{g.open ? 'Test table' : g.is_gm ? 'GM' : 'Player'}</span>
+            <span class="muted count">{g.players} {g.players === 1 ? 'player' : 'players'}</span>
+            {#if g.owner}
+              <span class="tools">
+                {#if !g.archived && g.invite_code}
+                  <button class="icon" title="Copy the invite link" onclick={() => copyInvite(g)}>🔗</button>
+                  <button class="icon" title="New invite link (the old one stops working)" onclick={() => newInvite(g)}>↻</button>
+                {/if}
+                <button class="icon" title="Rename the game" onclick={() => renameGame(g)}>✎</button>
+                {#if g.archived}
+                  <button class="icon" title="Restore from the archive" onclick={() => archiveGame(g, false)}>↺</button>
+                {:else}
+                  <button class="icon" title="Archive the game" onclick={() => archiveGame(g, true)}>📦</button>
+                {/if}
+                <button class="icon" title="Delete the game" onclick={() => deleteGame(g)}>🗑</button>
+              </span>
+            {/if}
+          </li>
+        {/snippet}
 
         <form class="box" onsubmit={createGame}>
           <h2>New game</h2>
@@ -364,6 +410,15 @@
     cursor: pointer;
     padding: 2px 4px;
     color: var(--text);
+  }
+  .archived {
+    margin-top: 10px;
+  }
+  .archived summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: 6px;
   }
   .notice {
     color: var(--success);

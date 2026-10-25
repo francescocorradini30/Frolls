@@ -66,6 +66,29 @@ def test_game_owner_is_gm_and_invited_players_join(client: TestClient) -> None:
     assert new != code and client.get(f"/api/invite/{code}").status_code == 404
 
 
+def test_rename_and_archive(client: TestClient) -> None:
+    gm = sign_in(client, "Francis")
+    created = new_game(client, gm, "Curse")
+    game_id, code = created["id"], created["invite_code"]
+    url = f"/api/games/{game_id}"
+    renamed = client.patch(url, json={"name": "  Curse of Ash "}, headers=gm).json()
+    assert renamed["name"] == "Curse of Ash"
+    assert client.patch(url, json={"name": " "}, headers=gm).status_code == 422
+    aria = sign_in(client, "Aria")
+    assert client.patch(url, json={"archived": True}, headers=aria).status_code == 403
+
+    client.patch(url, json={"archived": True}, headers=gm)
+    entry = next(g for g in client.get("/api/games", headers=gm).json() if g["id"] == game_id)
+    assert entry["archived"] is True and entry["name"] == "Curse of Ash"
+    # Closed to new players, still open to its own.
+    assert client.get(f"/api/invite/{code}").status_code == 410
+    with client.websocket_connect(f"{WS}?game={game_id}") as ws:
+        assert hello(ws, gm)["you"]["is_gm"] is True
+
+    client.patch(url, json={"archived": False}, headers=gm)
+    assert client.get(f"/api/invite/{code}").json()["name"] == "Curse of Ash"
+
+
 def test_strangers_and_anonymous_are_refused(client: TestClient) -> None:
     gm = sign_in(client, "Francis")
     game_id = new_game(client, gm, "Curse")["id"]
