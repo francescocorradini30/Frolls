@@ -2,7 +2,8 @@
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
 
-  let { onLeave, onPageSettings }: { onLeave: () => void; onPageSettings: () => void } = $props()
+  let { onPageSettings }: { onPageSettings: () => void } = $props()
+  const online = $derived(store.players.filter((p) => p.online))
 
   const statusLabel = { connecting: 'Connecting…', online: 'Online', offline: 'Offline' }
 
@@ -110,11 +111,27 @@
         {#if store.me.is_gm}<em class="badge">GM</em>{/if}
       </span>
     {/if}
-    <button class="btn small" onclick={onLeave}>Leave</button>
+    <button class="online" title="Players online" aria-label="Players online" onclick={() => ui.openTab('settings', 'players')}>
+      {#each online as p (p.id)}<i style:background={p.color} title={p.name}></i>{/each}
+    </button>
+    <button class="btn small" class:active={ui.trackerOpen} onclick={() => (ui.trackerOpen = !ui.trackerOpen)} title="Turn order" aria-label="Turn order">⚔</button>
   </div>
 </header>
 
 <style>
+  .online {
+    display: flex;
+    gap: 3px;
+    background: none;
+    border: none;
+    padding: 4px;
+    cursor: pointer;
+  }
+  .online i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+  }
   .topbar {
     display: flex;
     align-items: center;

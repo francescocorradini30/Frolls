@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CompendiumKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
 
   const CRS = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))]
 
@@ -140,6 +141,7 @@
   <p class="attribution muted">
     Includes material from the System Reference Document 5.2 by Wizards of the Coast LLC, licensed CC-BY-4.0
     (creativecommons.org/licenses/by/4.0). Data structured by Open5e.
+    <button class="link" onclick={() => (ui.creditsOpen = true)}>Credits</button>
   </p>
 </div>
 
@@ -280,6 +282,15 @@
     padding: 0;
     color: var(--accent-3);
     cursor: pointer;
+  }
+  .link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent-3);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
   }
   .attribution {
     margin: 6px 0 0;

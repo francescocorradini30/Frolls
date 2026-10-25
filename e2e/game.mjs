@@ -265,12 +265,12 @@ await gm.evaluate(() => (window.__store.tool = 'select'))
 
 // 13. Turn order
 await gm.evaluate((id) => window.__store.setSelection([id]), tok.id)
-if (!(await gm.locator('div.tracker').isVisible())) await gm.locator('button.tracker').click()
+if (!(await gm.locator('div.tracker').isVisible())) await gm.getByRole('button', { name: 'Turn order' }).click()
 await gm.getByRole('button', { name: 'Add selected' }).click({ timeout: 4000 })
 await gm.waitForTimeout(500)
 p = await state(pl)
 check('turn order: entry added', p.game.turn_order.length === 1)
-check('tracker opens by itself for the player', await pl.locator('div.tracker').isVisible())
+check('the tracker does not pop open for the player (the ribbon is their view)', !(await pl.locator('div.tracker').isVisible()))
 
 // 14. Context menu: right click on token -> to GM layer hides from player
 const rc = await toClient(gm, g.objects.find((o) => o.id === tok.id).x, g.objects.find((o) => o.id === tok.id).y)
@@ -331,7 +331,7 @@ check('mouse wheel zoom', (await gm.evaluate(() => window.__engine.zoom)) > befo
 await gm.evaluate(() => window.__engine.fitPage())
 
 // 19. Settings tab: the wheel can pan instead of zooming, and the choice persists
-await gm.getByRole('button', { name: 'My Settings', exact: true }).click()
+await gm.getByRole('button', { name: 'Settings', exact: true }).click()
 await gm.getByRole('button', { name: 'Pan the map' }).click()
 const z0 = await gm.evaluate(() => window.__engine.zoom)
 const o0 = await toClient(gm, 0, 0)
@@ -351,7 +351,7 @@ check('personal settings saved', (await gm.evaluate(() => window.__store.setting
 // 20. Measurement system: metric by default, GM switch converts the page for everyone
 p = await state(pl)
 const metric = p.page.scale_number === 1.5 && p.page.scale_unit === 'm' && p.game.settings.measurement === 'metric'
-await gm.getByRole('button', { name: 'My Settings', exact: true }).click()
+await gm.getByRole('button', { name: 'Settings', exact: true }).click()
 await gm.getByRole('button', { name: 'Imperial' }).click()
 await pl.waitForFunction(() => window.__store.page?.scale_unit === 'ft', null, { timeout: 3000 }).catch(() => {})
 p = await state(pl)
@@ -365,7 +365,8 @@ await gm.waitForTimeout(300)
 await gm.screenshot({ path: `${OUT}/settings.png` })
 
 // 21. Page settings: the grid opacity slider reaches both ends
-await gm.getByRole('button', { name: /Page$/ }).click()
+await gm.getByRole('button', { name: 'Settings', exact: true }).click()
+await gm.getByRole('tab', { name: 'Page' }).click()
 const slider = gm.locator('input[type="range"]').first()
 const sb = await slider.boundingBox()
 const opacity = () => gm.evaluate(() => window.__store.page.grid_opacity)
@@ -495,7 +496,8 @@ await gm.waitForTimeout(400)
 check('Ctrl+Y redoes it', (await xOf(gm)) === fresh.x + 70 && (await xOf(pl)) === fresh.x + 70)
 
 // 27. GM history: list and revert
-await gm.getByRole('button', { name: 'History' }).click()
+await gm.getByRole('button', { name: 'Settings', exact: true }).click()
+await gm.getByRole('tab', { name: 'History' }).click()
 const historyRow = gm.locator('.history li').first()
 await historyRow.waitFor({ timeout: 3000 })
 const rowText = await historyRow.innerText()
@@ -615,7 +617,8 @@ await gm.getByLabel('Speaking as').selectOption({ index: 0 })
 const lastChat = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__store.chat.at(-1))))
 
 // 34. A player macro in the quick bar, with a roll query
-await pl.getByRole('button', { name: 'Macros' }).click()
+await pl.getByRole('button', { name: 'Tools', exact: true }).click()
+await pl.getByRole('tab', { name: 'Macros' }).click()
 await pl.getByRole('button', { name: '+ Macro' }).click()
 await pl.getByLabel('Macro name').fill('Hit')
 await pl.getByLabel('Macro action').fill('/r 1d20+?{Bonus|2}')
@@ -835,8 +838,10 @@ await gm.evaluate(() => (window.__store.tool = 'select'))
 
 // 45. Rollable tables: the GM fills one, a player rolls it in chat; hidden, it disappears
 const png = () => ({ name: 'pic.png', mimeType: 'image/png', buffer: Buffer.from(pngBase64, 'base64') })
-await gm.getByRole('button', { name: 'Collections' }).click()
-await pl.getByRole('button', { name: 'Collections' }).click()
+await gm.getByRole('button', { name: 'Tools', exact: true }).click()
+await gm.getByRole('tab', { name: 'Collections' }).click()
+await pl.getByRole('button', { name: 'Tools', exact: true }).click()
+await pl.getByRole('tab', { name: 'Collections' }).click()
 await gm.getByRole('button', { name: '+ Table' }).click()
 await gm.getByRole('button', { name: 'Edit table-1' }).click()
 await gm.getByLabel('Table name').fill('loot')
@@ -913,7 +918,8 @@ await pl.waitForTimeout(400)
 check('recall brings back the cards from the table and the hands', (await pl.locator('.hand .card').count()) === 0 && (await gm.getByText('3 in the deck').isVisible()))
 
 // 48. Art library: upload, folder and tags, search, drag onto the map
-await gm.getByRole('button', { name: 'Art library' }).click()
+await gm.getByRole('button', { name: 'Tools', exact: true }).click()
+await gm.getByRole('tab', { name: 'Art library' }).click()
 const libChooser = gm.waitForEvent('filechooser')
 await gm.getByRole('button', { name: '+ Upload' }).click()
 await (await libChooser).setFiles([{ ...png(), name: 'forest.png' }, { ...png(), name: 'cave.png' }])
@@ -1230,6 +1236,38 @@ await miraRow.locator('.hp b.low').waitFor({ timeout: 3000 }).catch(() => {})
 check('the Party row follows the hit points live', (await miraRow.locator('.hp b').textContent().catch(() => '')) === '3')
 await gm.screenshot({ path: `${OUT}/gm-party.png` })
 
+// Shortcuts (?), command palette (Ctrl+K), credits, one-row sidebar.
+check('the sidebar tabs fit on one row', await gm.evaluate(() => document.querySelector('.sidebar .tabs').getBoundingClientRect().height < 60))
+await gm.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await gm.keyboard.press('Shift+Slash')
+const keysDialog = gm.getByRole('dialog', { name: 'Keyboard shortcuts' })
+await keysDialog.waitFor({ timeout: 3000 }).catch(() => {})
+check('? lists the shortcuts, GM ones included', (await keysDialog.textContent().catch(() => ''))?.includes('Shift+G'))
+await gm.keyboard.press('Escape')
+await pl.evaluate(() => { window.__store.openCharacterId = null })
+await pl.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await pl.keyboard.press('Shift+Slash')
+const plKeys = pl.getByRole('dialog', { name: 'Keyboard shortcuts' })
+await plKeys.waitFor({ timeout: 3000 }).catch(() => {})
+check('players do not see GM shortcuts', (await plKeys.count()) === 1 && !(await plKeys.textContent())?.includes('Shift+G'))
+await pl.keyboard.press('Escape')
+await gm.keyboard.press('Control+k')
+await gm.getByLabel('Command', { exact: true }).fill('ruler')
+await gm.keyboard.press('Enter')
+check('Ctrl+K runs a command by name', await gm.evaluate(() => window.__store.tool === 'ruler'))
+await gm.evaluate(() => { window.__store.tool = 'select' })
+const rollsBefore = await gm.evaluate(() => window.__store.chat.length)
+await gm.keyboard.press('Control+k')
+await gm.getByLabel('Command', { exact: true }).fill('1d20+2')
+await gm.keyboard.press('Enter')
+await gm.waitForFunction((n) => window.__store.chat.length > n, rollsBefore, { timeout: 3000 }).catch(() => {})
+check('Ctrl+K rolls dice from anywhere', await gm.evaluate((n) => window.__store.chat.length > n, rollsBefore))
+await gm.getByRole('button', { name: 'Settings', exact: true }).click()
+await gm.getByRole('tab', { name: 'My Settings' }).click()
+await gm.getByRole('button', { name: 'Credits & licences' }).click()
+check('Credits show the SRD 5.2 CC-BY attribution', (await gm.getByTestId('srd-attribution').textContent().catch(() => ''))?.includes('creativecommons.org/licenses/by/4.0'))
+await gm.keyboard.press('Escape')
+
 // Roll requests: the GM asks Mira's token for Stealth; the player rolls it from the tray.
 const miraToken = await gm.evaluate((id) => [...window.__store.objects.values()].find((o) => o.props.represents === id)?.id, miraId)
 await gm.evaluate((t) => { window.__store.rollRequestFor = [t] }, miraToken)
@@ -1268,6 +1306,7 @@ check('an award gives XP and coins to the character', await pl.evaluate((id) => 
 await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'free' } }))
 
 // Encounter builder: two goblin warriors fill the budget bar, are placed hidden, then revealed.
+await gm.getByRole('button', { name: 'Table', exact: true }).click()
 await gm.locator('.views button', { hasText: 'Encounter' }).click()
 await gm.getByLabel('Search monsters').fill('goblin warrior')
 await gm.getByLabel('Search monsters').press('Enter')

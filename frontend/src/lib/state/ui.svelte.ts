@@ -9,7 +9,38 @@ export interface Prompt {
   resolve: (v: boolean | string | null) => void
 }
 
+export type Tab = 'chat' | 'journal' | 'compendium' | 'tools' | 'table' | 'settings'
+export type ToolsSub = 'macros' | 'collections' | 'library'
+export type SettingsSub = 'me' | 'rules' | 'players' | 'page' | 'history'
+
 class UiState {
+  /** Sidebar: the open tab, and the sub-view of the tabs that have them. */
+  tab = $state<Tab>('chat')
+  toolsSub = $state<ToolsSub>('macros')
+  settingsSub = $state<SettingsSub>('me')
+  trackerOpen = $state(false)
+  /** The ? shortcuts list, the Ctrl+K palette and the credits. */
+  shortcutsOpen = $state(false)
+  paletteOpen = $state(false)
+  creditsOpen = $state(false)
+  private beforeTable: Tab = 'chat'
+
+  /** Open a sidebar tab (and its sub-view). */
+  openTab(tab: Tab, sub?: ToolsSub | SettingsSub): void {
+    if (tab === 'tools' && sub) this.toolsSub = sub as ToolsSub
+    if (tab === 'settings' && sub) this.settingsSub = sub as SettingsSub
+    this.tab = tab
+  }
+
+  /** G: the GM's Table tab, or back to the tab open before. */
+  toggleTable(): void {
+    if (this.tab === 'table') this.tab = this.beforeTable
+    else {
+      this.beforeTable = this.tab
+      this.tab = 'table'
+    }
+  }
+
   /** Open dialogs, top last; only the top one reacts to Escape. */
   dialogs = $state<number[]>([])
   prompt = $state<Prompt | null>(null)

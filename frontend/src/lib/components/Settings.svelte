@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Measurement } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { ui } from '../state/ui.svelte'
   import ColorSwatches from './ColorSwatches.svelte'
 
   let { onLeave }: { onLeave: () => void } = $props()
@@ -92,11 +93,22 @@
       </p>
     {/if}
 
-    <button type="button" class="btn danger leave" onclick={onLeave}>Leave game</button>
+    <div class="about">
+      <button type="button" class="btn small" onclick={() => (ui.shortcutsOpen = true)}>⌨ Shortcuts (?)</button>
+      <button type="button" class="btn small" onclick={() => (ui.creditsOpen = true)}>Credits & licences</button>
+    </div>
+    <button type="button" class="btn danger leave"
+      onclick={async () => (await ui.confirm(`Leave the game? You can come back as ${store.me?.name ?? 'yourself'} from the join screen.`, { ok: 'Leave', danger: true })) && onLeave()}
+      >Leave game</button>
   </form>
 {/if}
 
 <style>
+  .about {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
   .leave {
     margin-top: 12px;
   }
