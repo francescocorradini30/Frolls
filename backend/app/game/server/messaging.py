@@ -17,6 +17,7 @@ from app.game.server.base import (
     ServerBase,
 )
 from app.game.server.journal import MacroResolver
+from app.i18n import Msg, freeze, localize
 from app.models import (
     ChatMessage,
     Player,
@@ -96,7 +97,12 @@ class MessagingMixin(ServerBase):
         recipients: list[str] | None = None,
         gm_only: bool = False,
     ) -> None:
-        """Save a chat message and send it to everyone allowed to see it."""
+        """Save a chat message and send it to everyone allowed to see it. Texts made with
+        `L()` (in `content` or anywhere in `roll`) reach each reader in their language."""
+        if isinstance(content, Msg):
+            roll = {**(roll or {}), "notice": content}
+        roll = freeze(roll)
+        content = str(content)
         row = ChatMessage(
             game_id=self.game_id,
             player_id=player.id,
@@ -129,19 +135,27 @@ class MessagingMixin(ServerBase):
                 self.option("hide_monster_rolls"),
                 player.id,
             )
+        locale = (player.settings or {}).get("locale")
+        if data["roll"]:
+            roll = localize(data["roll"], locale)
+            if "notice" in roll:
+                # Server notices keep their words in the roll, to be written per reader.
+                data["content"] = roll.pop("notice")
+            data["roll"] = roll
         return data
 
     def _send_chat(self, row: ChatMessage, kind: str = "chat") -> None:
         """Send a new (`chat`) or changed (`chat.update`) message to whoever may see it;
         serialized once per distinct view."""
-        cache: dict[bool | str, str] = {}
+        cache: dict[tuple[bool | str, str | None], str] = {}
         private = cards.private_check(row.roll)
         for c in self.connections:
             if not (c.player and self._chat_visible(c.player, row)):
                 continue
-            view: bool | str = c.player.is_gm or not (row.roll and "card" in row.roll)
-            if private and not view:
-                view = c.player.id
+            seen: bool | str = c.player.is_gm or not (row.roll and "card" in row.roll)
+            if private and not seen:
+                seen = c.player.id
+            view = (seen, c.locale)
             if view not in cache:
                 cache[view] = json.dumps(
                     {"type": kind, "message": self._chat_for(c.player, row), "seq": self.seq},

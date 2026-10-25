@@ -33,3 +33,67 @@ class LocalizedError(Exception):
 
     def localized(self, locale: str | None) -> str:
         return tr(locale, self.text, **self.params)
+
+
+class Msg(str):
+    """A text to show in each reader's language. In Python it is its English string, so
+    joining or formatting it never breaks (it just stays English); `freeze` turns it into a
+    marker when a message is saved, and `localize` writes the marker per reader."""
+
+    text: str
+    params: dict[str, Any]
+
+    def __new__(cls, text: str, **params: Any) -> Msg:
+        msg = super().__new__(cls, text.format(**params) if params else text)
+        msg.text = text
+        msg.params = params
+        return msg
+
+
+def L(text: str, **params: Any) -> Msg:  # noqa: N802 - reads like a marker
+    return Msg(text, **params)
+
+
+def freeze(value: Any) -> Any:
+    """`value` with its `Msg` texts as JSON markers, ready to be saved."""
+    if isinstance(value, Msg):
+        if not value.params:
+            return {"$t": value.text}
+        return {"$t": value.text, "$p": {k: freeze(v) for k, v in value.params.items()}}
+    if isinstance(value, dict):
+        return {k: freeze(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [freeze(v) for v in value]
+    return value
+
+
+def localize(value: Any, locale: str | None) -> Any:
+    """`value` with every marker (or `Msg`) inside it written in `locale`."""
+    if isinstance(value, Msg):
+        value = freeze(value)
+    if isinstance(value, dict):
+        if "$t" in value:
+            params = {k: localize(v, locale) for k, v in (value.get("$p") or {}).items()}
+            return tr(locale, value["$t"], **params)
+        return {k: localize(v, locale) for k, v in value.items()}
+    if isinstance(value, list):
+        return [localize(v, locale) for v in value]
+    return value
+
+
+def join(items: list[Any], sep: str = "; ") -> Msg:
+    """Texts joined by `sep`, each still written in the reader's language."""
+    template = (
+        sep.replace("{", "{{").replace("}", "}}").join(f"{{p{i}}}" for i in range(len(items)))
+    )
+    return Msg(template, **{f"p{i}": v for i, v in enumerate(items)})
+
+
+def damage_name(key: str | None) -> Any:
+    """A damage type ("fire") in the reader's language."""
+    return L(key) if key else ""
+
+
+def status_name(key: str) -> Msg:
+    """A condition or status id ("prone") in the reader's language."""
+    return L(key.replace("_", " "))

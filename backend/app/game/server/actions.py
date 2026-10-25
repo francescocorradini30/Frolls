@@ -19,6 +19,7 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
+from app.i18n import freeze
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import class_rules, geometry, resolve
 from app.rules5e import damage as damage5e
@@ -1355,6 +1356,7 @@ class ActionsMixin(ServerBase):
 
     async def _save_card(self, row: ChatMessage, roll: dict[str, Any]) -> None:
         """Change a card and send it again to everyone who sees it (`chat.update`)."""
+        roll = freeze(roll)
         async with session_scope() as s:
             await s.execute(
                 update(ChatMessage)

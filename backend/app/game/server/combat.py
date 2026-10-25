@@ -17,6 +17,7 @@ from app.game.server.base import (
     _turn_value,
 )
 from app.game.server.capture import captured
+from app.i18n import L, damage_name, join, status_name
 from app.models import (
     Game,
     MapObject,
@@ -87,7 +88,7 @@ class CombatMixin(ServerBase):
         await self._save_turns(
             msg.type, "rolled initiative", order, max(1, self.game.settings.get("round", 0))
         )
-        template = {"name": "default", "title": "Initiative", "fields": rows}
+        template = {"name": "default", "title": L("Initiative"), "fields": rows}
         await self._post_chat(
             player,
             player.name,
@@ -111,8 +112,12 @@ class CombatMixin(ServerBase):
         hp, saves = pc.sheet["hp"], pc.sheet["death_saves"]
         dead = "dead" in (obj.props.get("statuses") or []) if obj else False
         if hp["current"] == 0 and not dead and saves["successes"] < 3:
-            fields = [["Death save", f"[Roll death save](!deathsave {pc.id})"]]
-            template = {"name": "default", "title": f"{pc.name} is dying", "fields": fields}
+            fields = [[L("Death save"), L("[Roll death save](!deathsave {id})", id=pc.id)]]
+            template = {
+                "name": "default",
+                "title": L("{name} is dying", name=pc.name),
+                "fields": fields,
+            }
             owner = self.players.get(pc.player_id or "") or next(iter(self.players.values()))
             await self._post_chat(
                 owner, pc.name, "", {"main": None, "inline": [], "template": template}
@@ -229,11 +234,26 @@ class CombatMixin(ServerBase):
             return (False if dc is not None else None), test.auto_fail, None
         result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty, dice)))
         total = int(result["total"])
-        label = "" if test.mode == "normal" else f" ({test.mode})"
+        mode = L("advantage") if test.mode == "advantage" else L("disadvantage")
         if dc is None:
-            return None, f"{total}{label}", result
+            return (
+                None,
+                (
+                    str(total)
+                    if test.mode == "normal"
+                    else L("{total} ({mode})", total=total, mode=mode)
+                ),
+                result,
+            )
         success = total >= dc
-        return success, f"{total}{label} {'✓ success' if success else '✗ failure'}", result
+        outcome = L("✓ success") if success else L("✗ failure")
+        if test.mode == "normal":
+            return success, L("{total} {outcome}", total=total, outcome=outcome), result
+        return (
+            success,
+            L("{total} ({mode}) {outcome}", total=total, mode=mode, outcome=outcome),
+            result,
+        )
 
     def _with_effects(
         self, obj: MapObject, effects: list[effects5e.Effect], dropped: list[effects5e.Effect]
@@ -263,7 +283,7 @@ class CombatMixin(ServerBase):
         if current and current.get("name") == name:
             return  # the same spell, landing on another target
         if current:
-            await self._end_concentration(caster, f"started concentrating on {name}")
+            await self._end_concentration(caster, L("started concentrating on {name}", name=name))
         statuses = sorted(set(caster.props.get("statuses") or []) | {"concentrating"})
         await self._set_props(
             {caster.id: {"concentrating": {"name": name}, "statuses": statuses}},
@@ -292,7 +312,9 @@ class CombatMixin(ServerBase):
             f'"{name}" lost concentration',
         )
         await self._card(
-            caster, f"{name} loses concentration", [["Spell", state["name"]], ["Why", why]]
+            caster,
+            L("{name} loses concentration", name=name),
+            [[L("Spell"), state["name"]], [L("Why"), why]],
         )
 
     async def _check_concentration(self, obj: MapObject) -> None:
@@ -300,7 +322,7 @@ class CombatMixin(ServerBase):
         if obj.props.get("concentrating"):
             breaking = set(obj.props.get("statuses") or []) & effects5e.BREAKS_CONCENTRATION
             if breaking:
-                await self._end_concentration(obj, f"{sorted(breaking)[0]}")
+                await self._end_concentration(obj, status_name(sorted(breaking)[0]))
 
     async def _concentration_save(self, obj: MapObject, damage: int) -> None:
         """Damage to a concentrating creature: Constitution save or the concentration ends."""
@@ -310,13 +332,14 @@ class CombatMixin(ServerBase):
         success, text, result = self._roll_save(obj, "con", dc)
         name = obj.props.get("name") or "Token"
         if success:
-            fields = [["Constitution save", f"DC {dc}: {text}"]]
-            await self._card(obj, f"{name} keeps concentrating", fields)
+            fields = [[L("Constitution save"), L("DC {dc}: {result}", dc=dc, result=text)]]
+            await self._card(obj, L("{name} keeps concentrating", name=name), fields)
         else:
-            await self._end_concentration(obj, f"failed the DC {dc} Constitution save ({text})")
+            why = L("failed the DC {dc} Constitution save ({result})", dc=dc, result=text)
+            await self._end_concentration(obj, why)
 
     async def _card(
-        self, obj: MapObject | None, title: str, fields: list[list[str]], gm_only: bool = False
+        self, obj: MapObject | None, title: str, fields: list[list[Any]], gm_only: bool = False
     ) -> None:
         """A chat card from the game itself, spoken by the token's controller (or the GM)."""
         player = None
@@ -329,8 +352,10 @@ class CombatMixin(ServerBase):
             )
         if self.capture is not None and self.capture.fold is not None:
             # Part of the combat card being built.
-            details = "; ".join(f"{k}: {v}" if k else str(v) for k, v in fields)
-            self.capture.fold.append(f"{title}" + (f" ({details})" if details else ""))
+            parts = [L("{key}: {value}", key=k, value=v) if k else v for k, v in fields]
+            self.capture.fold.append(
+                L("{title} ({details})", title=title, details=join(parts)) if parts else title
+            )
             return
         template = {"name": "default", "title": title, "fields": fields}
         await self._post_chat(
@@ -388,11 +413,11 @@ class CombatMixin(ServerBase):
         await self._set_props(changes, "effect.apply", f"{base.name} on {names}")
         for t in targets:
             await self._check_concentration(self.objects[t.id])
-        rows = [["Targets", names]]
+        rows: list[list[Any]] = [[L("Targets"), names]]
         if base.duration:
-            rows.append(["Duration", base.duration])
+            rows.append([L("Duration"), base.duration])
         if base.concentration_of:
-            rows.append(["Concentration", source.props.get("name") or "Token" if source else ""])
+            rows.append([L("Concentration"), source.props.get("name") or "Token" if source else ""])
         await self._card(source, f"{base.name}", rows)
 
     @captured("effect.remove", "removed an effect")
@@ -422,7 +447,7 @@ class CombatMixin(ServerBase):
         obj = self._get_object(msg.token_id)
         if not permissions.controls(player, obj):
             raise GameError("you do not control this token")
-        await self._end_concentration(obj, "chose to stop")
+        await self._end_concentration(obj, L("chose to stop"))
 
     async def _tick_effects(self, entry: dict[str, Any], when: str) -> None:
         """Start or end of a combatant's turn: effects timed on it end; at the end of its own
@@ -440,7 +465,9 @@ class CombatMixin(ServerBase):
                 continue
             kept, gone = effects5e.tick(effects, turn_of, when)
             changes[o.id] = self._with_effects(o, kept, gone)
-            notes += [[o.props.get("name") or "Token", f"{e.name} ends"] for e in gone]
+            notes += [
+                [o.props.get("name") or "Token", L("{effect} ends", effect=e.name)] for e in gone
+            ]
         await self._set_props(changes, "effect.tick", "effects count down")
         if when == "end":
             obj = self.objects.get(turn_of)
@@ -449,14 +476,17 @@ class CombatMixin(ServerBase):
                     continue
                 success, text, _ = self._roll_save(obj, e.repeat_save.ability, e.repeat_save.dc)
                 name = obj.props.get("name") or "Token"
-                save = f"{ABILITY_NAMES[e.repeat_save.ability]} DC {e.repeat_save.dc}"
-                notes.append(
-                    [name, f"{e.name}: {save} save {text}" + (" — it ends" if success else "")]
-                )
+                ability = ABILITY_NAMES[e.repeat_save.ability]
+                line = L(
+                    "{effect}: {ability} DC {dc} save {result} — it ends" if success
+                    else "{effect}: {ability} DC {dc} save {result}",
+                    effect=e.name, ability=ability, dc=e.repeat_save.dc, result=text,
+                )  # fmt: skip
+                notes.append([name, line])
                 if success:
                     await self._drop_effects({obj.id: [e.id]}, f"{e.name} ends")
         if notes:
-            await self._card(self.objects.get(turn_of), "Effects", notes)
+            await self._card(self.objects.get(turn_of), L("Effects"), notes)
 
     # --- Spells ----------------------------------------------------------------
 
@@ -511,16 +541,19 @@ class CombatMixin(ServerBase):
             dmg = chat.roll_to_dict(dice_roll(damage))
             rolls.append(dmg)
             total = int(dmg["total"])
-        fields: list[list[str]] = (
-            [["Damage", f"[[#0]] {spell.damage_type}".strip()]] if damage else []
-        )
+        fields: list[list[Any]] = (
+            [[L("Damage"), L("[[#0]] {type}", type=damage_name(spell.damage_type))]]
+            if damage else []
+        )  # fmt: skip
         failed: list[MapObject] = []
         for t in (self.objects.get(i) for i in msg.target_ids):
             if t is None or t.kind != "token":
                 continue
             success, text, _ = self._roll_save(t, spell.save, dc)
             name = t.props.get("name") or "Token"
-            line = f"{ABILITY_NAMES[spell.save]} DC {dc}: {text}"
+            line: Any = L(
+                "{ability} DC {dc}: {result}", ability=ABILITY_NAMES[spell.save], dc=dc, result=text
+            )
             if not success:
                 failed.append(t)
             if damage and (not success or spell.half_on_save):
@@ -528,16 +561,24 @@ class CombatMixin(ServerBase):
                 out = damage5e.apply(health, "damage", total, spell.damage_type, defenses, success)
                 await self._write_health(t, out, f'{spell.name} on "{name}"')
                 await self._concentration_save(t, out.taken)
-                line += f" → {out.taken} damage"
                 if self._shows_hp(t):
-                    line += f" ({out.health.current}/{out.health.max} HP)"
+                    line = L(
+                        "{line} → {n} damage ({hp}/{max} HP)",
+                        line=line, n=out.taken, hp=out.health.current, max=out.health.max,
+                    )  # fmt: skip
+                else:
+                    line = L("{line} → {n} damage", line=line, n=out.taken)
             fields.append([name, line])
         if spell.effect and failed:
             preset = effects5e.from_preset(
                 spell.effect, caster.id if caster else None, spell.concentration, dc
             )
             await self._add_effect(preset, failed, caster)
-        template = {"name": "default", "title": f"{spell.name}: saving throws", "fields": fields}
+        template = {
+            "name": "default",
+            "title": L("{name}: saving throws", name=spell.name),
+            "fields": fields,
+        }
         await self._post_chat(
             player, character.name, "", {"main": None, "inline": rolls, "template": template}
         )

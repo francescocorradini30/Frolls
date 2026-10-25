@@ -17,12 +17,13 @@ from app.game import chat
 from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
+from app.i18n import L
 from app.models import MapObject, Player
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.data import CR_XP
 
-SIDE_NAMES = {"party": "The party", "hostile": "The foes", "neutral": "Others"}
+SIDE_NAMES = {"party": L("The party"), "hostile": L("The foes"), "neutral": L("Others")}
 
 
 class FlowMixin(ServerBase):
@@ -152,18 +153,18 @@ class FlowMixin(ServerBase):
         order += existing.values()  # custom entries stay
         await self._save_turns(msg.type, "combat starts", self._sort_order(order), 0)
         waiting = [e["name"] for e in order if e.get("awaiting")]
-        fields = [["Initiative", "rolled for the monsters"]]
+        fields: list[list[Any]] = [[L("Initiative"), L("rolled for the monsters")]]
         if waiting:
-            fields.append(["Waiting for", ", ".join(waiting)])
+            fields.append([L("Waiting for"), ", ".join(waiting)])
         await self._post_chat(
             player,
             "Frolls",
             "",
-            {"main": None, "inline": [], "template": {"name": "default", "title": "⚔ Combat!",
+            {"main": None, "inline": [], "template": {"name": "default", "title": L("⚔ Combat!"),
                                                        "fields": fields}},
         )  # fmt: skip
         if rows:
-            template = {"name": "default", "title": "Initiative", "fields": rows}
+            template = {"name": "default", "title": L("Initiative"), "fields": rows}
             await self._post_chat(
                 player, player.name, "", {"main": None, "inline": rolls, "template": template},
                 gm_only=True,
@@ -189,8 +190,8 @@ class FlowMixin(ServerBase):
             f"{entry['name']} rolled initiative",
             self._sort_order(order) if round_ < 1 else order,
         )
-        template = {"name": "default", "title": f"{entry['name']}: initiative",
-                    "fields": [["Roll", "[[#0]]"]]}  # fmt: skip
+        template = {"name": "default", "title": L("{name}: initiative", name=entry["name"]),
+                    "fields": [[L("Roll"), "[[#0]]"]]}  # fmt: skip
         await self._post_chat(
             player, entry["name"], "", {"main": None, "inline": [result], "template": template}
         )
@@ -217,7 +218,7 @@ class FlowMixin(ServerBase):
         self._set_round_head(order[0]["id"])
         await self._save_turns(msg.type, "round 1", order, 1)
         if rows:
-            template = {"name": "default", "title": "Initiative (rolled for)", "fields": rows}
+            template = {"name": "default", "title": L("Initiative (rolled for)"), "fields": rows}
             await self._post_chat(
                 player, player.name, "", {"main": None, "inline": rolls, "template": template}
             )
@@ -255,18 +256,26 @@ class FlowMixin(ServerBase):
             for e in order
             if (o := self.objects.get(e.get("object_id") or "")) and not self._is_monster(o)
         ]
-        fields = [["Rounds", str(rounds)], ["Defeated", ", ".join(sorted(defeated)) or "none"]]
+        fields: list[list[Any]] = [
+            [L("Rounds"), str(rounds)],
+            [L("Defeated"), ", ".join(sorted(defeated)) or L("none")],
+        ]
         if xp:
-            share = f" ({xp // len(party)} each for {len(party)})" if party else ""
-            fields.append(["XP", f"{xp}{share}"])
+            share = (
+                L("{xp} ({each} each for {n})", xp=xp, each=xp // len(party), n=len(party))
+                if party
+                else str(xp)
+            )
+            fields.append([L("XP"), share])
             pcs = {
                 o.props.get("represents")
                 for e in party
                 if (o := self.objects.get(e.get("object_id") or "")) and o.props.get("represents")
             }
             if pcs:
-                fields.append(["", f"[🏆 Award XP](!award {xp} {','.join(sorted(pcs))})"])
-        template = {"name": "default", "title": "Combat over", "fields": fields}
+                ids = ",".join(sorted(pcs))
+                fields.append(["", L("[🏆 Award XP](!award {xp} {ids})", xp=xp, ids=ids)])
+        template = {"name": "default", "title": L("Combat over"), "fields": fields}
         await self._post_chat(
             player, "Frolls", "", {"main": None, "inline": [], "template": template}
         )
@@ -288,14 +297,15 @@ class FlowMixin(ServerBase):
             return
         round_ = self.game.settings.get("round", 0)
         if len(active) > 1:
-            who = SIDE_NAMES.get(active[0].get("side") or "", "Side")
+            who: Any = SIDE_NAMES.get(active[0].get("side") or "", L("Side"))
         else:
             who = active[0]["name"]
         gm = next((pl for pl in self.players.values() if pl.is_gm), None)
         speaker = gm or self.actor
         if speaker is None:
             return
-        await self._post_chat(speaker, "Frolls", f"Round {round_} · {who}", None, kind="turn")
+        line = L("Round {n} · {who}", n=round_, who=who)
+        await self._post_chat(speaker, "Frolls", line, None, kind="turn")
 
     async def _next_turn(self, player: Player) -> None:
         """End the current turn (or side) and start the next one: defeated creatures are
@@ -361,7 +371,7 @@ class FlowMixin(ServerBase):
             e["value"] = str(int(result["total"]))
         gm = next((pl for pl in self.players.values() if pl.is_gm), None)
         if gm and rows:
-            template = {"name": "default", "title": "New round: initiative", "fields": rows}
+            template = {"name": "default", "title": L("New round: initiative"), "fields": rows}
             await self._post_chat(
                 gm, "Frolls", "", {"main": None, "inline": rolls, "template": template}
             )
