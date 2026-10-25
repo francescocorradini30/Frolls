@@ -437,7 +437,7 @@
   .cols {
     height: min(600px, 78vh);
     display: grid;
-    grid-template-columns: 150px minmax(0, 1fr) 240px;
+    grid-template-columns: max-content minmax(0, 1fr) 240px;
   }
   .rail {
     display: flex;
@@ -457,12 +457,14 @@
     border-radius: 8px;
     cursor: pointer;
     text-align: left;
+    white-space: nowrap;
   }
   .rail button.active {
     background: var(--surface-3);
     color: var(--text);
   }
   .num {
+    flex: none;
     display: grid;
     place-items: center;
     width: 20px;
