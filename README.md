@@ -4,7 +4,7 @@
 
 Frolls is a virtual tabletop for playing fantasy roleplaying games online, 5e compatible. Map, tokens, chat and dice in real time in the browser, with nothing to install: fast, lightweight, designed to keep the table playing instead of waiting.
 
-> Project under active development (version 0.1.0). Features and interface may change.
+> Project under active development. Features and interface may change.
 
 ## What's already there
 
