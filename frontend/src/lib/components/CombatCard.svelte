@@ -4,7 +4,7 @@
   import { ui } from '../state/ui.svelte'
   import { STATUSES, statusLabel } from '../util/statuses'
   import RollView from './RollView.svelte'
-  import { abilityShort, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, t } from '../i18n/index.svelte'
 
   let { msg, card }: { msg: ChatMessage; card: CombatCard } = $props()
 
@@ -101,10 +101,10 @@
   function damageText(r: CardRow): string {
     const parts = (r.damage ?? []).filter((d) => !card.undone_seqs.includes(d.seq ?? -1))
     if (r.taken != null) {
-      const types = [...new Set(parts.map((d) => d.type).filter(Boolean))].join(', ')
+      const types = [...new Set(parts.map((d) => damageType(d.type)).filter(Boolean))].join(', ')
       return `−${r.taken}${types ? ` ${types}` : ''}`
     }
-    return parts.map((d) => `${d.total} ${d.type}`.trim()).join(' + ')
+    return parts.map((d) => `${d.total} ${damageType(d.type)}`.trim()).join(' + ')
   }
 
   function health(r: CardRow): string {
@@ -228,7 +228,7 @@
         {#each r.damage ?? [] as d, j (j)}
           {@const dr = roll(d.roll)}
           {#if dr}
-            <div class="label">{d.extra ? t('card.extraDamageType', { type: d.type }) : t('card.damageType', { type: d.type })}</div>
+            <div class="label">{d.extra ? t('card.extraDamageType', { type: damageType(d.type) }) : t('card.damageType', { type: damageType(d.type) })}</div>
             <RollView roll={dr} />
           {/if}
         {/each}

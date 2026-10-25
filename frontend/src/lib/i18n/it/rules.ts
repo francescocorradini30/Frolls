@@ -106,4 +106,6 @@ export const rules: typeof en = {
   'reset.short': 'riposo breve',
   'reset.long': 'riposo lungo',
   'reset.day': 'giorno',
+  'damage.healing': 'cura',
+  'damage.temp': 'PF temp.',
 }

@@ -16,6 +16,7 @@ Frolls is a virtual tabletop for playing fantasy roleplaying games online, 5e co
 - **Chat** with whispers, emotes, narration and dice rolls right inside the message.
 - **Full dice engine**: advantage and disadvantage, exploding dice, rerolls, success counting, Fate dice.
 - **Initiative tracker** with sorting, turns and rounds.
+- **English and Italian**: each player picks a language (Settings → Me); server messages and combat cards follow it.
 
 ## How to play
 
@@ -41,7 +42,7 @@ One small server runs everything: the backend serves the built app, Caddy adds H
 
 ## Coming soon
 
-Italian translation, then dynamic lighting and vision.
+Dynamic lighting and vision.
 
 ## Legal notes
 

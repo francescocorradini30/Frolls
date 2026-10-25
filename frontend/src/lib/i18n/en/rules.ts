@@ -104,4 +104,6 @@ export const rules = {
   'reset.short': 'short rest',
   'reset.long': 'long rest',
   'reset.day': 'day',
+  'damage.healing': 'healing',
+  'damage.temp': 'temp HP',
 }
