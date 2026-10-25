@@ -56,4 +56,10 @@ export const rules: typeof en = {
   'skill.sleight_of_hand': 'Rapidità di mano',
   'skill.stealth': 'Furtività',
   'skill.survival': 'Sopravvivenza',
+  'size.tiny': 'Minuscola',
+  'size.small': 'Piccola',
+  'size.medium': 'Media',
+  'size.large': 'Grande',
+  'size.huge': 'Enorme',
+  'size.gargantuan': 'Mastodontica',
 }

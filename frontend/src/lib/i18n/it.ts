@@ -11,8 +11,10 @@ import { journal } from './it/journal'
 import { lobby } from './it/lobby'
 import { map } from './it/map'
 import { panels } from './it/panels'
+import { play } from './it/play'
 import { rules } from './it/rules'
 import { settings } from './it/settings'
+import { sheet } from './it/sheet'
 import { sidebar } from './it/sidebar'
 import { token } from './it/token'
 import { tools } from './it/tools'
@@ -29,8 +31,10 @@ export const it: Catalog = {
   ...lobby,
   ...map,
   ...panels,
+  ...play,
   ...rules,
   ...settings,
+  ...sheet,
   ...sidebar,
   ...token,
   ...tools,

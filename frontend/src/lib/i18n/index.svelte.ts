@@ -91,3 +91,8 @@ export const SKILLS = ['acrobatics', 'animal_handling', 'arcana', 'athletics', '
 export function skillName(key: string): string {
   return lookup(`skill.${key}`) ?? key
 }
+
+/** "Medium" / "Media" for a creature size key. */
+export function sizeName(key: string): string {
+  return lookup(`size.${key}`) ?? key.charAt(0).toUpperCase() + key.slice(1)
+}

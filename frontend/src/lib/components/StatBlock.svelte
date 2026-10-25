@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { abilityShort, num, sizeName, skillName, t } from '../i18n/index.svelte'
   import type { AbilityKey, Character, SheetAttack, SheetRollKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
@@ -18,11 +19,11 @@
   const hp = $derived(token?.props.bar1 ?? null)
 
   const signed = (n: number | null | undefined) => (n == null ? '—' : n >= 0 ? `+${n}` : `${n}`)
-  const dist = (ft: number) => (metric ? `${Math.round((ft / 5) * 1.5 * 10) / 10} m` : `${ft} ft`)
+  const dist = (ft: number) => (metric ? `${num(Math.round((ft / 5) * 1.5 * 10) / 10)} m` : `${ft} ft`)
   const label = (key: string) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
   const by = (cost: string) => sheet.attacks.filter((a) => (a.cost ?? 'action') === cost)
-  const skills = $derived(Object.keys(sheet.skills).map((s) => `${label(s)} ${signed(d?.skills[s])}`).join(', '))
+  const skills = $derived(Object.keys(sheet.skills).map((s) => `${skillName(s)} ${signed(d?.skills[s])}`).join(', '))
   const legendaryMax = $derived((sheet.legendary_uses ?? 0) + (npc.lair ? 1 : 0))
   const legendaryLeft = $derived(Math.max(0, legendaryMax - (npc.legendary_used ?? 0)))
 
@@ -54,15 +55,15 @@
     {#each list as a (a.id)}
       {@const da = d?.attacks[a.id]}
       <p class="entry" class:spent={spent(a)}>
-        <button class="name" onclick={(e) => act(e, a)} title="Use it (on the map: pick the target)">{a.name}</button>
-        {#if a.recharge}<small>(Recharge {a.recharge === 6 ? '6' : `${a.recharge}–6`})</small>{/if}
+        <button class="name" onclick={(e) => act(e, a)} title={t('sb.useTitle')}>{a.name}</button>
+        {#if a.recharge}<small>({t('sb.recharge', { range: a.recharge === 6 ? '6' : `${a.recharge}–6` })})</small>{/if}
         {#if a.uses}<small>({a.uses.max}/{a.uses.reset === 'day' ? 'Day' : a.uses.reset})</small>{/if}
-        {#if a.cost === 'legendary' && (a.legendary_cost ?? 1) > 1}<small>(Costs {a.legendary_cost} Actions)</small>{/if}
+        {#if a.cost === 'legendary' && (a.legendary_cost ?? 1) > 1}<small>({t('sb.costs', { n: a.legendary_cost ?? 1 })})</small>{/if}
         {#if a.kind === 'attack'}
-          <span class="hit">{a.range_normal && a.reach == null ? 'Ranged' : 'Melee'} {signed(da?.to_hit)}</span>
+          <span class="hit">{a.range_normal && a.reach == null ? t('sb.ranged') : t('sb.melee')} {signed(da?.to_hit)}</span>
           <span class="muted">{a.range_normal ? `${dist(a.range_normal)}/${dist(a.range_long ?? a.range_normal)}` : dist(a.reach ?? 5)}.</span>
         {:else if a.save}
-          <span class="hit">DC {da?.dc} {a.save.toUpperCase()}</span>
+          <span class="hit">{t('card.dc', { dc: da?.dc ?? 0 })} {abilityShort(a.save)}</span>
         {/if}
         {#if da?.damage}<span class="dmg">{da.damage} {a.damage_type}</span>{/if}
         {#if a.notes}<span class="notes">{a.notes}</span>{/if}
@@ -72,45 +73,45 @@
 {/snippet}
 
 <div class="block">
-  <p class="sub">{label(sheet.size)} {sheet.creature_type}{sheet.alignment ? `, ${sheet.alignment}` : ''}</p>
+  <p class="sub">{sizeName(sheet.size)} {sheet.creature_type}{sheet.alignment ? `, ${sheet.alignment}` : ''}</p>
   <div class="line">
-    <span><b>AC</b> {sheet.ac}</span>
-    <button class="link" onclick={(e) => roll(e, 'initiative')}><b>Initiative</b> {signed(d?.initiative)}</button>
-    <span><b>HP</b> {#if hp && hp.value != null}{hp.value}/{hp.max}{:else}{sheet.hp.max}{/if}</span>
-    <span><b>Speed</b> {dist(sheet.speed)}</span>
+    <span><b>{t('gm.ac')}</b> {sheet.ac}</span>
+    <button class="link" onclick={(e) => roll(e, 'initiative')}><b>{t('tracker.init')}</b> {signed(d?.initiative)}</button>
+    <span><b>{t('gm.hp')}</b> {#if hp && hp.value != null}{hp.value}/{hp.max}{:else}{sheet.hp.max}{/if}</span>
+    <span><b>{t('gm.speedTitle')}</b> {dist(sheet.speed)}</span>
   </div>
   <div class="abilities">
     {#each ABILITIES as a (a)}
       <div class="ab">
-        <small>{a.toUpperCase()}</small>
-        <button class="link" title="Check" onclick={(e) => roll(e, 'check', a)}>{sheet.abilities[a]} ({signed(d?.modifiers[a])})</button>
-        <button class="link save" title="Saving throw" onclick={(e) => roll(e, 'save', a)}>save {signed(d?.saves[a])}</button>
+        <small>{abilityShort(a)}</small>
+        <button class="link" title={t('sb.check')} onclick={(e) => roll(e, 'check', a)}>{sheet.abilities[a]} ({signed(d?.modifiers[a])})</button>
+        <button class="link save" title={t('sb.saveTitle')} onclick={(e) => roll(e, 'save', a)}>{t('sb.save', { mod: signed(d?.saves[a]) })}</button>
       </div>
     {/each}
   </div>
-  {#if skills}<p><b>Skills</b> {skills}</p>{/if}
-  {#if sheet.resistances.length}<p><b>Resistances</b> {sheet.resistances.join(', ')}</p>{/if}
-  {#if sheet.immunities.length}<p><b>Immunities</b> {sheet.immunities.join(', ')}</p>{/if}
-  {#if sheet.vulnerabilities.length}<p><b>Vulnerabilities</b> {sheet.vulnerabilities.join(', ')}</p>{/if}
-  {#if sheet.condition_immunities.length}<p><b>Condition immunities</b> {sheet.condition_immunities.join(', ')}</p>{/if}
-  <p><b>Senses</b> {sheet.senses || `Passive Perception ${d?.passive_perception ?? 10}`}{#if sheet.languages} · <b>Languages</b> {sheet.languages}{/if}</p>
-  <p><b>CR</b> {sheet.cr} (XP {d?.xp ?? '—'}; PB {signed(d?.proficiency)})</p>
+  {#if skills}<p><b>{t('sb.skills')}</b> {skills}</p>{/if}
+  {#if sheet.resistances.length}<p><b>{t('sb.resistances')}</b> {sheet.resistances.join(', ')}</p>{/if}
+  {#if sheet.immunities.length}<p><b>{t('sb.immunities')}</b> {sheet.immunities.join(', ')}</p>{/if}
+  {#if sheet.vulnerabilities.length}<p><b>{t('sb.vulnerabilities')}</b> {sheet.vulnerabilities.join(', ')}</p>{/if}
+  {#if sheet.condition_immunities.length}<p><b>{t('sb.conditionImmunities')}</b> {sheet.condition_immunities.join(', ')}</p>{/if}
+  <p><b>{t('sb.senses')}</b> {sheet.senses || t('sb.passivePerception', { n: d?.passive_perception ?? 10 })}{#if sheet.languages} · <b>{t('sb.languages')}</b> {sheet.languages}{/if}</p>
+  <p><b>{t('enc.crLabel')}</b> {t('sb.crLine', { cr: sheet.cr ?? '', xp: d?.xp ?? '—', pb: signed(d?.proficiency) })}</p>
 
   {#if sheet.features.length}
-    <h5>Traits</h5>
+    <h5>{t('sb.traits')}</h5>
     {#each sheet.features as f (f.id)}<div class="entry md"><b>{f.name}.</b> {@html minimd(f.text)}</div>{/each}
   {/if}
   {#if sheet.multiattack_note || sheet.multiattack?.length}
-    <h5>Actions</h5>
-    {#if sheet.multiattack_note}<p class="entry"><b>Multiattack.</b> {sheet.multiattack_note}</p>{/if}
+    <h5>{t('sb.actions')}</h5>
+    {#if sheet.multiattack_note}<p class="entry"><b>{t('sb.multiattack')}</b> {sheet.multiattack_note}</p>{/if}
     {@render actions('', by('action'))}
   {:else}
-    {@render actions('Actions', by('action'))}
+    {@render actions(t('sb.actions'), by('action'))}
   {/if}
-  {@render actions('Bonus actions', by('bonus'))}
-  {@render actions('Reactions', by('reaction'))}
+  {@render actions(t('sb.bonusActions'), by('bonus'))}
+  {@render actions(t('sb.reactions'), by('reaction'))}
   {#if legendaryMax}
-    <h5>Legendary actions
+    <h5>{t('sb.legendary')}
       {#if token}<span class="pips">{#each Array.from({ length: legendaryMax }, (_, i) => i) as i (i)}<i class:on={i < legendaryLeft}></i>{/each}</span>{/if}
     </h5>
     {@render actions('', by('legendary'))}

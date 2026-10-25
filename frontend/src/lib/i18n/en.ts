@@ -11,8 +11,10 @@ import { journal } from './en/journal'
 import { lobby } from './en/lobby'
 import { map } from './en/map'
 import { panels } from './en/panels'
+import { play } from './en/play'
 import { rules } from './en/rules'
 import { settings } from './en/settings'
+import { sheet } from './en/sheet'
 import { sidebar } from './en/sidebar'
 import { token } from './en/token'
 import { tools } from './en/tools'
@@ -29,8 +31,10 @@ export const en = {
   ...lobby,
   ...map,
   ...panels,
+  ...play,
   ...rules,
   ...settings,
+  ...sheet,
   ...sidebar,
   ...token,
   ...tools,

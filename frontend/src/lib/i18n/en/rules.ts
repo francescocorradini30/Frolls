@@ -54,4 +54,10 @@ export const rules = {
   'skill.sleight_of_hand': 'Sleight of Hand',
   'skill.stealth': 'Stealth',
   'skill.survival': 'Survival',
+  'size.tiny': 'Tiny',
+  'size.small': 'Small',
+  'size.medium': 'Medium',
+  'size.large': 'Large',
+  'size.huge': 'Huge',
+  'size.gargantuan': 'Gargantuan',
 }

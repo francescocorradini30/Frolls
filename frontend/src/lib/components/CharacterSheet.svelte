@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { Ability, Character, CharacterAttribute, CharacterPatch, Sheet } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -65,13 +66,13 @@
   /** Why Level up is not allowed now ('' = allowed): level 20, or the game's advancement rule. */
   const levelBlock = $derived.by(() => {
     const sh = character.sheet
-    if (!sh) return 'No sheet'
-    if (sh.level >= 20) return 'Already level 20'
+    if (!sh) return t('cs.noSheet')
+    if (sh.level >= 20) return t('cs.level20')
     if (store.isGm) return ''
     const rule = store.option<string>('advancement')
     const next = character.derived?.xp_next
-    if (rule === 'xp' && next != null && sh.xp < next) return `Needs ${next} XP (has ${sh.xp})`
-    if (rule === 'milestone' && !(sh.levels_granted ?? 0)) return 'The GM has not granted a level yet'
+    if (rule === 'xp' && next != null && sh.xp < next) return t('cs.needsXp', { next, xp: sh.xp })
+    if (rule === 'milestone' && !(sh.levels_granted ?? 0)) return t('cs.noLevelGranted')
     return ''
   })
   const players = $derived(store.players.filter((p) => !p.is_gm))
@@ -150,7 +151,7 @@
   }
 </script>
 
-<Dialog title="Character" width={tab === 'sheet' && character.sheet ? 980 : 560} {onClose} onkey={onKey}>
+<Dialog title={t('cs.title')} width={tab === 'sheet' && character.sheet ? 980 : 560} {onClose} onkey={onKey}>
   {#snippet header()}
     <div class="identity">
       {#if avatar}
@@ -159,67 +160,67 @@
         <span class="avatar initials">{initials(name)}</span>
       {/if}
       {#if editable}
-        <input class="title" bind:value={name} maxlength="120" aria-label="Name" />
+        <input class="title" bind:value={name} maxlength="120" aria-label={t('common.name')} />
       {:else}
         <strong class="title">{name}</strong>
       {/if}
     </div>
     {#if tab === 'sheet' && character.sheet?.kind === 'pc' && editable && (store.isGm || store.option('player_creation'))}
       {#if character.derived?.pending}
-        <button class="badge warn" title="Choices still to make" onclick={() => (store.wizardFor = character.id)}>⚠ {character.derived.pending} to choose</button>
+        <button class="badge warn" title={t('cs.pendingTitle')} onclick={() => (store.wizardFor = character.id)}>⚠ {t('cs.pending', { n: character.derived.pending })}</button>
       {/if}
       {#if character.sheet.build?.classes?.length}
         <button class="btn small" class:ready={levelBlock === '' && store.option('advancement') !== 'free'}
-          onclick={() => (levelUp = !levelUp)} disabled={!!levelBlock} title={levelBlock || 'Level up'}>Level up</button>
-        <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Change the build choices">Rebuild</button>
+          onclick={() => (levelUp = !levelUp)} disabled={!!levelBlock} title={levelBlock || t('cs.levelUp')}>{t('cs.levelUp')}</button>
+        <button class="btn small" onclick={() => (store.wizardFor = character.id)} title={t('cs.rebuildTitle')}>{t('cs.rebuild')}</button>
       {:else}
-        <button class="btn small" onclick={() => (store.wizardFor = character.id)} title="Build this character with the SRD classes">Build…</button>
+        <button class="btn small" onclick={() => (store.wizardFor = character.id)} title={t('cs.buildTitle')}>{t('cs.build')}</button>
       {/if}
     {/if}
     {#if tab === 'sheet' && character.sheet?.kind === 'npc' && store.isGm}
-      <button class="btn small" title="Reuse this NPC in this game's compendium"
-        onclick={() => store.saveHomebrew('monster', name.trim() || character.name, $state.snapshot(character.sheet) as unknown as Record<string, unknown>)}>Save to homebrew</button>
+      <button class="btn small" title={t('cs.homebrewTitle')}
+        onclick={() => store.saveHomebrew('monster', name.trim() || character.name, $state.snapshot(character.sheet) as unknown as Record<string, unknown>)}>{t('cs.homebrew')}</button>
     {/if}
     {#if tab === 'sheet' && character.sheet && editable}
-      <button class="icon-btn" class:on={editing} aria-pressed={editing} title={editing ? 'Back to play mode (E)' : 'Edit the sheet (E)'}
-        aria-label="Edit mode" onclick={toggleEdit}>✎</button>
+      <button class="icon-btn" class:on={editing} aria-pressed={editing} title={editing ? t('cs.playMode') : t('cs.editMode')}
+        aria-label={t('cs.editAria')} onclick={toggleEdit}>✎</button>
     {/if}
     {#if tab === 'sheet' && character.sheet?.kind === 'pc' && editable && !editing}
       <span class="rests">
-        <button class="btn small" title="Spend one hit point die" onclick={() => store.sheetRest(character.id, 'hit_die')}>Hit die</button>
-        <button class="btn small" onclick={() => store.sheetRest(character.id, 'short')}>Short rest</button>
-        <button class="btn small" onclick={() => store.sheetRest(character.id, 'long')}>Long rest</button>
+        <button class="btn small" title={t('cs.hitDieTitle')} onclick={() => store.sheetRest(character.id, 'hit_die')}>{t('cs.hitDie')}</button>
+        <button class="btn small" onclick={() => store.sheetRest(character.id, 'short')}>{t('gm.shortRest')}</button>
+        <button class="btn small" onclick={() => store.sheetRest(character.id, 'long')}>{t('gm.longRest')}</button>
       </span>
     {/if}
   {/snippet}
 
   {#if character.sheet}
     <nav class="tabs">
-      <button class:active={tab === 'sheet'} onclick={() => (tab = 'sheet')}>5e sheet</button>
-      <button class:active={tab === 'bio'} onclick={() => (tab = 'bio')}>Bio & notes</button>
+      <button class:active={tab === 'sheet'} onclick={() => (tab = 'sheet')}>{t('cs.sheet')}</button>
+      <button class:active={tab === 'bio'} onclick={() => (tab = 'bio')}>{t('cs.bio')}</button>
     </nav>
   {/if}
 
   {#if levelUp && character.sheet?.build?.classes?.length}
     {@const hpRule = store.option<string>('hp_on_level')}
     <div class="levelup">
-      <label>Class
-        <select bind:value={levelClass} aria-label="Class to level up">
+      <label>{t('cs.class')}
+        <select bind:value={levelClass} aria-label={t('cs.classAria')}>
           {#each character.sheet.build.classes as c (c.key)}<option value={c.key}>{c.key.replace('srd-2024_', '')} {c.level} → {c.level + 1}</option>{/each}
           {#each (store.catalog?.classes ?? []).filter((c) => !character.sheet?.build.classes.some((x) => x.key === c.key)) as c (c.key)}
             <option value={c.key}>{c.name} 1 (new class)</option>
           {/each}
         </select></label>
       {#if store.isGm || hpRule === 'choice'}
-        <label><input type="radio" bind:group={levelHp} value="average" /> Average HP</label>
-        <label><input type="radio" bind:group={levelHp} value="roll" /> Roll HP</label>
-      {:else}<span class="muted">HP: {hpRule}</span>{/if}
+        <label><input type="radio" bind:group={levelHp} value="average" /> {t('cs.avgHp')}</label>
+        <label><input type="radio" bind:group={levelHp} value="roll" /> {t('cs.rollHp')}</label>
+      {:else}<span class="muted">{t('cs.hpRule', { rule: hpRule === 'roll' ? t('cs.rollHp') : t('cs.avgHp') })}</span>{/if}
       <button class="btn small primary" onclick={() => {
         const hp = store.isGm || hpRule === 'choice' ? levelHp : (hpRule as 'average' | 'roll')
         store.levelUp(character.id, levelClass || character.sheet!.build.classes[0].key, hp, {})
         levelUp = false
-      }}>Level up</button>
-      <span class="muted">New choices appear in ⚠ afterwards.</span>
+      }}>{t('cs.levelUp')}</button>
+      <span class="muted">{t('cs.afterLevel')}</span>
     </div>
   {/if}
   {#if tab === 'sheet' && character.sheet}
@@ -230,32 +231,32 @@
   {#if !character.sheet && editable}
     <div class="create">
       <span class="muted">5e sheet:</span>
-      <button class="btn small" onclick={() => createSheet('pc')}>Create character sheet</button>
-      <button class="btn small" onclick={() => createSheet('npc')}>Create NPC stat block</button>
+      <button class="btn small" onclick={() => createSheet('pc')}>{t('cs.createPc')}</button>
+      <button class="btn small" onclick={() => createSheet('npc')}>{t('cs.createNpc')}</button>
     </div>
   {/if}
   {#if editable}
     <div class="row">
       <button class="btn small" onclick={chooseAvatar} disabled={uploading}>
-        {uploading ? 'Uploading…' : avatar ? 'Change avatar' : 'Upload avatar'}
+        {uploading ? t('common.uploading') : avatar ? t('cs.changeAvatar') : t('cs.uploadAvatar')}
       </button>
-      {#if avatar}<button class="btn small" onclick={() => (avatar = null)}>Remove avatar</button>{/if}
+      {#if avatar}<button class="btn small" onclick={() => (avatar = null)}>{t('cs.removeAvatar')}</button>{/if}
     </div>
   {/if}
 
   {#if store.isGm}
     <div class="grid">
       <label class="field">
-        <span>Played by</span>
-        <select bind:value={playerId} aria-label="Played by">
-          <option value={null}>Nobody (NPC)</option>
+        <span>{t('cs.playedBy')}</span>
+        <select bind:value={playerId} aria-label={t('cs.playedBy')}>
+          <option value={null}>{t('cs.nobody')}</option>
           {#each players as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
         </select>
       </label>
       <label class="field">
-        <span>Folder</span>
-        <select bind:value={folderId} aria-label="Folder">
-          <option value={null}>— top level —</option>
+        <span>{t('art.folder')}</span>
+        <select bind:value={folderId} aria-label={t('art.folder')}>
+          <option value={null}>— {t('cs.topLevel')} —</option>
           {#each folderOptions as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
         </select>
       </label>
@@ -264,14 +265,14 @@
 
   <section>
     <div class="section-head">
-      <span>Bio</span>
+      <span>{t('cs.bioLabel')}</span>
       {#if editable}
-        <button class="link" onclick={() => (editingBio = !editingBio)}>{editingBio ? 'Preview' : 'Edit'}</button>
+        <button class="link" onclick={() => (editingBio = !editingBio)}>{editingBio ? t('cs.preview') : t('common.edit')}</button>
       {/if}
     </div>
     {#if editingBio && editable}
-      <textarea rows="6" bind:value={bio} maxlength="20000" aria-label="Bio"
-        placeholder="Story, looks, personality… Write [Name] to link another journal entry."></textarea>
+      <textarea rows="6" bind:value={bio} maxlength="20000" aria-label={t('cs.bioLabel')}
+        placeholder={t('cs.bioPlaceholder')}></textarea>
     {:else if bio.trim()}
       <p class="bio">
         {#each bioParts as part, i (i)}
@@ -281,78 +282,78 @@
         {/each}
       </p>
     {:else}
-      <p class="muted">No bio.</p>
+      <p class="muted">{t('cs.noBio')}</p>
     {/if}
   </section>
 
   <section>
-    <div class="section-head"><span>Attributes</span></div>
+    <div class="section-head"><span>{t('cs.attributes')}</span></div>
     {#if attributes.length}
       <div class="attrs">
-        <span class="muted">Name</span><span class="muted">Current</span><span class="muted">Max</span><span></span>
+        <span class="muted">{t('common.name')}</span><span class="muted">{t('cs.current')}</span><span class="muted">{t('cs.max')}</span><span></span>
         {#each attributes as a, i (i)}
-          <input bind:value={a.name} maxlength="60" disabled={!editable} aria-label="Attribute name" placeholder="hp" />
-          <input bind:value={a.current} maxlength="40" disabled={!editable} aria-label="Current value" />
-          <input bind:value={a.max} maxlength="40" disabled={!editable} aria-label="Max value" />
+          <input bind:value={a.name} maxlength="60" disabled={!editable} aria-label={t('cs.attrName')} placeholder="hp" />
+          <input bind:value={a.current} maxlength="40" disabled={!editable} aria-label={t('cs.currentValue')} />
+          <input bind:value={a.max} maxlength="40" disabled={!editable} aria-label={t('cs.maxValue')} />
           {#if editable}
-            <button class="mini" title="Remove" onclick={() => attributes.splice(i, 1)}>✕</button>
+            <button class="mini" title={t('common.remove')} onclick={() => attributes.splice(i, 1)}>✕</button>
           {:else}<span></span>{/if}
         {/each}
       </div>
     {:else}
-      <p class="muted">No attributes.</p>
+      <p class="muted">{t('cs.noAttributes')}</p>
     {/if}
     {#if editable}
-      <button class="btn small" onclick={() => attributes.push({ name: '', current: '', max: '' })}>+ Attribute</button>
+      <button class="btn small" onclick={() => attributes.push({ name: '', current: '', max: '' })}>{t('cs.addAttribute')}</button>
     {/if}
   </section>
 
   <section>
     <div class="section-head">
-      <span>Abilities</span>
-      <span class="muted">run with %&#123;{name}|Name&#125;; token actions show under the map</span>
+      <span>{t('cs.abilities')}</span>
+      <span class="muted">%&#123;{name}|Name&#125; · {t('cs.abilitiesHint')}</span>
     </div>
     {#each abilities as a, i (i)}
       <div class="ability">
         <div class="ability-head">
-          <input bind:value={a.name} maxlength="60" disabled={!editable} aria-label="Ability name" placeholder="Attack" />
-          <label class="check" title="Show as a button when a token of this character is selected">
-            <input type="checkbox" bind:checked={a.token_action} disabled={!editable} /> token action
+          <input bind:value={a.name} maxlength="60" disabled={!editable} aria-label={t('cs.abilityName')} placeholder={t('card.attack')} />
+          <label class="check" title={t('cs.tokenActionTitle')}>
+            <input type="checkbox" bind:checked={a.token_action} disabled={!editable} /> {t('cs.tokenAction')}
           </label>
-          <button class="mini" title="Run in chat" aria-label={`Run ${a.name}`}
+          <button class="mini" title={t('cs.runChat')} aria-label={t('cs.runOne', { name: a.name })}
             onclick={() => store.sendChat(`%{${character.name}|${a.name}}`)}>▶</button>
-          {#if editable}<button class="mini" title="Remove" onclick={() => abilities.splice(i, 1)}>✕</button>{/if}
+          {#if editable}<button class="mini" title={t('common.remove')} onclick={() => abilities.splice(i, 1)}>✕</button>{/if}
         </div>
-        <textarea rows="2" bind:value={a.action} maxlength="4000" disabled={!editable} aria-label="Ability action"
+        <textarea rows="2" bind:value={a.action} maxlength="4000" disabled={!editable} aria-label={t('cs.abilityAction')}
           placeholder="/r 1d20+@&#123;str&#125;"></textarea>
       </div>
     {:else}
-      <p class="muted">No abilities.</p>
+      <p class="muted">{t('cs.noAbilities')}</p>
     {/each}
     {#if editable}
-      <button class="btn small" onclick={() => abilities.push({ name: '', action: '', token_action: true })}>+ Ability</button>
+      <button class="btn small" onclick={() => abilities.push({ name: '', action: '', token_action: true })}>{t('cs.addAbility')}</button>
     {/if}
   </section>
 
   {#if store.isGm}
     <label class="field">
-      <span>GM Notes (hidden from players)</span>
+      <span>{t('pin.gmNotes')}</span>
       <textarea rows="3" bind:value={gmNotes} maxlength="20000"></textarea>
     </label>
-    <label class="check"><input type="checkbox" bind:checked={archived} /> Archived</label>
+    <label class="check"><input type="checkbox" bind:checked={archived} /> {t('cs.archived')}</label>
   {/if}
   {/if}
 
   {#snippet actions()}
     {#if store.isGm}
-      <button class="btn danger" onclick={remove}>{confirmDelete ? 'Click again to delete' : 'Delete'}</button>
+      <button class="btn danger" onclick={remove}>{confirmDelete ? t('cs.confirmDelete') : t('common.delete')}</button>
     {/if}
     <span class="spacer"></span>
     {#if editable}
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" onclick={save}>Save</button>
+      <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+      <button class="btn primary" onclick={save}>{t('common.save')}</button>
     {:else}
-      <button class="btn" onclick={onClose}>Close</button>
+      <button class="btn" onclick={onClose}>{t('common.close')}</button>
     {/if}
   {/snippet}
 </Dialog>
