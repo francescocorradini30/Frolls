@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import type { Page } from '../net/protocol'
   import { store } from '../state/game.svelte'
 
@@ -21,48 +22,48 @@
 {#if page}
   <form class="settings" onsubmit={(e) => e.preventDefault()}>
     <label class="field">
-      <span>Name</span>
+      <span>{t('common.name')}</span>
       <input value={page.name} maxlength="120" onchange={(e) => e.currentTarget.value.trim() && patch({ name: e.currentTarget.value.trim() })} />
     </label>
 
     <div class="grid2">
       <label class="field">
-        <span>Width (cells)</span>
+        <span>{t('page.width')}</span>
         <input type="number" min="1" max="500" value={page.width} onchange={(e) => { const v = num(e, 1, 500); if (v) patch({ width: Math.round(v) }) }} />
       </label>
       <label class="field">
-        <span>Height (cells)</span>
+        <span>{t('page.height')}</span>
         <input type="number" min="1" max="500" value={page.height} onchange={(e) => { const v = num(e, 1, 500); if (v) patch({ height: Math.round(v) }) }} />
       </label>
     </div>
 
     <label class="field">
-      <span>Background</span>
+      <span>{t('page.background')}</span>
       <input type="color" value={page.background_color} onchange={(e) => patch({ background_color: e.currentTarget.value })} />
     </label>
 
-    <h4>Grid</h4>
+    <h4>{t('page.grid')}</h4>
     <label class="field">
-      <span>Type</span>
+      <span>{t('page.type')}</span>
       <select value={page.grid_type} onchange={(e) => patch({ grid_type: e.currentTarget.value as Page['grid_type'] })}>
-        <option value="square">Square</option>
-        <option value="hex_h">Hex (rows)</option>
-        <option value="hex_v">Hex (columns)</option>
-        <option value="none">None</option>
+        <option value="square">{t('page.square')}</option>
+        <option value="hex_h">{t('page.hexRows')}</option>
+        <option value="hex_v">{t('page.hexCols')}</option>
+        <option value="none">{t('common.none')}</option>
       </select>
     </label>
     <div class="grid2">
       <label class="field">
-        <span>Cell (px)</span>
+        <span>{t('page.cell')}</span>
         <input type="number" min="10" max="500" value={page.grid_size} onchange={(e) => { const v = num(e, 10, 500); if (v) patch({ grid_size: Math.round(v) }) }} />
       </label>
       <label class="field">
-        <span>Color</span>
+        <span>{t('settings.color')}</span>
         <input type="color" value={page.grid_color.slice(0, 7)} onchange={(e) => patch({ grid_color: e.currentTarget.value })} />
       </label>
     </div>
     <label class="field">
-      <span>Grid opacity: {Math.round((opacityDrag ?? page.grid_opacity) * 100)}%</span>
+      <span>{t('page.opacity', { pct: Math.round((opacityDrag ?? page.grid_opacity) * 100) })}</span>
       <input
         type="range"
         min="0"
@@ -78,17 +79,17 @@
     </label>
     <label class="check">
       <input type="checkbox" checked={page.snap} onchange={(e) => patch({ snap: e.currentTarget.checked })} />
-      Snap to grid (hold Alt to disable on the fly)
+      {t('page.snap')}
     </label>
 
-    <h4>Measurement</h4>
+    <h4>{t('page.measurement')}</h4>
     <div class="grid2">
       <label class="field">
-        <span>1 cell =</span>
+        <span>{t('page.oneCell')}</span>
         <input type="number" min="0.1" step="any" value={page.scale_number} onchange={(e) => { const v = num(e, 0.1, 10000); if (v) patch({ scale_number: v }) }} />
       </label>
       <label class="field">
-        <span>Unit</span>
+        <span>{t('page.unit')}</span>
         <select value={page.scale_unit} onchange={(e) => patch({ scale_unit: e.currentTarget.value })}>
           {#each units.includes(page.scale_unit) ? units : [...units, page.scale_unit] as u (u)}
             <option value={u}>{u}</option>
@@ -97,12 +98,12 @@
       </label>
     </div>
     <label class="field">
-      <span>Diagonals</span>
+      <span>{t('page.diagonals')}</span>
       <select value={page.diagonal_rule} onchange={(e) => patch({ diagonal_rule: e.currentTarget.value as Page['diagonal_rule'] })}>
-        <option value="5e">5e: every diagonal = 1 cell</option>
-        <option value="pf">Alternating 1/2 (Pathfinder, 3.5)</option>
-        <option value="euclid">Euclidean (true distance)</option>
-        <option value="manhattan">Manhattan (no diagonals)</option>
+        <option value="5e">{t('page.diag5e')}</option>
+        <option value="pf">{t('page.diagPf')}</option>
+        <option value="euclid">{t('page.diagEuclid')}</option>
+        <option value="manhattan">{t('page.diagManhattan')}</option>
       </select>
     </label>
   </form>

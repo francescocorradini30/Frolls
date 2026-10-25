@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import { store } from '../state/game.svelte'
   import { EFFECT_PRESETS } from '../util/effects'
@@ -12,7 +13,7 @@
   })
   const sources = $derived(tokens.filter((o) => store.isGm || store.controls(o)))
   const targetNames = $derived(
-    targets.map((id) => store.objects.get(id)?.props.name ?? 'Token').join(', '),
+    targets.map((id) => store.objects.get(id)?.props.name ?? t('prompt.token')).join(', '),
   )
 
   // Who creates the effect: whose turn it is, or a token I control.
@@ -42,36 +43,36 @@
   }
 </script>
 
-<Dialog title="Add effect" size="sm" {onClose}>
+<Dialog title={t('effect.add')} size="sm" {onClose}>
   {#snippet header()}
-    <h3>Add effect <span class="muted">on {targetNames}</span></h3>
+    <h3>{t('effect.add')} <span class="muted">{t('effect.on', { names: targetNames })}</span></h3>
   {/snippet}
   <label class="field">
-    <span>Effect</span>
-    <select bind:value={preset} aria-label="Effect">
+    <span>{t('effect.effect')}</span>
+    <select bind:value={preset} aria-label={t('effect.effect')}>
       {#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
     </select>
   </label>
   <p class="note muted">{chosen.note}</p>
   <label class="field">
-    <span>Created by (its turns time the effect)</span>
-    <select bind:value={sourceId} aria-label="Created by">
-      <option value="">— nobody (until removed) —</option>
-      {#each sources as o (o.id)}<option value={o.id}>{o.props.name || 'Token'}</option>{/each}
+    <span>{t('effect.createdBy')}</span>
+    <select bind:value={sourceId} aria-label={t('effect.createdByAria')}>
+      <option value="">— {t('effect.nobody')} —</option>
+      {#each sources as o (o.id)}<option value={o.id}>{o.props.name || t('prompt.token')}</option>{/each}
     </select>
   </label>
   {#if chosen.concentration}
-    <label class="check"><input type="checkbox" bind:checked={concentrate} /> Needs concentration</label>
+    <label class="check"><input type="checkbox" bind:checked={concentrate} /> {t('effect.concentration')}</label>
   {/if}
   {#if chosen.save}
     <label class="field">
-      <span>Save DC (repeated at the end of each of its turns)</span>
-      <input type="number" min="1" max="40" bind:value={dc} aria-label="Save DC" />
+      <span>{t('effect.saveDc')}</span>
+      <input type="number" min="1" max="40" bind:value={dc} aria-label={t('effect.saveDcAria')} />
     </label>
   {/if}
   {#snippet actions()}
-    <button class="btn" onclick={onClose}>Cancel</button>
-    <button class="btn primary" onclick={apply}>Apply</button>
+    <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+    <button class="btn primary" onclick={apply}>{t('card.apply')}</button>
   {/snippet}
 </Dialog>
 

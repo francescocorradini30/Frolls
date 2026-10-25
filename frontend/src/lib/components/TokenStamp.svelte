@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { onDestroy, onMount, untrack } from 'svelte'
   import { store } from '../state/game.svelte'
   import { palette, STAMP_BORDER_COLORS } from '../theme'
@@ -31,13 +32,13 @@
   const VIEW_PX = 340
   // The token fills this share of the preview; the rest shows the picture around it.
   const TOKEN_SHARE = 0.74
-  const BORDERS: { value: StampBorder; label: string }[] = [
-    { value: 'none', label: 'None' },
-    { value: 'thin', label: 'Thin' },
-    { value: 'solid', label: 'Solid' },
-    { value: 'double', label: 'Double' },
-    { value: 'bevel', label: 'Bevel' },
-  ]
+  const BORDERS = $derived<{ value: StampBorder; label: string }[]>([
+    { value: 'none', label: t('common.none') },
+    { value: 'thin', label: t('stamp.thin') },
+    { value: 'solid', label: t('stamp.solid') },
+    { value: 'double', label: t('stamp.double') },
+    { value: 'bevel', label: t('stamp.bevel') },
+  ])
 
   const DEFAULTS: StampOptions = {
     border: 'none',
@@ -129,9 +130,9 @@
   }
 </script>
 
-<Dialog title="Token stamp" width={720} onClose={onCancel} closeOnBackdrop={false}>
+<Dialog title={t('stamp.title')} width={720} onClose={onCancel} closeOnBackdrop={false}>
   {#snippet header()}
-    <strong>Frame your token</strong>
+    <strong>{t('stamp.frame')}</strong>
   {/snippet}
 
   <div class="stage">
@@ -139,23 +140,23 @@
       bind:this={canvas}
       style:width="{VIEW_PX}px"
       style:height="{VIEW_PX}px"
-      aria-label="Token preview: drag to move the picture, scroll to zoom"
+      aria-label={t('stamp.previewAria')}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={() => (drag = null)}
       onpointercancel={() => (drag = null)}
       onwheel={onWheel}
     ></canvas>
-    <p class="muted hint">Drag to move · scroll to zoom</p>
+    <p class="muted hint">{t('stamp.hint')}</p>
   </div>
 
   <div class="controls">
     <label class="field">
-      <span>Zoom</span>
-      <input type="range" min="0.2" max="6" step="0.01" bind:value={opts.zoom} aria-label="Zoom" />
+      <span>{t('settings.wheelZoom')}</span>
+      <input type="range" min="0.2" max="6" step="0.01" bind:value={opts.zoom} aria-label={t('settings.wheelZoom')} />
     </label>
     <label class="field">
-      <span>Rotation: {Math.round(opts.rotation)}°</span>
+      <span>{t('stamp.rotationValue', { deg: Math.round(opts.rotation) })}</span>
       <input
         type="range"
         min="-180"
@@ -163,14 +164,14 @@
         step="1"
         bind:value={opts.rotation}
         ondblclick={() => (opts.rotation = 0)}
-        title="Double click to reset"
-        aria-label="Rotation"
+        title={t('stamp.resetHint')}
+        aria-label={t('stamp.rotation')}
       />
     </label>
-    <button type="button" class="btn small" onclick={reset}>Reset position</button>
+    <button type="button" class="btn small" onclick={reset}>{t('stamp.reset')}</button>
 
     <div class="field">
-      <span>Border</span>
+      <span>{t('stamp.border')}</span>
       <div class="segmented">
         {#each BORDERS as b (b.value)}
           <button type="button" class:on={opts.border === b.value} onclick={() => (opts.border = b.value)}>{b.label}</button>
@@ -180,7 +181,7 @@
 
     {#if opts.border !== 'none'}
       <div class="field">
-        <span>Border color</span>
+        <span>{t('stamp.borderColor')}</span>
         <div class="swatches">
           {#each STAMP_BORDER_COLORS as c (c)}
             <button
@@ -188,17 +189,17 @@
               class="swatch"
               class:active={opts.borderColor === c}
               style:background={c}
-              aria-label={`Border color ${c}`}
+              aria-label={t('stamp.borderColorN', { color: c })}
               onclick={() => (opts.borderColor = c)}
             ></button>
           {/each}
-          <input type="color" bind:value={opts.borderColor} aria-label="Custom border color" />
+          <input type="color" bind:value={opts.borderColor} aria-label={t('stamp.customBorder')} />
         </div>
       </div>
     {/if}
 
     <div class="field">
-      <span>Background</span>
+      <span>{t('page.background')}</span>
       <div class="row">
         <label class="check">
           <input
@@ -206,14 +207,14 @@
             checked={opts.background !== null}
             onchange={(e) => (opts.background = e.currentTarget.checked ? backgroundColor : null)}
           />
-          Fill behind the picture
+          {t('stamp.fill')}
         </label>
         {#if opts.background !== null}
           <input
             type="color"
             bind:value={backgroundColor}
             oninput={(e) => (opts.background = e.currentTarget.value)}
-            aria-label="Background color"
+            aria-label={t('stamp.bgColor')}
           />
         {/if}
       </div>
@@ -221,10 +222,10 @@
   </div>
 
   {#snippet actions()}
-    <button class="btn" onclick={onCancel}>Cancel</button>
-    <button class="btn" onclick={() => finish(false)} disabled={!img || busy} title="Use the picture as it is">Use original</button>
+    <button class="btn" onclick={onCancel}>{t('common.cancel')}</button>
+    <button class="btn" onclick={() => finish(false)} disabled={!img || busy} title={t('stamp.originalTitle')}>{t('stamp.original')}</button>
     <button class="btn primary" onclick={() => finish(true)} disabled={!img || busy}>
-      {busy ? 'Saving…' : initial ? 'Update token' : 'Create token'}
+      {busy ? t('common.saving') : initial ? t('stamp.update') : t('stamp.create')}
     </button>
   {/snippet}
 </Dialog>

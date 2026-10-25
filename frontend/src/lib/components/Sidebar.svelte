@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
   import { ui, type SettingsSub, type Tab, type ToolsSub } from '../state/ui.svelte'
   import Chat from './Chat.svelte'
@@ -18,26 +19,26 @@
 
   /** Six tabs at most, one row; Alt+1…6 pick them (see App). */
   const tabs = $derived<{ id: Tab; icon: string; label: string; title: string }[]>([
-    { id: 'chat', icon: '💬', label: 'Chat', title: 'Chat' },
-    { id: 'journal', icon: '📖', label: 'Journal', title: 'Journal: characters and handouts' },
-    { id: 'compendium', icon: '📚', label: 'Compendium', title: 'Compendium: SRD monsters, spells and items' },
-    { id: 'tools', icon: '🧰', label: 'Tools', title: 'Macros, tables and decks, art library' },
-    ...(store.isGm ? [{ id: 'table' as Tab, icon: '🛡', label: 'Table', title: 'Table: party and encounters (G)' }] : []),
-    { id: 'settings', icon: '⚙', label: 'Settings', title: 'My settings, game rules, players' },
+    { id: 'chat', icon: '💬', label: t('tab.chat'), title: t('tab.chat') },
+    { id: 'journal', icon: '📖', label: t('tab.journal'), title: t('tab.journalTitle') },
+    { id: 'compendium', icon: '📚', label: t('tab.compendium'), title: t('tab.compendiumTitle') },
+    { id: 'tools', icon: '🧰', label: t('tab.tools'), title: t('tab.toolsTitle') },
+    ...(store.isGm ? [{ id: 'table' as Tab, icon: '🛡', label: t('tab.table'), title: t('tab.tableTitle') }] : []),
+    { id: 'settings', icon: '⚙', label: t('tab.settings'), title: t('tab.settingsTitle') },
   ])
-  const toolSubs: { id: ToolsSub; label: string; aria: string }[] = [
-    { id: 'macros', label: '⚡ Macros', aria: 'Macros' },
-    { id: 'collections', label: '🎴 Tables & decks', aria: 'Collections' },
-    { id: 'library', label: '🖼 Art', aria: 'Art library' },
-  ]
+  const toolSubs = $derived<{ id: ToolsSub; label: string; aria: string }[]>([
+    { id: 'macros', label: `⚡ ${t('tab.macros')}`, aria: t('tab.macros') },
+    { id: 'collections', label: `🎴 ${t('tab.collections')}`, aria: t('tab.collections') },
+    { id: 'library', label: `🖼 ${t('tab.art')}`, aria: t('art.title') },
+  ])
   const settingSubs = $derived<{ id: SettingsSub; label: string; aria: string }[]>([
-    { id: 'me', label: 'Me', aria: 'My Settings' },
-    { id: 'rules', label: '🎛 Game rules', aria: 'Game settings' },
-    { id: 'players', label: `👥 ${store.players.filter((p) => p.online).length}`, aria: 'Players' },
+    { id: 'me', label: t('tab.me'), aria: t('cmd.tab-settings') },
+    { id: 'rules', label: `🎛 ${t('check.gameRules')}`, aria: t('check.gameRules') },
+    { id: 'players', label: `👥 ${store.players.filter((p) => p.online).length}`, aria: t('cmd.tab-players') },
     ...(store.isGm
       ? [
-          { id: 'page' as SettingsSub, label: '🗺 Page', aria: 'Page' },
-          { id: 'history' as SettingsSub, label: '🕘 History', aria: 'History' },
+          { id: 'page' as SettingsSub, label: `🗺 ${t('tab.page')}`, aria: t('tab.page') },
+          { id: 'history' as SettingsSub, label: `🕘 ${t('cmd.tab-history')}`, aria: t('cmd.tab-history') },
         ]
       : []),
   ])
@@ -57,9 +58,9 @@
 
 <aside class="sidebar">
   <nav class="tabs">
-    {#each tabs as t, i (t.id)}
-      <button class:active={ui.tab === t.id} onclick={() => (ui.tab = t.id)} title="{t.title} (Alt+{i + 1})" aria-label={t.label}>
-        <span class="icon">{t.icon}</span><span class="label">{t.label}</span>
+    {#each tabs as tab, i (tab.id)}
+      <button class:active={ui.tab === tab.id} onclick={() => (ui.tab = tab.id)} title="{tab.title} (Alt+{i + 1})" aria-label={tab.label}>
+        <span class="icon">{tab.icon}</span><span class="label">{tab.label}</span>
       </button>
     {/each}
   </nav>

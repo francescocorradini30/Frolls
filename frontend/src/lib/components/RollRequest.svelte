@@ -3,6 +3,7 @@
   import type { CheckMode, CheckRoll } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import Dialog from './ui/Dialog.svelte'
+  import { abilityName, SKILLS, skillName, t } from '../i18n/index.svelte'
 
   let { tokenIds, onClose }: { tokenIds: string[]; onClose: () => void } = $props()
 
@@ -11,31 +12,20 @@
     key: string
     label: string
   }
-  const ABILITIES: [string, string][] = [
-    ['str', 'Strength'], ['dex', 'Dexterity'], ['con', 'Constitution'],
-    ['int', 'Intelligence'], ['wis', 'Wisdom'], ['cha', 'Charisma'],
-  ]
-  // Mirror of SKILL_LABELS in backend/app/game/server/base.py.
-  const SKILLS: [string, string][] = [
-    ['acrobatics', 'Acrobatics'], ['animal_handling', 'Animal Handling'], ['arcana', 'Arcana'],
-    ['athletics', 'Athletics'], ['deception', 'Deception'], ['history', 'History'], ['insight', 'Insight'],
-    ['intimidation', 'Intimidation'], ['investigation', 'Investigation'], ['medicine', 'Medicine'],
-    ['nature', 'Nature'], ['perception', 'Perception'], ['performance', 'Performance'],
-    ['persuasion', 'Persuasion'], ['religion', 'Religion'], ['sleight_of_hand', 'Sleight of Hand'],
-    ['stealth', 'Stealth'], ['survival', 'Survival'],
-  ]
-  const CHOICES: Choice[] = [
-    ...SKILLS.map(([key, label]) => ({ roll: 'skill' as const, key, label })),
-    ...ABILITIES.map(([key, label]) => ({ roll: 'check' as const, key, label: `${label} check` })),
-    ...ABILITIES.map(([key, label]) => ({ roll: 'save' as const, key, label: `${label} save` })),
-  ]
+  const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha']
+  const CHOICES = $derived<Choice[]>([
+    ...SKILLS.map((key) => ({ roll: 'skill' as const, key, label: skillName(key) })),
+    ...ABILITIES.map((key) => ({ roll: 'check' as const, key, label: t('rr.check', { ability: abilityName(key) }) })),
+    ...ABILITIES.map((key) => ({ roll: 'save' as const, key, label: t('rr.save', { ability: abilityName(key) }) })),
+  ])
+  const same = (a: Choice, b: Choice) => a.roll === b.roll && a.key === b.key
   /** Skills the GM usually asks in secret. */
   const SECRET = new Set(['perception', 'insight'])
   const PASSIVE = new Set(['perception', 'insight', 'investigation'])
   const MODE_KEY = 'frolls.checkMode'
 
   let query = $state('')
-  let chosen = $state.raw<Choice>(CHOICES.find((c) => c.key === 'perception')!)
+  let chosen = $state.raw<Choice>({ roll: 'skill', key: 'perception', label: skillName('perception') })
   let dc = $state<number | null>(null)
   let mode = $state<CheckMode>(SECRET.has('perception') ? 'blind' : 'public')
   let input: HTMLInputElement | undefined = $state()
@@ -66,7 +56,7 @@
   /** Typing picks the best match unless the chosen one still matches. */
   function onInput() {
     const m = filter(query)
-    if (m.length && query.trim() && !m.includes(chosen)) pick(m[0])
+    if (m.length && query.trim() && !m.some((c) => same(c, chosen))) pick(m[0])
   }
   $effect(() => input?.focus())
 
@@ -91,31 +81,31 @@
   }
 </script>
 
-<Dialog title="Request roll" size="sm" {onClose}>
+<Dialog title={t('gm.request')} size="sm" {onClose}>
   {#snippet header()}
-    <h3>Request roll <span class="muted">· {tokenIds.length} {tokenIds.length === 1 ? 'token' : 'tokens'}</span></h3>
+    <h3>{t('gm.request')} <span class="muted">· {t('rr.tokens', { n: tokenIds.length })}</span></h3>
   {/snippet}
   <div class="form" role="presentation" onkeydown={onKey}>
-    <input bind:this={input} bind:value={query} oninput={onInput} placeholder="Skill, ability or save (type to filter)" aria-label="Roll" />
+    <input bind:this={input} bind:value={query} oninput={onInput} placeholder={t('rr.placeholder')} aria-label={t('prompt.roll')} />
     <div class="choices">
       {#each matches as c (c.roll + c.key)}
-        <button class:active={c === chosen} onclick={() => pick(c)}>{c.label}</button>
+        <button class:active={same(c, chosen)} onclick={() => pick(c)}>{c.label}</button>
       {/each}
     </div>
     <div class="line">
-      <label>DC <input type="number" min="1" max="40" bind:value={dc} placeholder="—" aria-label="DC" /></label>
-      <div class="modes" role="radiogroup" aria-label="Who sees the results">
-        <button class:active={mode === 'public'} onclick={() => (mode = 'public')} title="Everyone sees every result">Public</button>
-        <button class:active={mode === 'gm'} onclick={() => (mode = 'gm')} title="Players see only their own total">GM only</button>
-        <button class:active={mode === 'blind'} onclick={() => (mode = 'blind')} title="Rolled at once: only you see the card">Blind</button>
+      <label>{t('rr.dc')} <input type="number" min="1" max="40" bind:value={dc} placeholder="—" aria-label={t('rr.dc')} /></label>
+      <div class="modes" role="radiogroup" aria-label={t('rr.who')}>
+        <button class:active={mode === 'public'} onclick={() => (mode = 'public')} title={t('rr.publicTitle')}>{t('rr.public')}</button>
+        <button class:active={mode === 'gm'} onclick={() => (mode = 'gm')} title={t('rr.gmTitle')}>{t('rr.gm')}</button>
+        <button class:active={mode === 'blind'} onclick={() => (mode = 'blind')} title={t('rr.blindTitle')}>{t('rr.blind')}</button>
       </div>
     </div>
     <div class="buttons">
       {#if chosen.roll !== 'save' && PASSIVE.has(chosen.key)}
-        <button class="btn" onclick={() => send(true)} title="Use 10 + bonus, nobody rolls">Passive</button>
+        <button class="btn" onclick={() => send(true)} title={t('rr.passiveTitle')}>{t('rr.passive')}</button>
       {/if}
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn primary" onclick={() => send()}>🎲 Ask {chosen.label}</button>
+      <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+      <button class="btn primary" onclick={() => send()}>🎲 {t('rr.ask', { what: chosen.label })}</button>
     </div>
   </div>
 </Dialog>

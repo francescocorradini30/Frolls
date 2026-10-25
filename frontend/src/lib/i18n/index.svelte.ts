@@ -83,3 +83,11 @@ export function lookup(key: string): string | undefined {
 export function barLabel(key: string): string {
   return lookup(`bar.${key}`) ?? key
 }
+
+/** Skill keys in sheet order; mirror of SKILL_LABELS in backend/app/game/server/base.py. */
+export const SKILLS = ['acrobatics', 'animal_handling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleight_of_hand', 'stealth', 'survival']
+
+/** "Stealth" / "Furtività" for a skill key. */
+export function skillName(key: string): string {
+  return lookup(`skill.${key}`) ?? key
+}

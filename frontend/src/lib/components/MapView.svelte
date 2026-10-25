@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { onMount } from 'svelte'
   import { Engine } from '../canvas/Engine'
   import { snapCenter, type Point } from '../canvas/grid'
@@ -104,7 +105,7 @@
         width: page.grid_size,
         height: page.grid_size,
         rotation: 0,
-        props: { name: `Token ${n}`, color: randomColor(), bar1: { value: 10, max: 10 } },
+        props: { name: t('map.tokenN', { n }), color: randomColor(), bar1: { value: 10, max: 10 } },
       },
     ])
     store.setSelection([id])
@@ -216,11 +217,11 @@
   /** A rollable table dropped on the map: a multi-sided token with its items' pictures. */
   function placeTable(tableId: string, at: Point) {
     const page = store.page
-    const table = store.tables.find((t) => t.id === tableId)
+    const table = store.tables.find((tb) => tb.id === tableId)
     if (!page || !table) return
     const sides = table.items.map((i) => i.image).filter((u): u is string => !!u)
     if (!sides.length) {
-      store.toast(`"${table.name}" has no pictures: add images to its items first`)
+      store.toast(t('map.tableNoPictures', { name: table.name }))
       return
     }
     const pos = page.snap ? snapCenter(page, at, page.grid_size, page.grid_size) : at
@@ -304,7 +305,7 @@
   class:drop={dropActive}
   class:picking={!!store.targetPick || store.pickingSheetTarget || !!store.targeting}
   role="application"
-  aria-label="Game map"
+  aria-label={t('map.aria')}
   ondragenter={(e) => {
     if (store.isGm && e.dataTransfer?.types.includes('Files')) dropActive = true
   }}
@@ -319,15 +320,12 @@
   <SelectionHud onEdit={openEditor} />
 
   {#if store.targeting}
-    {@const t = store.targeting}
+    {@const tg = store.targeting}
     <div class="target-hint panel" role="status">
-      <strong>{t.label}</strong>
-      {#if t.mode !== 'normal'}<span class="mode">{t.mode === 'advantage' ? 'ADV' : 'DIS'}</span>{/if}
-      <span class="muted">
-        {t.multi ? 'Shift-click the targets, Enter to confirm' : 'click a target'} · A/D advantage · C cover ·
-        {t.multi ? '' : 'Enter last target ·'} Esc cancel
-      </span>
-      {#if t.multi && t.targets.length}<span class="count">{t.targets.length} picked</span>{/if}
+      <strong>{tg.label}</strong>
+      {#if tg.mode !== 'normal'}<span class="mode">{tg.mode === 'advantage' ? t('map.adv') : t('map.dis')}</span>{/if}
+      <span class="muted">{tg.multi ? t('map.hintMulti') : t('map.hintSingle')}</span>
+      {#if tg.multi && tg.targets.length}<span class="count">{t('map.picked', { n: tg.targets.length })}</span>{/if}
     </div>
   {/if}
 
@@ -335,18 +333,18 @@
     <div
       class="pin-note panel"
       role="dialog"
-      aria-label={pinShown.props.title || 'Map pin'}
+      aria-label={pinShown.props.title || t('tools.pinAria')}
       style:left="{Math.min(pinNote.x + 12, window.innerWidth - 300)}px"
       style:top="{Math.min(pinNote.y, window.innerHeight - 220)}px"
     >
       <header>
-        <strong>{pinShown.props.icon ?? '📍'} {pinShown.props.title || 'Map pin'}</strong>
-        <button class="icon-btn" aria-label="Close" onclick={() => (pinNote = null)}>✕</button>
+        <strong>{pinShown.props.icon ?? '📍'} {pinShown.props.title || t('tools.pinAria')}</strong>
+        <button class="icon-btn" aria-label={t('common.close')} onclick={() => (pinNote = null)}>✕</button>
       </header>
       {#if pinShown.props.notes}<p class="notes">{pinShown.props.notes}</p>{/if}
       {#if store.isGm && pinShown.props.gm_notes}<p class="notes gm">{pinShown.props.gm_notes}</p>{/if}
-      {#if !pinShown.props.notes && !(store.isGm && pinShown.props.gm_notes)}<p class="muted notes">No notes.</p>{/if}
-      {#if store.isGm}<button class="btn small" onclick={() => openEditor(pinShown.id)}>Edit pin</button>{/if}
+      {#if !pinShown.props.notes && !(store.isGm && pinShown.props.gm_notes)}<p class="muted notes">{t('map.noNotes')}</p>{/if}
+      {#if store.isGm}<button class="btn small" onclick={() => openEditor(pinShown.id)}>{t('map.editPin')}</button>{/if}
     </div>
   {/if}
   <QuickBar />
@@ -362,7 +360,7 @@
       style:top="{textInput.y}px"
       bind:value={textInput.value}
       autofocus
-      placeholder="Type and press Enter"
+      placeholder={t('map.textPlaceholder')}
       onkeydown={(e) => {
         if (e.key === 'Enter') commitText()
         if (e.key === 'Escape') textInput = null

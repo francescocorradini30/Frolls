@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { barLabel, t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { Bar, Layer, MapObject } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -155,17 +156,17 @@
   }
 </script>
 
-<Dialog title="Token settings" width={520} {onClose}>
+<Dialog title={t('token.settings')} width={520} {onClose}>
   {#snippet header()}
-    <strong>{isToken ? 'Token' : 'Image'}: {name || 'unnamed'}</strong>
+    <strong>{t(isToken ? 'token.headToken' : 'token.headImage', { name: name || t('token.unnamed') })}</strong>
   {/snippet}
 
   {#if isToken}
     <nav class="tabs">
-      <button class:active={tab === 'base'} onclick={() => (tab = 'base')}>Details</button>
-      <button class:active={tab === 'bars'} onclick={() => (tab = 'bars')}>Bars</button>
-      <button class:active={tab === 'status'} onclick={() => (tab = 'status')}>Statuses</button>
-      {#if !isCard}<button class:active={tab === 'sides'} onclick={() => (tab = 'sides')}>Sides</button>{/if}
+      <button class:active={tab === 'base'} onclick={() => (tab = 'base')}>{t('token.details')}</button>
+      <button class:active={tab === 'bars'} onclick={() => (tab = 'bars')}>{t('token.bars')}</button>
+      <button class:active={tab === 'status'} onclick={() => (tab = 'status')}>{t('hud.statuses')}</button>
+      {#if !isCard}<button class:active={tab === 'sides'} onclick={() => (tab = 'sides')}>{t('token.sides')}</button>{/if}
     </nav>
   {/if}
 
@@ -174,49 +175,49 @@
       <div class="preview" style:background={image ? `center / contain no-repeat url(${image})` : color}></div>
       <div class="col">
         <button class="btn small" onclick={chooseImage} disabled={uploading}>
-          {uploading ? 'Uploading…' : 'Upload image'}
+          {uploading ? t('common.uploading') : t('token.upload')}
         </button>
-        {#if image && isToken}<button class="btn small" onclick={editImage}>Edit token</button>{/if}
-        {#if image}<button class="btn small" onclick={removeImage}>Remove image</button>{/if}
-        {#if !image}<label class="row"><input type="color" bind:value={color} /> color</label>{/if}
+        {#if image && isToken}<button class="btn small" onclick={editImage}>{t('token.edit')}</button>{/if}
+        {#if image}<button class="btn small" onclick={removeImage}>{t('token.removeImage')}</button>{/if}
+        {#if !image}<label class="row"><input type="color" bind:value={color} /> {t('token.color')}</label>{/if}
       </div>
     </div>
 
-    <label class="field"><span>Name</span><input bind:value={name} maxlength="120" /></label>
+    <label class="field"><span>{t('common.name')}</span><input bind:value={name} maxlength="120" /></label>
 
     {#if store.isGm && isToken}
       <div class="field">
-        <span>Represents character</span>
+        <span>{t('token.represents')}</span>
         <div class="row">
-          <select value={represents} onchange={(e) => link(e.currentTarget.value)} aria-label="Represents character">
-            <option value="">None</option>
+          <select value={represents} onchange={(e) => link(e.currentTarget.value)} aria-label={t('token.represents')}>
+            <option value="">{t('common.none')}</option>
             {#each characters as c (c.id)}<option value={c.id}>{c.name}{c.archived ? ' (archived)' : ''}</option>{/each}
           </select>
           {#if store.character(represents)}
-            <button class="btn small" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open journal</button>
+            <button class="btn small" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>{t('token.openJournal')}</button>
           {/if}
         </div>
       </div>
     {:else if store.character(represents)}
-      <button class="btn small journal-link" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>Open character journal</button>
+      <button class="btn small journal-link" onclick={() => { store.openTokenId = obj.id; store.openCharacterId = represents }}>{t('token.openCharacter')}</button>
     {/if}
 
     {#if store.isGm}
       <label class="field">
-        <span>Layer</span>
+        <span>{t('token.layer')}</span>
         <select bind:value={layer}>
-          <option value="map">Map</option>
-          <option value="objects">Objects & Tokens</option>
-          <option value="gm">GM (hidden from players)</option>
+          <option value="map">{t('cmd.group.map')}</option>
+          <option value="objects">{t('ctx.objects')}</option>
+          <option value="gm">{t('token.gmLayer')}</option>
         </select>
       </label>
 
       {#if isToken}
         <div class="field">
-          <span>Controlled by</span>
+          <span>{t('token.controlledBy')}</span>
           <div class="chips">
             <button class="chip" class:on={controlledBy.includes('all')} onclick={() => (controlledBy = toggle(controlledBy, 'all'))}>
-              All players
+              {t('handout.allPlayers')}
             </button>
             {#each players as pl (pl.id)}
               <button
@@ -224,7 +225,7 @@
                 class:on={controlledBy.includes(pl.id)}
                 class:offline={!pl.online}
                 data-player-id={pl.id}
-                title={pl.online ? 'Online' : 'Offline'}
+                title={pl.online ? t('top.online') : t('top.offline')}
                 onclick={() => (controlledBy = toggle(controlledBy, pl.id))}
               >
                 <i style:background={pl.color}></i>{pl.name}
@@ -235,7 +236,7 @@
       {/if}
 
       <label class="field">
-        <span>GM Notes (hidden from players)</span>
+        <span>{t('pin.gmNotes')}</span>
         <textarea rows="3" bind:value={gmNotes}></textarea>
       </label>
     {/if}
@@ -243,10 +244,10 @@
     {#each bars as bar, i (i)}
       <div class="bar-row">
         <span class="swatch" style:background={BARS[i].color}></span>
-        <strong>{BARS[i].label}</strong>
-        <input type="number" placeholder="value" bind:value={bar.value} aria-label={`${BARS[i].label} value`} />
+        <strong>{barLabel(BARS[i].key)}</strong>
+        <input type="number" placeholder={t('token.value')} bind:value={bar.value} aria-label={t('token.barValue', { bar: barLabel(BARS[i].key) })} />
         <span>/</span>
-        <input type="number" placeholder="max" bind:value={bar.max} aria-label={`${BARS[i].label} max`} />
+        <input type="number" placeholder={t('token.max')} bind:value={bar.max} aria-label={t('hud.barMax', { bar: barLabel(BARS[i].key) })} />
       </div>
     {/each}
   {:else if tab === 'sides'}
@@ -257,21 +258,21 @@
     <div class="sides">
       {#each sides as side, i (i)}
         <div class="side" class:current={side === image}>
-          <button class="side-pic" title="Show this side" aria-label={`Show side ${i + 1}`} onclick={() => showSide(side)}
+          <button class="side-pic" title={t('token.showSide')} aria-label={t('token.showSideN', { n: i + 1 })} onclick={() => showSide(side)}
             style:background-image={`url(${side})`}></button>
           <div class="side-tools">
             <span>{i + 1}</span>
-            <button class="icon-btn" aria-label="Move left" onclick={() => moveSide(i, -1)}>‹</button>
-            <button class="icon-btn" aria-label="Move right" onclick={() => moveSide(i, 1)}>›</button>
-            <button class="icon-btn" aria-label={`Remove side ${i + 1}`} onclick={() => (sides = sides.filter((_, k) => k !== i))}>✕</button>
+            <button class="icon-btn" aria-label={t('token.moveLeft')} onclick={() => moveSide(i, -1)}>‹</button>
+            <button class="icon-btn" aria-label={t('token.moveRight')} onclick={() => moveSide(i, 1)}>›</button>
+            <button class="icon-btn" aria-label={t('token.removeSide', { n: i + 1 })} onclick={() => (sides = sides.filter((_, k) => k !== i))}>✕</button>
           </div>
         </div>
       {/each}
     </div>
     <div class="row">
-      <button class="btn small" onclick={addSides} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload sides'}</button>
+      <button class="btn small" onclick={addSides} disabled={uploading}>{uploading ? t('common.uploading') : t('token.uploadSides')}</button>
       {#if image && !sides.includes(image)}
-        <button class="btn small" onclick={() => (sides = [...sides, image])}>Add current image</button>
+        <button class="btn small" onclick={() => (sides = [...sides, image])}>{t('token.addCurrent')}</button>
       {/if}
     </div>
   {:else}
@@ -285,8 +286,8 @@
   {/if}
 
   {#snippet actions()}
-    <button class="btn" onclick={onClose}>Cancel</button>
-    <button class="btn primary" onclick={save}>Save</button>
+    <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
+    <button class="btn primary" onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Dialog>
 

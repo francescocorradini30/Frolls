@@ -5,6 +5,7 @@ import { chat } from './en/chat'
 import { collections } from './en/collections'
 import { common } from './en/common'
 import { dialogs } from './en/dialogs'
+import { effects } from './en/effects'
 import { gm } from './en/gm'
 import { journal } from './en/journal'
 import { lobby } from './en/lobby'
@@ -12,6 +13,8 @@ import { map } from './en/map'
 import { panels } from './en/panels'
 import { rules } from './en/rules'
 import { settings } from './en/settings'
+import { sidebar } from './en/sidebar'
+import { token } from './en/token'
 import { tools } from './en/tools'
 
 export const en = {
@@ -20,6 +23,7 @@ export const en = {
   ...collections,
   ...common,
   ...dialogs,
+  ...effects,
   ...gm,
   ...journal,
   ...lobby,
@@ -27,6 +31,8 @@ export const en = {
   ...panels,
   ...rules,
   ...settings,
+  ...sidebar,
+  ...token,
   ...tools,
 }
 
