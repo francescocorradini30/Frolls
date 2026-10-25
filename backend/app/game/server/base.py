@@ -42,7 +42,7 @@ from app.game.serialize import (
     page_dict,
     player_dict,
 )
-from app.i18n import LocalizedError, tr
+from app.i18n import L, LocalizedError, join, tr
 from app.models import (
     DEFAULT_GAME_ID,
     Asset,
@@ -71,7 +71,7 @@ UNDO_LIMIT = 50
 HISTORY_LIMIT = 100
 # What a player may change on the character they play.
 PLAYER_CHARACTER_FIELDS = {"name", "avatar", "bio", "attributes", "abilities", "sheet"}
-SKILL_LABELS = {s: s.replace("_", " ").title() for s in SKILLS}
+SKILL_LABELS = {s: L(s.replace("_", " ").title()) for s in SKILLS}
 # Card tokens: one cell wide, in the proportions of a playing card.
 CARD_RATIO = 1.4
 _rng = secrets.SystemRandom()
@@ -519,19 +519,24 @@ def _number(value: Any) -> str:
 def _apply_buttons(amount: int, damage_type: str, target: str | None, kind: str = "damage") -> str:
     """Chat buttons that apply rolled damage or healing (`!apply` in the client)."""
     dtype = damage_type or "-"
-    buttons = []
+    buttons: list[Any] = []
+    args = {"kind": kind, "amount": amount, "dtype": dtype, "target": target}
     if target:
-        buttons.append(f"[To target](!apply {kind} {amount} {dtype} {target})")
+        buttons.append(L("[To target](!apply {kind} {amount} {dtype} {target})", **args))
         if kind == "damage":
-            buttons.append(f"[Half to target](!apply damage {amount} {dtype} {target} half)")
-    buttons.append(f"[To selected](!apply {kind} {amount} {dtype} sel)")
+            buttons.append(
+                L("[Half to target](!apply damage {amount} {dtype} {target} half)", **args)
+            )
+    buttons.append(L("[To selected](!apply {kind} {amount} {dtype} sel)", **args))
     if kind == "damage":
-        buttons.append(f"[Half to selected](!apply damage {amount} {dtype} sel half)")
-    return " ".join(buttons)
+        buttons.append(L("[Half to selected](!apply damage {amount} {dtype} sel half)", **args))
+    return join(buttons, " ")
 
 
 def _mode_label(mode: str) -> str:
-    return {"advantage": "With advantage", "disadvantage": "With disadvantage"}.get(mode, "Roll")
+    if mode == "advantage":
+        return L("With advantage")
+    return L("With disadvantage") if mode == "disadvantage" else L("Roll")
 
 
 def _copy(value: Any) -> Any:

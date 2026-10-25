@@ -12,7 +12,7 @@ from app.i18n.it_options import IT_OPTIONS
 CATALOGS: dict[str, dict[str, str]] = {"it": {**IT, **IT_OPTIONS}}
 
 
-def tr(locale: str | None, text: str, **params: Any) -> str:
+def tr(locale: str | None, text: str, /, **params: Any) -> str:
     """`text` (an English template) in `locale`, with its placeholders filled."""
     template = CATALOGS.get(locale or "", {}).get(text, text)
     if not params:
@@ -26,7 +26,7 @@ def tr(locale: str | None, text: str, **params: Any) -> str:
 class LocalizedError(Exception):
     """An error shown to a player: an English template plus its values."""
 
-    def __init__(self, text: str, **params: Any) -> None:
+    def __init__(self, text: str, /, **params: Any) -> None:
         self.text = text
         self.params = params
         super().__init__(text.format(**params) if params else text)
@@ -43,14 +43,14 @@ class Msg(str):
     text: str
     params: dict[str, Any]
 
-    def __new__(cls, text: str, **params: Any) -> Msg:
+    def __new__(cls, text: str, /, **params: Any) -> Msg:
         msg = super().__new__(cls, text.format(**params) if params else text)
         msg.text = text
         msg.params = params
         return msg
 
 
-def L(text: str, **params: Any) -> Msg:  # noqa: N802 - reads like a marker
+def L(text: str, /, **params: Any) -> Msg:  # noqa: N802 - reads like a marker
     return Msg(text, **params)
 
 

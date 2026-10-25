@@ -21,6 +21,7 @@ from app.game.server.base import (
     _mode_label,
 )
 from app.game.server.capture import captured
+from app.i18n import L, damage_name, join
 from app.models import (
     Character,
     MapObject,
@@ -84,8 +85,9 @@ class SheetsMixin(ServerBase):
             try:
                 result = chat.roll_to_dict(dice_roll(formula))
             except DiceError as e:
-                raise GameError("invalid formula {formula}: {detail}",
-                    formula=formula, detail=e) from e
+                raise GameError(
+                    "invalid formula {formula}: {detail}", formula=formula, detail=e
+                ) from e
             rolls.append(result)
             return f"[[#{len(rolls) - 1}]]", result
 
@@ -94,7 +96,7 @@ class SheetsMixin(ServerBase):
         label: str
 
         if msg.roll == "death_save":
-            label = "Death save"
+            label = L("Death save")
             fields = await self._death_save(player, character, sheet)
         elif msg.roll in ("check", "save", "skill", "initiative"):
             if msg.roll == "skill":
@@ -104,7 +106,7 @@ class SheetsMixin(ServerBase):
                 kind: rolls5e.TestKind = "check"
             elif msg.roll == "initiative":
                 label, bonus, ability, kind = (
-                    "Initiative",
+                    L("Initiative"),
                     sheet5e.initiative(sheet),
                     None,
                     "initiative",
@@ -114,10 +116,10 @@ class SheetsMixin(ServerBase):
                     raise GameError("unknown ability")
                 ability = key
                 if msg.roll == "save":
-                    label = f"{ABILITY_NAMES[key]} save"
+                    label = L("{ability} save", ability=ABILITY_NAMES[key])
                     bonus, kind = sheet5e.save_bonus(sheet, key), "save"
                 else:
-                    label = f"{ABILITY_NAMES[key]} check"
+                    label = L("{ability} check", ability=ABILITY_NAMES[key])
                     bonus, kind = sheet5e.ability_mod(sheet, key), "check"
             effect_kind = "save" if kind == "save" else "check"
             adv, dis, dice, flat = effects5e.roll_changes(
@@ -129,25 +131,25 @@ class SheetsMixin(ServerBase):
                 kind, msg.mode, ability, actor_conditions, extra_adv=adv, extra_dis=dis
             )
             if test.auto_fail:
-                fields.append(["Result", test.auto_fail])
+                fields.append([L("Result"), test.auto_fail])
             else:
                 marker, result = inline(test.formula(bonus + penalty + flat, dice))
                 fields.append([_mode_label(test.mode), marker])
                 nat = rolls5e.natural(result)
                 if nat in (1, 20):
-                    fields.append(["Natural", str(nat)])
+                    fields.append([L("Natural"), str(nat)])
                 if msg.roll == "initiative" and actor:
                     await self._set_initiative(actor, int(result["total"]))
             if test.reasons:
-                fields.append(["Why", "; ".join(test.reasons)])
+                fields.append([L("Why"), join(test.reasons)])
             if penalty:
-                fields.append(["Exhaustion", str(penalty)])
+                fields.append([L("Exhaustion"), str(penalty)])
         else:
             attack = next((a for a in sheet.attacks if a.id == key), None)
             if attack is None:
                 raise GameError("this attack is not on the sheet")
             target_sheet = self._sheet_for_token(target)
-            target_name = (target.props.get("name") or "the target") if target else None
+            target_name = (target.props.get("name") or L("the target")) if target else None
             damage = sheet5e.damage_formula(sheet, attack)
             if msg.roll == "attack" and attack.kind == "attack":
                 label = attack.name
@@ -166,7 +168,7 @@ class SheetsMixin(ServerBase):
                 )
                 bonus = sheet5e.attack_bonus(sheet, attack) + penalty + flat
                 marker, result = inline(test.formula(bonus, dice))
-                fields.append([f"Attack {_mode_label(test.mode).lower()}", marker])
+                fields.append([_attack_label(test.mode), marker])
                 ac = (
                     target_sheet.ac + effects5e.ac_bonus(self._effects(target))
                     if target_sheet
@@ -177,41 +179,57 @@ class SheetsMixin(ServerBase):
                     rolls5e.natural(result), int(result["total"]), ac, auto_crit
                 )
                 if target_name:
-                    vs = f" vs AC {ac}" if ac is not None else ""
-                    fields.append(["Target", f"{target_name}{vs}"])
+                    vs = (
+                        L("{name} vs AC {ac}", name=target_name, ac=ac)
+                        if ac is not None
+                        else target_name
+                    )
+                    fields.append([L("Target"), vs])
                 if outcome:
-                    fields.append(["Result", outcome.capitalize()])
+                    fields.append([L("Result"), L(outcome.capitalize())])
                 if test.reasons:
-                    fields.append(["Why", "; ".join(test.reasons)])
+                    fields.append([L("Why"), join(test.reasons)])
                 if damage and outcome != "miss" and outcome != "critical miss":
                     crit = outcome == "critical hit"
-                    fields.append(["Damage", self._damage_button(character, attack.id, crit, msg)])
+                    fields.append(
+                        [L("Damage"), self._damage_button(character, attack.id, crit, msg)]
+                    )
             elif msg.roll == "attack":
                 # An effect that forces a saving throw: the card shows the DC.
                 label = attack.name
                 save = ABILITY_NAMES.get(attack.save or "", "")
-                fields.append(["Save", f"DC {sheet5e.save_dc(sheet, attack)} {save}".strip()])
+                dc = sheet5e.save_dc(sheet, attack)
+                fields.append([L("Save"), L("DC {dc} {ability}", dc=dc, ability=save)])
                 if damage:
-                    half = " (half on a success)" if attack.half_on_save else ""
                     button = self._damage_button(character, attack.id, False, msg)
-                    fields.append(["Damage", f"{button}{half}"])
+                    if attack.half_on_save:
+                        button = L("{button} (half on a success)", button=button)
+                    fields.append([L("Damage"), button])
             else:
-                label = f"{attack.name} damage" + (" (critical)" if msg.crit else "")
+                label = (
+                    L("{name} damage (critical)", name=attack.name)
+                    if msg.crit
+                    else L("{name} damage", name=attack.name)
+                )
                 if not damage:
                     raise GameError("{name} has no damage", name=attack.name)
                 formula = rolls5e.critical(damage) if msg.crit else damage
                 marker, result = inline(formula)
-                fields.append([attack.damage_type.capitalize() or "Damage", marker])
+                fields.append([damage_name(attack.damage_type) or L("Damage"), marker])
                 fields.append(
                     [
-                        "Apply",
+                        L("Apply"),
                         _apply_buttons(int(result["total"]), attack.damage_type, msg.target_id),
                     ]
                 )
             if attack.notes:
-                fields.append(["Notes", attack.notes])
+                fields.append([L("Notes"), attack.notes])
 
-        template = {"name": "default", "title": f"{character.name}: {label}", "fields": fields}
+        template = {
+            "name": "default",
+            "title": L("{name}: {label}", name=character.name, label=label),
+            "fields": fields,
+        }
         await self._post_chat(
             player,
             character.name,
@@ -231,7 +249,9 @@ class SheetsMixin(ServerBase):
             msg.token_id or "-",
             msg.target_id or "-",
         ]
-        return f"[{'Roll critical damage' if crit else 'Roll damage'}](!damage {' '.join(args)})"
+        if crit:
+            return L("[Roll critical damage](!damage {args})", args=" ".join(args))
+        return L("[Roll damage](!damage {args})", args=" ".join(args))
 
     def _hp_from_sheet(self, obj: MapObject) -> None:
         """A new token of a sheet character: the PC's own hit points, or a monster's maximum."""
@@ -484,7 +504,7 @@ class SheetsMixin(ServerBase):
             if t.kind != "token" or not permissions.controls(player, t):
                 raise GameError("you can only change the hit points of tokens you control")
         rows: list[list[str]] = []
-        verb = {"damage": "takes", "healing": "heals", "temp": "gains"}[msg.kind]
+        verb = {"damage": "takes", "healing": "heals", "temp": "gains"}[msg.kind]  # for the history
         for t in tokens:
             health, defenses = self._health(t)
             out = damage5e.apply(
@@ -496,18 +516,37 @@ class SheetsMixin(ServerBase):
                 "healing": f"{msg.amount} hit points",
                 "temp": f"{msg.amount} temporary hit points",
             }[msg.kind]
-            text = f"{verb} {what}"
+            text: Any = {
+                "damage": L(
+                    "takes {n} {type} damage", n=out.taken, type=damage_name(msg.damage_type)
+                )
+                if msg.damage_type
+                else L("takes {n} damage", n=out.taken),
+                "healing": L("heals {n} hit points", n=msg.amount),
+                "temp": L("gains {n} temporary hit points", n=msg.amount),
+            }[msg.kind]
             if self._shows_hp(t):
-                text += f" → {out.health.current}/{out.health.max} HP"
                 if out.health.temp:
-                    text += f" (+{out.health.temp})"
+                    text = L(
+                        "{text} → {hp}/{max} HP (+{temp})",
+                        text=text, hp=out.health.current, max=out.health.max, temp=out.health.temp,
+                    )  # fmt: skip
+                else:
+                    text = L(
+                        "{text} → {hp}/{max} HP",
+                        text=text,
+                        hp=out.health.current,
+                        max=out.health.max,
+                    )
             if out.notes:
-                text += f" · {'; '.join(out.notes)}"
+                text = L("{text} · {notes}", text=text, notes=join(out.notes))
             rows.append([name, text])
             await self._write_health(t, out, f'{verb} {what}: "{name}"')
             if msg.kind == "damage":
                 await self._concentration_save(self.objects[t.id], out.taken)
-        title = {"damage": "Damage", "healing": "Healing", "temp": "Temporary hit points"}[msg.kind]
+        title = {"damage": L("Damage"), "healing": L("Healing"), "temp": L("Temporary hit points")}[
+            msg.kind
+        ]
         template = {"name": "default", "title": title, "fields": rows}
         await self._post_chat(
             player, player.name, "", {"main": None, "inline": [], "template": template}
@@ -544,9 +583,9 @@ class SheetsMixin(ServerBase):
             await self._set_sheet(character, data, f'death save of "{character.name}"')
         h = out.health
         return [
-            ["Roll", str(nat)],
-            ["Result", "; ".join(out.notes)],
-            ["Death saves", f"{h.successes} successes, {h.failures} failures"],
+            [L("Roll"), str(nat)],
+            [L("Result"), join(out.notes)],
+            [L("Death saves"), L("{s} successes, {f} failures", s=h.successes, f=h.failures)],
         ]
 
     async def _mark_death_save(self, character: Character) -> None:
@@ -585,10 +624,10 @@ class SheetsMixin(ServerBase):
             data["hit_dice"]["spent"] += 1
             data["hp"]["current"] = min(data["hp"]["max"], data["hp"]["current"] + gained)
             fields = [
-                ["Hit point die", "[[#0]]"],
-                ["Hit points", f"{data['hp']['current']}/{data['hp']['max']}"],
+                [L("Hit point die"), "[[#0]]"],
+                [L("Hit points"), f"{data['hp']['current']}/{data['hp']['max']}"],
             ]
-            label = "Hit point die"
+            label = L("Hit point die")
         elif msg.kind == "short":
             for r in data["resources"]:
                 if r["reset"] == "short" or r.get("short_regain") == "all":
@@ -600,8 +639,8 @@ class SheetsMixin(ServerBase):
             for item in data["inventory"]:
                 if item.get("charges") and item["charges"]["reset"] == "short":
                     item["charges"]["used"] = 0
-            fields = [["Restored", "resources, Pact Magic slots and charges of a short rest"]]
-            label = "Short rest"
+            fields = [[L("Restored"), L("resources, Pact Magic slots and charges of a short rest")]]
+            label = L("Short rest")
         else:
             data["hp"]["current"], data["hp"]["temp"] = data["hp"]["max"], 0
             data["hit_dice"]["spent"] = 0
@@ -615,7 +654,10 @@ class SheetsMixin(ServerBase):
             if data["spellcasting"].get("pact"):
                 data["spellcasting"]["pact"]["used"] = 0
             fields = [
-                ["Restored", "hit points, hit point dice, spell slots and resources; exhaustion −1"]
+                [
+                    L("Restored"),
+                    L("hit points, hit point dice, spell slots and resources; exhaustion −1"),
+                ]
             ]
             for item in data["inventory"]:
                 ch = item.get("charges")
@@ -625,13 +667,13 @@ class SheetsMixin(ServerBase):
                     result = chat.roll_to_dict(dice_roll(ch["regain"]))
                     rolls.append(result)
                     ch["used"] = max(0, ch["used"] - int(result["total"]))
-                    fields.append([item["name"], f"[[#{len(rolls) - 1}]] charges back"])
+                    fields.append([item["name"], L("[[#{n}]] charges back", n=len(rolls) - 1)])
                 else:
                     ch["used"] = 0
             if data["build"]["species"].endswith("human"):
                 # Resourceful: Heroic Inspiration after every Long Rest.
                 data["heroic_inspiration"] = True
-            label = "Long rest"
+            label = L("Long rest")
         await self._set_sheet(character, data, f'{label.lower()} of "{character.name}"')
         await self._sync_tokens(character)
         if msg.kind == "long":
@@ -690,7 +732,7 @@ class SheetsMixin(ServerBase):
         base = None
         if len(bases) > 1 or base_ref:
             if base_ref not in bases:
-                raise GameError("pick the base item for {name}", name=entry['name'])
+                raise GameError("pick the base item for {name}", name=entry["name"])
             base = self._entry("item", base_ref, player)
         return inventory.item_from_entry(entry, new_id, qty, base)
 
@@ -713,13 +755,15 @@ class SheetsMixin(ServerBase):
             for c, share in zip(chars, shares, strict=True):
                 sh = sheets[c.id]
                 sh.xp += share
-                lines[c.id].append(f"+{share} XP")
+                lines[c.id].append(L("+{n} XP", n=share))
                 if sh.kind == "pc" and sh.level < 20 and sh.xp >= XP_TABLE[sh.level]:
-                    lines[c.id].append(f"can reach level {sh.level + 1}")
+                    lines[c.id].append(L("can reach level {n}", n=sh.level + 1))
         if msg.levels:
             for c in chars:
                 sheets[c.id].levels_granted = min(20, sheets[c.id].levels_granted + msg.levels)
-                lines[c.id].append(f"+{msg.levels} level" + ("s" if msg.levels > 1 else ""))
+                lines[c.id].append(
+                    L("+{n} levels", n=msg.levels) if msg.levels > 1 else L("+1 level")
+                )
         for coin, amount in msg.coins.items():
             if not amount:
                 continue
@@ -727,7 +771,7 @@ class SheetsMixin(ServerBase):
                 if share:
                     cur = sheets[c.id].currency
                     setattr(cur, coin, getattr(cur, coin) + share)
-                    lines[c.id].append(f"{share} {coin}")
+                    lines[c.id].append(L("{n} {coin}", n=share, coin=L(coin)))
         for grant in msg.items:
             if grant.character_id not in sheets:
                 raise GameError("give items to the characters of the award")
@@ -742,14 +786,15 @@ class SheetsMixin(ServerBase):
         given = [c for c in chars if lines[c.id]]
         if not given:
             raise GameError("nothing to award")
-        summary = "Award" + (f": {msg.reason}" if msg.reason else "")
+        title = L("Award: {reason}", reason=msg.reason) if msg.reason else L("Award")
+        summary = str(title)
         self.capture.summary = summary
         for c in given:
             await self._save_inventory(c, sheets[c.id], summary)
         template = {
             "name": "default",
-            "title": summary,
-            "fields": [[c.name, ", ".join(lines[c.id])] for c in given],
+            "title": title,
+            "fields": [[c.name, join(lines[c.id], ", ")] for c in given],
         }
         await self._post_chat(
             player, player.name, "", {"main": None, "inline": [], "template": template}
@@ -798,7 +843,11 @@ class SheetsMixin(ServerBase):
         await self._save_inventory(giver, src, self.capture.summary)
         await self._save_inventory(receiver, dst, self.capture.summary)
         await self._post_chat(
-            player, giver.name, f"gives {label} to {receiver.name}.", None, kind="emote"
+            player,
+            giver.name,
+            L("gives {item} to {name}.", item=label, name=receiver.name),
+            None,
+            kind="emote",
         )
 
 
@@ -806,3 +855,9 @@ def split_evenly(total: int, n: int) -> list[int]:
     """`total` in `n` shares, the remainder to the first ones: 125 in 4 = 32, 31, 31, 31."""
     base, extra = divmod(total, n)
     return [base + (1 if i < extra else 0) for i in range(n)]
+
+
+def _attack_label(mode: str) -> Any:
+    if mode == "advantage":
+        return L("Attack with advantage")
+    return L("Attack with disadvantage") if mode == "disadvantage" else L("Attack roll")

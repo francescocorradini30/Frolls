@@ -2,14 +2,16 @@
 
 from fractions import Fraction
 
+from app.i18n import L
+
 ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
 ABILITY_NAMES = {
-    "str": "Strength",
-    "dex": "Dexterity",
-    "con": "Constitution",
-    "int": "Intelligence",
-    "wis": "Wisdom",
-    "cha": "Charisma",
+    "str": L("Strength"),
+    "dex": L("Dexterity"),
+    "con": L("Constitution"),
+    "int": L("Intelligence"),
+    "wis": L("Wisdom"),
+    "cha": L("Charisma"),
 }
 
 SKILLS = {
