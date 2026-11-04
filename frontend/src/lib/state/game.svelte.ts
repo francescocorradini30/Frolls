@@ -1,4 +1,5 @@
 import type {
+  Area,
   Claimable,
   Shown,
   Handout,
@@ -56,7 +57,7 @@ import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
-import { i18n, lookup, t } from '../i18n/index.svelte'
+import { i18n, t } from '../i18n/index.svelte'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -76,6 +77,9 @@ export type Tool =
   | 'draw-polygon'
   | 'text'
   | 'template-circle'
+  | 'template-cone'
+  | 'template-line'
+  | 'template-square'
   | 'fog-reveal'
   | 'fog-hide'
   | 'fog-reveal-poly'
@@ -97,17 +101,19 @@ export interface Targeting {
   range: { reach: number | null; normal: number | null; long: number | null }
   /** Enter with nothing picked still acts (spells with no target, self). */
   allowNone?: boolean
-  /** Area spell: a circle of `cells` around a cell centre (or the caster, emanation). */
-  area?: { cells: number; emanation: boolean }
-  /** Where the area was placed. */
+  /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
+   * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
+  area?: Area & { fromCaster: boolean }
+  /** Where the area was placed (see canvas/areas.ts), and the direction of a cone or line. */
   point?: { x: number; y: number }
+  dir?: number
+  anchor?: { x: number; y: number }
 }
 
 /** An area flashed on the map for a moment (instantaneous area spell). */
+/** An area shown for a moment (see canvas/areas.ts). */
 export interface Flash {
-  x: number
-  y: number
-  radius: number
+  shape: { kind: 'circle' | 'square' | 'cone' | 'line'; x: number; y: number; size: number; dir: number; width: number }
   color: string
 }
 
@@ -948,7 +954,14 @@ export class GameStore {
     actorId: string,
     action: ActAction,
     targets: string[],
-    opts: { mode?: RollMode; cover?: Record<string, 0 | 2 | 5>; hidden?: boolean; reaction?: boolean; point?: { x: number; y: number } } = {},
+    opts: {
+      mode?: RollMode
+      cover?: Record<string, 0 | 2 | 5>
+      hidden?: boolean
+      reaction?: boolean
+      point?: { x: number; y: number }
+      dir?: number
+    } = {},
   ): void {
     this.send({
       type: 'combat.act',
@@ -956,6 +969,7 @@ export class GameStore {
       action,
       targets: targets.map((id) => ({ id, cover: opts.cover?.[id] ?? 0 })),
       point: opts.point ?? null,
+      dir: opts.dir ?? null,
       mode: opts.mode ?? 'normal',
       hidden: opts.hidden ?? (this.isGm && this.hiddenActions),
       reaction: opts.reaction ?? false,
@@ -1015,14 +1029,16 @@ export class GameStore {
     this.targeting = null
     this.emit('targeting')
     if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
-    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point })
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
-  placeArea(point: { x: number; y: number }, covered: string[]): void {
+  placeArea(point: { x: number; y: number }, dir: number, covered: string[]): void {
     const t = this.targeting
     if (!t) return
     t.point = point
+    t.dir = dir
+    t.anchor = undefined
     t.targets = covered
     this.emit('targeting')
   }
@@ -1244,25 +1260,21 @@ export class GameStore {
       label: a.name,
       multi: a.kind === 'save' || !!a.area,
       range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
-      area:
-        a.area && ['sphere', 'cylinder', 'emanation'].includes(a.area.shape)
-          ? { cells: Math.max(1, Math.round(a.area.size_ft / 5)), emanation: a.area.shape === 'emanation' }
-          : undefined,
+      area: a.area ? { ...a.area, fromCaster: a.range_normal == null } : undefined,
     })
   }
 
-  /** Target mode for a spell: circles follow the cursor, an emanation sits on the caster. */
+  /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
   startSpell(actorId: string, sp: SheetSpell, slot: number | null = null): void {
     const feet = sp.range_ft ?? null
-    const round = sp.area && ['sphere', 'cylinder', 'emanation'].includes(sp.area.shape)
     this.startTargeting({
       actorId,
       action: { kind: 'spell', id: sp.id, slot },
-      label: sp.area && !round ? t('store.spellArea', { name: sp.name, size: sp.area.size_ft, shape: lookup(`shape.${sp.area.shape}`) ?? sp.area.shape }) : sp.name,
+      label: sp.name,
       multi: !sp.attack || !!sp.area,
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
       allowNone: !sp.attack,
-      area: round && sp.area ? { cells: Math.max(1, Math.round(sp.area.size_ft / 5)), emanation: sp.area.shape === 'emanation' } : undefined,
+      area: sp.area ? { ...sp.area, fromCaster: feet == null || feet <= 5 } : undefined,
     })
   }
 

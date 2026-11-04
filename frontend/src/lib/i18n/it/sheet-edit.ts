@@ -59,6 +59,7 @@ export const sheet_edit: typeof en = {
   's5.extraType': 'Tipo dei danni extra',
   's5.areaShape': "Forma dell'area",
   's5.areaSize': "Dimensione dell'area in piedi",
+  's5.areaWidth': 'Larghezza della linea in piedi',
   's5.rangeText': 'Testo della gittata',
   's5.noAttacks': 'Nessun attacco.',
   's5.spellAbility': 'Caratteristica da incantatore',

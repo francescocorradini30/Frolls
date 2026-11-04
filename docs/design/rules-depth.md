@@ -47,13 +47,22 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   from effects, `_fire_triggers` in `combat.py` replaces the repeated-save code. Rage now
   follows 2024: advantage on Strength skill checks, damage bonus on any Strength attack.
 
+- **Stage 2a (v0.4.1)**: areas. `rules5e/geometry.py` `Shape` (circle, square, cone, line in
+  page pixels), `place()` from an `Area` (+ `width_ft` for lines), `contains`/`covered` (cell
+  centre inside; cone width = distance; lines half-open across, so 10 ft = two rows),
+  `edge_point()`; mirror `frontend/src/lib/canvas/areas.ts`. Toolbar ◎ flyout: circle, cone,
+  line, square (template objects, direction = `rotation`). Target mode aims every shape:
+  cones/lines/cubes with range self or touch start at the caster (cube next to its nearest
+  side), otherwise at a point (cone/line: origin click, then direction); `combat.act.dir`;
+  `combat.flash` sends the shape. Importer reads line length and width from the text.
+
 ## Stages
 
 | # | Stage | Content |
 |---|-------|---------|
 | 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
 | 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
-| 2 | Spell and feature definitions | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
+| 2 | Spell and feature definitions (2a areas ✅, 2b definitions) | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |

@@ -5,7 +5,9 @@ A creature fills the cells under its token. Distances are counted in cells the 5
 two adjacent creatures are 5 feet apart. Pure functions on token boxes, no game imports.
 """
 
+import math
 from dataclasses import dataclass
+from typing import Literal
 
 FEET_PER_CELL = 5
 
@@ -69,13 +71,95 @@ def flanked(attacker: Box, ally: Box, target: Box, cell: float) -> bool:
     return a != (0, 0) and a == (-b[0], -b[1])
 
 
-def covered(box: Box, cx: float, cy: float, radius: float, cell: float) -> bool:
-    """Whether any cell of the creature is inside a circle area (whole cells, centre of the
-    cell inside the circle), as the circle tool draws it."""
+# --- Areas ----------------------------------------------------------------------------
+#
+# An area on the map, in page pixels: a circle (sphere, cylinder, emanation), a square
+# (cube), a cone or a line. `size` is the radius, half the side, or the length; `dir` the
+# direction of a cone or line (radians, 0 = east); `width` the width of a line. Circles
+# and squares are centred on (x, y); cones and lines start there. A creature is in the area
+# when the centre of one of its cells is (whole cells, as the toolbar draws areas). Mirror
+# of frontend/src/lib/canvas/areas.ts.
+
+AreaKind = Literal["circle", "square", "cone", "line"]
+EPS = 1e-6
+
+
+@dataclass(frozen=True)
+class Shape:
+    kind: AreaKind
+    x: float
+    y: float
+    size: float
+    dir: float = 0.0
+    width: float = 0.0
+
+
+SHAPES: dict[str, AreaKind] = {
+    "sphere": "circle",
+    "cylinder": "circle",
+    "emanation": "circle",
+    "cube": "square",
+    "cone": "cone",
+    "line": "line",
+}
+
+
+def contains(shape: Shape, px: float, py: float) -> bool:
+    dx, dy = px - shape.x, py - shape.y
+    if shape.kind == "circle":
+        return dx * dx + dy * dy <= shape.size**2 + EPS
+    if shape.kind == "square":
+        return abs(dx) <= shape.size + EPS and abs(dy) <= shape.size + EPS
+    along = dx * math.cos(shape.dir) + dy * math.sin(shape.dir)
+    across = -dx * math.sin(shape.dir) + dy * math.cos(shape.dir)
+    if shape.kind == "cone":
+        # 5e cone: its width at a distance equals that distance.
+        return EPS < along <= shape.size + EPS and abs(across) <= along / 2 + EPS
+    # Half-open across the line, so a 10-foot line centred on a row of cells covers two rows,
+    # not three.
+    half = shape.width / 2
+    return -EPS <= along <= shape.size + EPS and -half + EPS < across <= half + EPS
+
+
+def covered(box: Box, shape: Shape, cell: float) -> bool:
+    """Whether the centre of any cell of the creature is inside the area."""
     x0, y0, x1, y1 = box.bounds(cell)
-    for col in range(x0, x1 + 1):
-        for row in range(y0, y1 + 1):
-            px, py = (col + 0.5) * cell, (row + 0.5) * cell
-            if (px - cx) ** 2 + (py - cy) ** 2 <= radius**2:
-                return True
-    return False
+    return any(
+        contains(shape, (col + 0.5) * cell, (row + 0.5) * cell)
+        for col in range(x0, x1 + 1)
+        for row in range(y0, y1 + 1)
+    )
+
+
+def place(
+    shape: str,
+    size_ft: int,
+    width_ft: int | None,
+    x: float,
+    y: float,
+    dir: float,
+    caster: Box | None,
+    cell: float,
+) -> Shape:
+    """An area of a spell or action, placed at (x, y) as the client aimed it. A sphere
+    reaches the outer edge of its last cell (radius 1 cell = 3x3 cells); an emanation
+    extends from the caster's space."""
+    cells = size_ft / FEET_PER_CELL
+    kind = SHAPES[shape]
+    if kind == "circle":
+        if shape == "emanation" and caster is not None:
+            radius = max(caster.width, caster.height) / 2 + cells * cell
+            return Shape("circle", caster.x, caster.y, radius)
+        return Shape("circle", x, y, (cells + 0.5) * cell)
+    if kind == "square":
+        return Shape("square", x, y, cells * cell / 2)
+    width = (width_ft or FEET_PER_CELL) / FEET_PER_CELL * cell
+    return Shape(kind, x, y, cells * cell, dir, width if kind == "line" else 0.0)
+
+
+def edge_point(caster: Box, dir: float) -> tuple[float, float]:
+    """Where a cone or line leaves the caster's space, in the direction `dir`."""
+    c, s = math.cos(dir), math.sin(dir)
+    hw, hh = caster.width / 2, caster.height / 2
+    t = min(hw / abs(c) if abs(c) > EPS else math.inf, hh / abs(s) if abs(s) > EPS else math.inf)
+    return caster.x + c * t, caster.y + s * t

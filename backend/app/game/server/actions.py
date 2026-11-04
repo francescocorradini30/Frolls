@@ -26,7 +26,7 @@ from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
-from app.rules5e.sheet import Attack, Sheet
+from app.rules5e.sheet import Area, Attack, Sheet
 
 # Conditions that keep a creature from threatening or flanking anyone.
 INCAPACITATED = {"incapacitated", "paralyzed", "petrified", "stunned", "unconscious", "dead"}
@@ -638,7 +638,7 @@ class ActionsMixin(ServerBase):
         card = self._new_card(player, actor, "save", attack.name, [], msg.hidden)
         card["warnings"] = warnings
         await self._save_rows(card, inline, save, sheet5e.damage_parts(sheet, attack), targets)
-        self._flash(actor, msg)
+        self._flash(actor, msg, attack.area)
         if attack.notes:
             card["text"] = attack.notes
         await self._post_card(player, name, card, inline, msg.hidden)
@@ -983,7 +983,7 @@ class ActionsMixin(ServerBase):
         if spell.description:
             card["text"] = spell.description
         if caster and msg:
-            self._flash(caster, msg, spell.area.size_ft if spell.area else None)
+            self._flash(caster, msg, spell.area)
         speaker = caster.props.get("name") if caster else character.name
         await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
 
@@ -1067,20 +1067,34 @@ class ActionsMixin(ServerBase):
         card["notes"] = self.capture.fold
         self.capture.fold = None
 
-    def _flash(self, actor: MapObject, msg: p.CombatAct, size_ft: int | None = None) -> None:
-        """Show an area spell's circle to everyone on the page for a moment (not saved)."""
-        if msg.point is None:
+    def _flash(self, actor: MapObject, msg: p.CombatAct, area: Area | None) -> None:
+        """Show an area to everyone on the page for a moment (not saved)."""
+        if msg.point is None or area is None:
             return
         cell = self._cell(actor)
-        radius = ((size_ft or 5) / 5 + 0.5) * cell
+        shape = geometry.place(
+            area.shape,
+            area.size_ft,
+            area.width_ft,
+            msg.point.x,
+            msg.point.y,
+            msg.dir or 0.0,
+            self._box(actor),
+            cell,
+        )
         for c in self._viewers(actor.page_id):
             c.send(
                 {
                     "type": "combat.flash",
                     "page_id": actor.page_id,
-                    "x": msg.point.x,
-                    "y": msg.point.y,
-                    "radius": radius,
+                    "shape": {
+                        "kind": shape.kind,
+                        "x": shape.x,
+                        "y": shape.y,
+                        "size": shape.size,
+                        "dir": shape.dir,
+                        "width": shape.width,
+                    },
                     "color": self.actor.color if self.actor else "#a27dff",
                 }
             )

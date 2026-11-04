@@ -36,6 +36,13 @@
     { id: 'gm', icon: '👁', label: t('tools.layerGm') },
   ])
 
+  const AREAS = $derived<{ id: Tool; icon: string; label: string }[]>([
+    { id: 'template-circle', icon: '◎', label: t('tools.areaCircle') },
+    { id: 'template-cone', icon: '◥', label: t('tools.areaCone') },
+    { id: 'template-line', icon: '━', label: t('tools.areaLine') },
+    { id: 'template-square', icon: '▣', label: t('tools.areaSquare') },
+  ])
+
   const FOG = $derived<{ id: Tool; icon: string; label: string }[]>([
     { id: 'fog-reveal', icon: '▭', label: t('tools.fogReveal') },
     { id: 'fog-hide', icon: '▬', label: t('tools.fogHide') },
@@ -43,7 +50,8 @@
     { id: 'fog-hide-poly', icon: '⬟', label: t('tools.fogHidePoly') },
   ])
 
-  let open = $state<'draw' | 'fog' | null>(null)
+  let open = $state<'draw' | 'area' | 'fog' | null>(null)
+  const areaActive = $derived(AREAS.find((a) => a.id === store.tool))
   const fogActive = $derived(FOG.some((f) => f.id === store.tool))
   const fogOn = $derived(!!store.page?.fog?.enabled)
 
@@ -100,12 +108,27 @@
     {/if}
   </div>
 
-  <button
-    class="tool"
-    class:active={store.tool === 'template-circle'}
-    title={t('tools.area')}
-    onclick={() => (store.tool = 'template-circle')}>◎</button
-  >
+  <div class="group">
+    <button
+      class="tool"
+      class:active={!!areaActive}
+      title={t('tools.area')}
+      aria-label={t('tools.area')}
+      onclick={(e) => {
+        e.stopPropagation()
+        open = open === 'area' ? null : 'area'
+      }}>{areaActive?.icon ?? '◎'}</button
+    >
+    {#if open === 'area'}
+      <div class="flyout panel">
+        {#each AREAS as a (a.id)}
+          <button class="tool" class:active={store.tool === a.id} title={a.label} aria-label={a.label} onclick={() => (store.tool = a.id)}
+            >{a.icon}</button
+          >
+        {/each}
+      </div>
+    {/if}
+  </div>
 
   <hr />
   <button

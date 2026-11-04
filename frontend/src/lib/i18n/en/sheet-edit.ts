@@ -57,6 +57,7 @@ export const sheet_edit = {
   's5.extraType': 'Extra damage type',
   's5.areaShape': 'Area shape',
   's5.areaSize': 'Area size in feet',
+  's5.areaWidth': 'Line width in feet',
   's5.rangeText': 'Range text',
   's5.noAttacks': 'No attacks.',
   's5.spellAbility': 'Spellcasting ability',

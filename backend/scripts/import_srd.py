@@ -60,8 +60,30 @@ SAVE_RE = re.compile(
 DAMAGE_RE = re.compile(r"\d+ \((\d+d\d+(?: ?[+−-] ?\d+)?)\) (\w+) damage", re.IGNORECASE)
 
 
+LINE_RES = (
+    re.compile(r"(?P<l>\d+)-foot-long, (?P<w>\d+)-foot-wide Line", re.IGNORECASE),
+    re.compile(r"(?P<w>\d+)-foot-wide, (?P<l>\d+)-foot-long Line", re.IGNORECASE),
+    re.compile(r"Line (?:of [\w ]+ )?(?P<l>\d+) feet long and (?P<w>\d+) feet wide", re.IGNORECASE),
+)
+
+
+def line(desc: str) -> dict | None:
+    """A Line's length and width ("100-foot-long, 5-foot-wide Line")."""
+    for pattern in LINE_RES:
+        if m := pattern.search(desc):
+            width = int(m.group("w"))
+            return {
+                "shape": "line",
+                "size_ft": int(m.group("l")),
+                **({"width_ft": width} if width != 5 else {}),
+            }
+    return None
+
+
 def area(desc: str) -> dict | None:
     """Shape of a save action or spell from its text ("60-foot Cone")."""
+    if found := line(desc):
+        return found
     m = AREA_RE.search(desc)
     return {"shape": m.group(2).lower(), "size_ft": int(m.group(1))} if m else None
 
@@ -373,9 +395,12 @@ def spell(s: dict) -> dict:
         "add_modifier": "plus your spellcasting ability modifier" in s["desc"],
         "casting_time": CASTING.get(s.get("casting_time") or "", "long"),
         "range_ft": spell_range(s),
-        "area": {"shape": s["shape_type"], "size_ft": int(s["shape_size"])}
-        if s.get("shape_type") and s.get("shape_size")
-        else area(s["desc"]),
+        "area": line(s["desc"])
+        or (
+            {"shape": s["shape_type"], "size_ft": int(s["shape_size"])}
+            if s.get("shape_type") and s.get("shape_size")
+            else area(s["desc"])
+        ),
     }
     return {
         "key": s["key"],

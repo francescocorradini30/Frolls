@@ -4,6 +4,7 @@ import { initials } from '../util/ids'
 import { BARS, canvasColors, DEFAULT_DRAW_COLOR, DEFAULT_TOKEN_COLOR } from '../theme'
 import { STATUS_ICON } from '../util/statuses'
 import { previewOf } from '../util/upload'
+import { templateShape, traceArea } from './areas'
 
 // Text is rasterised once; a higher resolution keeps it crisp when zooming in.
 const TEXT_RESOLUTION = 3
@@ -336,33 +337,10 @@ export class ObjectView {
 
   private drawTemplate(o: MapObject): void {
     this.clearBody()
-    const p = o.props
-    const size: number = p.size ?? 0
-    const color: string = p.color ?? canvasColors.template
-    const g = new Graphics()
-    switch (p.shape) {
-      case 'circle':
-        g.circle(0, 0, size)
-        break
-      case 'square':
-        g.rect(-size, -size, size * 2, size * 2)
-        break
-      case 'line': {
-        const half = (p.width ?? 70) / 2
-        g.rect(0, -half, size, half * 2)
-        break
-      }
-      case 'cone': {
-        // 5e cone: width at distance d equals d (53.13° total angle).
-        const half = ((p.angle ?? 53.13) / 2) * (Math.PI / 180)
-        g.moveTo(0, 0)
-        g.lineTo(size * Math.cos(-half), size * Math.sin(-half))
-        g.arc(0, 0, size, -half, half)
-        g.closePath()
-        break
-      }
-    }
-    g.fill({ color, alpha: 0.28 }).stroke({ width: 2, color, alpha: 0.9 })
+    const color: string = o.props.color ?? canvasColors.template
+    // Drawn around (0, 0): the body carries the position and the direction (rotation).
+    const shape = { ...templateShape(o), x: 0, y: 0, dir: 0 }
+    const g = traceArea(new Graphics(), shape).fill({ color, alpha: 0.28 }).stroke({ width: 2, color, alpha: 0.9 })
     this.body.addChild(g)
   }
 

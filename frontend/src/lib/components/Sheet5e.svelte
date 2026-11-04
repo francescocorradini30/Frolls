@@ -98,9 +98,12 @@
     return formula.trim() ? [{ formula: formula.trim(), type }] : []
   }
 
-  function areaOf(shape: string, size: number): Area | null {
+  function areaOf(shape: string, size: number, width?: number | null): Area | null {
     if (!shape || !Number.isFinite(size)) return null
-    return { shape: shape as Area['shape'], size_ft: Math.min(500, Math.max(5, Math.round(size / 5) * 5)) }
+    const ft = (v: number, max: number) => Math.min(max, Math.max(5, Math.round(v / 5) * 5))
+    const area: Area = { shape: shape as Area['shape'], size_ft: ft(size, 500) }
+    if (shape === 'line' && width && Number.isFinite(width) && width > 5) area.width_ft = ft(width, 100)
+    return area
   }
 
   function int(value: string, min: number, max: number, fallback: number): number {
@@ -336,7 +339,11 @@
                 onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(e.currentTarget.value, x.area?.size_ft ?? 15)))}>
                 <option value="">—</option>{#each AREAS as sh (sh)}<option value={sh}>{lookup(`shape.${sh}`) ?? sh}</option>{/each}</select>
               <input type="number" min="5" step="5" value={a.area?.size_ft ?? ''} aria-label={t('s5.areaSize')}
-                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value))))} />
+                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value), x.area?.width_ft)))} />
+              {#if a.area?.shape === 'line'}
+                <input type="number" min="5" step="5" value={a.area.width_ft ?? 5} aria-label={t('s5.areaWidth')} title={t('s5.areaWidth')}
+                  onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf('line', x.area?.size_ft ?? 15, Number(e.currentTarget.value))))} />
+              {/if}
             </span></label>
           <label>{t('s5.rangeText')} <input value={a.range} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.range = e.currentTarget.value))} /></label>
           <label class="wide">{t('play.notes')} <input value={a.notes} maxlength="2000" onchange={(e) => setAttack(a.id, (x) => (x.notes = e.currentTarget.value))} /></label>
@@ -430,7 +437,11 @@
                 onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf(e.currentTarget.value, x.area?.size_ft ?? 20)))}>
                 <option value="">—</option>{#each AREAS as sh (sh)}<option value={sh}>{lookup(`shape.${sh}`) ?? sh}</option>{/each}</select>
               <input type="number" min="5" step="5" value={s.area?.size_ft ?? ''} aria-label={t('s5.areaSize')}
-                onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value))))} />
+                onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value), x.area?.width_ft)))} />
+              {#if s.area?.shape === 'line'}
+                <input type="number" min="5" step="5" value={s.area.width_ft ?? 5} aria-label={t('s5.areaWidth')} title={t('s5.areaWidth')}
+                  onchange={(e) => setSpell(s.id, (x) => (x.area = areaOf('line', x.area?.size_ft ?? 20, Number(e.currentTarget.value))))} />
+              {/if}
             </span></label>
           <label class="wide">{t('s5.description')} <textarea rows="2" maxlength="4000" value={s.description}
             onchange={(e) => setSpell(s.id, (x) => (x.description = e.currentTarget.value))}></textarea></label>

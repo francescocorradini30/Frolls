@@ -447,7 +447,10 @@ export interface DamagePart {
 }
 export interface Area {
   shape: 'sphere' | 'cylinder' | 'emanation' | 'cone' | 'cube' | 'line'
+  /** Radius (sphere, cylinder, emanation), side (cube) or length (cone, line). */
   size_ft: number
+  /** Lines only; null = 5 feet. */
+  width_ft?: number | null
 }
 
 export interface SheetSpell {
@@ -907,6 +910,7 @@ export type ClientMessage = { rid?: string } & (
       action: ActAction
       targets: { id: string; cover?: 0 | 2 | 5 }[]
       point?: { x: number; y: number } | null
+      dir?: number | null
       mode?: RollMode
       hidden?: boolean
       reaction?: boolean
@@ -1166,7 +1170,12 @@ export type ServerMessage = { seq?: number } & (
   /** An opportunity to react (not stored): accept with combat.act reaction=true. */
   | { type: 'combat.prompt'; prompt: CombatPrompt }
   /** An area spell flashed on the page for a moment. */
-  | { type: 'combat.flash'; page_id: string; x: number; y: number; radius: number; color: string }
+  | {
+      type: 'combat.flash'
+      page_id: string
+      shape: { kind: 'circle' | 'square' | 'cone' | 'line'; x: number; y: number; size: number; dir: number; width: number }
+      color: string
+    }
   | {
       type: 'ping'
       page_id: string

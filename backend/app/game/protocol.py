@@ -1019,8 +1019,10 @@ class CombatAct(_Msg):
     actor_id: Id
     action: ActAction
     targets: Annotated[list[ActTarget], Field(max_length=50)] = []
-    # Centre of an area spell.
+    # Where the area was placed: centre of a circle or square, origin of a cone or line.
     point: ActPoint | None = None
+    # Direction of a cone or line, radians (0 = east, clockwise on screen).
+    dir: Annotated[float, Field(ge=-7, le=7)] | None = None
     mode: Literal["normal", "advantage", "disadvantage"] = "normal"
     # GM: only the GM sees the card.
     hidden: bool = False

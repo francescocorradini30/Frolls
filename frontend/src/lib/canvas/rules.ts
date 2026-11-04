@@ -8,7 +8,7 @@ export const FEET_PER_CELL = 5
 
 type Box = Pick<MapObject, 'x' | 'y' | 'width' | 'height'>
 
-function bounds(b: Box, cell: number): [number, number, number, number] {
+export function bounds(b: Box, cell: number): [number, number, number, number] {
   const hw = Math.max(b.width, cell * 0.5) / 2
   const hh = Math.max(b.height, cell * 0.5) / 2
   const eps = cell * 0.01

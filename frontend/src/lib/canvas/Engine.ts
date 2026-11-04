@@ -1,12 +1,13 @@
 import { Application, Container, CullerPlugin, extensions, Graphics, RenderTexture, Sprite, Text } from 'pixi.js'
 import type { Layer, MapObject, ObjectPatch, Page, PreviewItem, Segment } from '../net/protocol'
-import type { GameStore, Ping, RemoteMeasure, Tool } from '../state/game.svelte'
+import type { GameStore, Ping, RemoteMeasure, Targeting, Tool } from '../state/game.svelte'
 import { canvasColors } from '../theme'
 import { uid } from '../util/ids'
 import { keyIsBusy } from '../util/keys'
 import { anchorCell, cellCenter, drawBackground, drawGrid, pagePixelSize, snapCenter, snapSize, type Point } from './grid'
 import { formatDistance, measure } from './measure'
 import { distanceFt, feetLabel, FEET_PER_CELL } from './rules'
+import { covered, edgePoint, place, snapHalf, snapSquare, squareNextTo, templateShape, contains as inArea, traceArea, type AreaKind, type Shape } from './areas'
 import { ObjectView, PIN_HEAD_Y, PIN_RADIUS, setMaxTextureSize, stackZ } from './views'
 
 // Objects off screen are not drawn (each view is cullable).
@@ -54,7 +55,7 @@ type Gesture =
   | { kind: 'rotate'; id: string; deg: number | null }
   | { kind: 'ruler'; start: Point; end?: Point; waypoints: Point[] }
   | { kind: 'draw'; tool: Tool; start: Point; points: number[] }
-  | { kind: 'template'; start: Point; snapped: boolean }
+  | { kind: 'template'; shape: AreaKind; start: Point; snapped: boolean }
   | { kind: 'fog'; mode: 'reveal' | 'hide'; start: Point }
   | { kind: 'erase'; ids: Set<string> }
 
@@ -191,7 +192,7 @@ export class Engine {
         this.startEmanation()
         this.drawTargeting()
       }),
-      s.on('flash', (f) => this.showFlash(f.x, f.y, f.radius, f.color)),
+      s.on('flash', (f) => this.showFlash(f.shape, f.color)),
     )
     if (s.page) this.loadPage(s.page, [...s.objects.values()])
   }
@@ -476,13 +477,19 @@ export class Engine {
     // Target mode: a click picks (or toggles, with Shift) a token, nothing else.
     if (this.store.targeting) {
       const t = this.store.targeting
-      // An area spell: the first click places the circle, then clicks adjust the targets.
-      if (t.area && !t.area.emanation && !t.point) {
-        const centre = this.areaCentre(p)
-        this.store.placeArea(centre, this.coveredBy(centre, t.area.cells))
+      const target = this.tokenAt(p)
+      // An area: a click places it (a click on a token once placed adjusts the targets). A cone
+      // or line aimed from a point takes two clicks: the origin, then the direction.
+      if (t.area && t.area.shape !== 'emanation' && (!t.point || !target)) {
+        const actor = this.store.objects.get(t.actorId)
+        const aimed = actor && this.aimArea(t, actor, p)
+        if (!aimed) {
+          if (this.page) t.anchor = this.page.snap && !e.altKey ? snapHalf(this.page, p) : p
+          t.point = undefined
+          this.drawTargeting()
+        } else this.store.placeArea(aimed.point, aimed.dir, this.areaTargets(t, actor, aimed.shape))
         return
       }
-      const target = this.tokenAt(p)
       if (target && (t.area || target.obj.id !== t.actorId)) this.store.clickTarget(target.obj.id, e.shiftKey || !!t.area)
       return
     }
@@ -578,10 +585,13 @@ export class Engine {
       return
     }
 
-    if (tool === 'template-circle') {
-      // Areas start at a cell centre; the circle then covers whole cells (see areaRadius).
+    if (tool.startsWith('template-')) {
+      // Circles and squares start at a cell centre and cover whole cells (see areaRadius); cones
+      // and lines start at a cell corner, edge middle or centre.
+      const shape = tool.slice('template-'.length) as AreaKind
       const snapped = this.page.snap && !e.altKey && this.page.grid_type !== 'none'
-      this.gesture = { kind: 'template', start: this.maybeSnapPoint(p, e), snapped }
+      const start = shape === 'cone' || shape === 'line' ? (snapped ? snapHalf(this.page, p) : p) : this.maybeSnapPoint(p, e)
+      this.gesture = { kind: 'template', shape, start, snapped }
     }
   }
 
@@ -776,8 +786,13 @@ export class Engine {
   private snapObject(o: MapObject, p: Point, noSnap: boolean): Point {
     const page = this.page
     if (!page || !page.snap || noSnap) return p
-    // Spell areas keep their centre on a cell centre, like when they are created.
-    if (o.kind === 'template' && o.props.shape === 'circle') return cellCenter(page, p)
+    // Spell areas keep to the grid as when they are created.
+    if (o.kind === 'template') {
+      const shape = templateShape(o)
+      if (shape.kind === 'circle') return cellCenter(page, p)
+      if (shape.kind === 'square') return snapSquare(page, p, Math.round((shape.size * 2) / page.grid_size))
+      return snapHalf(page, p)
+    }
     if (o.kind !== 'token' && o.kind !== 'image') return p
     return snapCenter(page, p, o.width, o.height)
   }
@@ -964,23 +979,24 @@ export class Engine {
   private commitTemplate(g: Extract<Gesture, { kind: 'template' }>, end: Point): void {
     if (!this.page) return
     // A click, or a drag shorter than one cell, creates nothing.
-    const { cells, size } = areaRadius(this.page, g.start, end, g.snapped)
-    if (cells < 1) return
+    const drawn = templateOf(this.page, g, end)
+    if (!drawn) return
+    const { shape } = drawn
     this.store.createObjects([
       {
         id: uid(),
         page_id: this.page.id,
         kind: 'template',
         layer: 'objects',
-        x: g.start.x,
-        y: g.start.y,
+        x: shape.x,
+        y: shape.y,
         width: 1,
         height: 1,
-        rotation: 0,
+        rotation: ((((shape.dir * 180) / Math.PI) % 360) + 360) % 360,
         props: {
-          shape: 'circle',
-          size,
-          width: this.page.grid_size,
+          shape: shape.kind,
+          size: shape.size,
+          width: shape.kind === 'line' ? shape.width : this.page.grid_size,
           color: this.store.me?.color ?? canvasColors.template,
         },
       },
@@ -1094,13 +1110,12 @@ export class Engine {
       }
       g.stroke({ width: style.strokeWidth, color: style.stroke, cap: 'round', join: 'round' })
     } else if (gesture.kind === 'template' && this.page) {
-      // Radius grows one whole cell at a time; the label is the radius.
-      const o = gesture.start
-      const { cells, size, end } = areaRadius(this.page, o, cursor, gesture.snapped)
-      if (cells < 1) return
-      g.circle(o.x, o.y, size).fill({ color: accent, alpha: 0.25 }).stroke({ width: 2 / z, color: accent })
-      this.rulerLine(g, this.overlayLabel, o, end, accent)
-      this.overlayLabel.text = formatDistance(this.page, cells * this.page.scale_number)
+      // Areas grow one whole cell at a time; the label is the radius, side or length.
+      const drawn = templateOf(this.page, gesture, cursor)
+      if (!drawn) return
+      traceArea(g, drawn.shape).fill({ color: accent, alpha: 0.25 }).stroke({ width: 2 / z, color: accent })
+      this.rulerLine(g, this.overlayLabel, drawn.from, drawn.to, accent)
+      this.overlayLabel.text = formatDistance(this.page, drawn.cells * this.page.scale_number)
     } else if (gesture.kind === 'fog') {
       const s = gesture.start
       const color = gesture.mode === 'reveal' ? canvasColors.turn : canvasColors.fog
@@ -1243,36 +1258,35 @@ export class Engine {
 
   // --- Target mode ----------------------------------------------------------------
 
-  /** Centre of an area: the centre of the cell under the point (whole cells, as the circle tool). */
-  private areaCentre(p: Point): Point {
-    if (!this.page || this.page.grid_type === 'none') return p
-    return cellCenter(this.page, p)
+  /** Where an area would go with the cursor at `p`: its anchor point and direction, and its
+   * shape. Null while a cone or line aimed from a point still needs its origin. */
+  private aimArea(t: Targeting, actor: MapObject, p: Point): { point: Point; dir: number; shape: Shape } | null {
+    const area = t.area
+    if (!area || !this.page) return null
+    const cell = this.page.grid_size
+    const n = Math.max(1, Math.round(area.size_ft / FEET_PER_CELL))
+    let point: Point
+    let dir = 0
+    if (area.shape === 'emanation') point = { x: actor.x, y: actor.y }
+    else if (area.shape === 'cube') {
+      point = area.fromCaster ? squareNextTo(actor, n, p, cell) : snapSquare(this.page, p, n)
+    } else if (area.shape === 'cone' || area.shape === 'line') {
+      const from = area.fromCaster ? actor : t.anchor
+      if (!from) return null
+      dir = Math.atan2(p.y - from.y, p.x - from.x)
+      point = area.fromCaster ? edgePoint(actor, dir) : from
+    } else point = this.page.snap ? cellCenter(this.page, p) : p
+    return { point, dir, shape: place(area, point, dir, actor, cell) }
   }
 
-  private areaRadius(cells: number): number {
-    return (cells + 0.5) * (this.page?.grid_size ?? 70)
-  }
-
-  /** Tokens with a cell centre inside the circle (mirror of geometry.covered). */
-  private coveredBy(centre: Point, cells: number): string[] {
+  /** Tokens in an area; an area that starts at the caster leaves the caster out. */
+  private areaTargets(t: Targeting, actor: MapObject, shape: Shape): string[] {
     const cell = this.page?.grid_size ?? 70
-    const r = this.areaRadius(cells)
+    const shape0 = t.area?.shape
+    const self = shape0 === 'emanation' || (!!t.area?.fromCaster && shape0 !== 'sphere' && shape0 !== 'cylinder')
     const out: string[] = []
     for (const o of this.store.objects.values()) {
-      if (o.kind !== 'token') continue
-      const hw = Math.max(o.width, cell * 0.5) / 2
-      const hh = Math.max(o.height, cell * 0.5) / 2
-      const x0 = Math.floor((o.x - hw + 1) / cell)
-      const x1 = Math.floor((o.x + hw - 1) / cell)
-      const y0 = Math.floor((o.y - hh + 1) / cell)
-      const y1 = Math.floor((o.y + hh - 1) / cell)
-      let hit = false
-      for (let cx = x0; cx <= x1 && !hit; cx++) {
-        for (let cy = y0; cy <= y1 && !hit; cy++) {
-          hit = Math.hypot((cx + 0.5) * cell - centre.x, (cy + 0.5) * cell - centre.y) <= r
-        }
-      }
-      if (hit) out.push(o.id)
+      if (o.kind === 'token' && !(self && o.id === actor.id) && covered(o, shape, cell)) out.push(o.id)
     }
     return out
   }
@@ -1280,15 +1294,15 @@ export class Engine {
   /** An emanation sits on the caster: placed as soon as target mode starts. */
   private startEmanation(): void {
     const t = this.store.targeting
-    if (!t?.area?.emanation || t.point) return
+    if (t?.area?.shape !== 'emanation' || t.point) return
     const actor = this.store.objects.get(t.actorId)
-    if (actor) this.store.placeArea({ x: actor.x, y: actor.y }, this.coveredBy(actor, t.area.cells).filter((id) => id !== actor.id))
+    const aimed = actor && this.aimArea(t, actor, actor)
+    if (actor && aimed) this.store.placeArea(aimed.point, 0, this.areaTargets(t, actor, aimed.shape))
   }
 
-  /** An area spell's circle shown for a moment to everyone on the page. */
-  private showFlash(x: number, y: number, radius: number, color: string): void {
-    const g = new Graphics()
-    g.circle(x, y, radius).fill({ color, alpha: 0.28 }).stroke({ color, width: 3 / this.zoom, alpha: 0.9 })
+  /** An area shown for a moment to everyone on the page. */
+  private showFlash(shape: Shape, color: string): void {
+    const g = traceArea(new Graphics(), shape).fill({ color, alpha: 0.28 }).stroke({ color, width: 3 / this.zoom, alpha: 0.9 })
     this.flashes.addChild(g)
     const start = performance.now()
     const tick = () => {
@@ -1339,13 +1353,12 @@ export class Engine {
       if (o) ring(o, canvasColors.targetPick, t.targets.length ? 3 : 2, t.targets.length ? 1 : 0.45)
     }
     if (t.area) {
-      const centre = t.point ?? (t.area.emanation ? actor : this.targetCursor ? this.areaCentre(this.targetCursor) : null)
-      if (centre) {
-        const color = this.store.me?.color ?? canvasColors.accent
-        g.circle(centre.x, centre.y, this.areaRadius(t.area.cells))
-          .fill({ color, alpha: t.point ? 0.22 : 0.12 })
-          .stroke({ color, width: w, alpha: 0.85 })
-      }
+      const color = this.store.me?.color ?? canvasColors.accent
+      const shape = t.point
+        ? place(t.area, t.point, t.dir ?? 0, actor, cell)
+        : this.targetCursor && this.aimArea(t, actor, this.targetCursor)?.shape
+      if (shape) traceArea(g, shape).fill({ color, alpha: t.point ? 0.22 : 0.12 }).stroke({ color, width: w, alpha: 0.85 })
+      if (t.anchor && !t.point) g.circle(t.anchor.x, t.anchor.y, 5 / this.zoom).fill({ color })
     }
     const cursor = this.targetCursor
     const hover = cursor ? this.tokenAt(cursor)?.obj : undefined
@@ -1631,7 +1644,7 @@ function contains(v: ObjectView, p: Point, zoom = 1): boolean {
     return Math.abs(dx) <= PIN_RADIUS + 2 && dy <= 2 && dy >= -PIN_HEAD_Y - PIN_RADIUS - 2
   }
   if (o.kind === 'template') {
-    return Math.hypot(p.x - o.x, p.y - o.y) <= Math.max(12, o.props.size ?? 0)
+    return Math.hypot(p.x - o.x, p.y - o.y) <= 12 || inArea(templateShape(o), p.x, p.y)
   }
   const local = toLocal(o, p)
   const { w, h } = v.bounds()
@@ -1651,6 +1664,40 @@ function areaRadius(page: Page, o: Point, cursor: Point, snapped: boolean): { ce
   const len = cells * page.grid_size
   const end = dist > 0 ? { x: o.x + ((cursor.x - o.x) / dist) * len, y: o.y + ((cursor.y - o.y) / dist) * len } : { x: o.x + len, y: o.y }
   return { cells, size: (cells + (snapped ? 0.5 : 0)) * page.grid_size, end }
+}
+
+/**
+ * The area the toolbar draws from `g.start` to the cursor, growing one whole cell at a time:
+ * a circle (radius), a square of whole cells towards the cursor (side), or a cone or line
+ * (length, any direction). `from`/`to` is the measuring line, `cells` the size in cells.
+ */
+function templateOf(page: Page, g: Extract<Gesture, { kind: 'template' }>, cursor: Point): { shape: Shape; cells: number; from: Point; to: Point } | null {
+  const o = g.start
+  const cell = page.grid_size
+  if (g.shape === 'circle') {
+    const { cells, size, end } = areaRadius(page, o, cursor, g.snapped)
+    return cells < 1 ? null : { shape: { kind: 'circle', x: o.x, y: o.y, size, dir: 0, width: 0 }, cells, from: o, to: end }
+  }
+  if (g.shape === 'square') {
+    const c0 = Math.floor(o.x / cell)
+    const r0 = Math.floor(o.y / cell)
+    const dc = Math.floor(cursor.x / cell) - c0
+    const dr = Math.floor(cursor.y / cell) - r0
+    const n = Math.max(Math.abs(dc), Math.abs(dr)) + 1
+    if (n < 2) return null
+    const left = dc >= 0 ? c0 : c0 - n + 1
+    const top = dr >= 0 ? r0 : r0 - n + 1
+    const size = (n * cell) / 2
+    const shape: Shape = { kind: 'square', x: (left + n / 2) * cell, y: (top + n / 2) * cell, size, dir: 0, width: 0 }
+    return { shape, cells: n, from: { x: shape.x - size, y: shape.y + size }, to: { x: shape.x + size, y: shape.y + size } }
+  }
+  const dist = Math.hypot(cursor.x - o.x, cursor.y - o.y)
+  const cells = Math.round(dist / cell)
+  if (cells < 1) return null
+  const dir = Math.atan2(cursor.y - o.y, cursor.x - o.x)
+  const len = cells * cell
+  const shape: Shape = { kind: g.shape, x: o.x, y: o.y, size: len, dir, width: g.shape === 'line' ? cell : 0 }
+  return { shape, cells, from: o, to: { x: o.x + Math.cos(dir) * len, y: o.y + Math.sin(dir) * len } }
 }
 
 /** A path as a shared measurement: its ends, and the waypoints between them. */

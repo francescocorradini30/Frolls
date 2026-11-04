@@ -66,7 +66,10 @@ class DamagePart(BaseModel):
 
 class Area(BaseModel):
     shape: Literal["sphere", "cylinder", "emanation", "cone", "cube", "line"]
+    # Radius (sphere, cylinder, emanation), side (cube) or length (cone, line).
     size_ft: Annotated[int, Field(ge=5, le=500)]
+    # Lines only; None = 5 feet.
+    width_ft: Annotated[int, Field(ge=5, le=100)] | None = None
 
 
 class Uses(BaseModel):

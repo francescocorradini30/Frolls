@@ -219,6 +219,27 @@ await pl.mouse.click(c3.x, c3.y)
 await pl.waitForTimeout(300)
 g = await state(gm)
 check('click with circle tool creates no area', g.objects.filter((o) => o.kind === 'template').length === areasBefore)
+
+// 10b. Cone and square from the area flyout: the cone grows by whole cells from a cell corner,
+// the square covers whole cells from the first cell towards the cursor.
+async function dragArea(tool, from, to) {
+  await pl.evaluate((t) => (window.__store.tool = t), tool)
+  const a = await toClient(pl, from[0], from[1])
+  const b = await toClient(pl, to[0], to[1])
+  await pl.mouse.move(a.x, a.y)
+  await pl.mouse.down()
+  await pl.mouse.move(b.x, b.y, { steps: 6 })
+  await pl.mouse.up()
+  await pl.waitForTimeout(400)
+  const st = await state(gm)
+  return st.objects.filter((o) => o.kind === 'template').at(-1)
+}
+const cone = await dragArea('template-cone', [702, 698], [915, 705])
+check('cone area from a cell corner, 3 cells long, facing east', cone?.props.shape === 'cone' && cone.x === 700 && cone.y === 700 && Math.abs(cone.props.size - 210) < 1 && (cone.rotation < 3 || cone.rotation > 357), cone && JSON.stringify({ x: cone.x, y: cone.y, size: cone.props.size, rot: cone.rotation }))
+const square = await dragArea('template-square', [385, 385], [525, 520])
+check('square area of 3 x 3 cells', square?.props.shape === 'square' && square.x === 455 && square.y === 455 && Math.abs(square.props.size - 105) < 1, square && JSON.stringify({ x: square.x, y: square.y, size: square.props.size }))
+await gm.evaluate((ids) => window.__store.deleteObjects(ids), [cone?.id, square?.id].filter(Boolean))
+await pl.waitForTimeout(300)
 await pl.evaluate(() => (window.__store.tool = 'select'))
 const m1 = await toClient(pl, 735, 735)
 const m2 = await toClient(pl, 785, 755)
@@ -1164,6 +1185,42 @@ await gm.waitForFunction(() => window.__store.character('ar-pc')?.sheet?.hp.curr
 check('rolling the prompt applies the result to the character', await gm.evaluate(() => window.__store.character('ar-pc')?.sheet?.hp.current < 60))
 check('…and the prompt goes away', await pl.waitForFunction(() => !document.querySelector('.tray .prompt'), null, { timeout: 3000 }).then(() => true, () => false))
 await gm.evaluate(() => window.__store.deleteObjects(['ar-m', 'ar-g1', 'ar-g2', 'ar-p']))
+
+// 57b. Cone spell: Burning Hands starts at the caster's edge and follows the cursor; only the
+// tokens in the cone are picked (the one beside it and the one behind the caster are not).
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'cn-mage', character: { name: 'Pyro', sheet: { kind: 'pc', level: 3, abilities: { str: 10, dex: 10, con: 12, int: 16, wis: 10, cha: 10 }, hp: { current: 20, max: 20, temp: 0 },
+    spellcasting: { ability: 'int', slots: { 1: { max: 2, used: 0 } } },
+    spells: [{ id: 'bhands', name: 'Burning Hands', level: 1, save: 'dex', damage: '3d6', damage_type: 'fire', range_ft: 0, area: { shape: 'cone', size_ft: 15 } }] } } })
+})
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'cn-mage'), null, { timeout: 3000 })
+await gm.evaluate(() => {
+  const s = window.__store
+  const t = (id, x, y, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([
+    t('cn-m', 1295, 1925, { name: 'Pyro', represents: 'cn-mage' }),
+    t('cn-g1', 1365, 1925, { name: 'Cone A', represents: 'ar-gob' }),
+    t('cn-g2', 1505, 1995, { name: 'Cone B', represents: 'ar-gob' }),
+    t('cn-side', 1435, 1995, { name: 'Beside', represents: 'ar-gob' }),
+    t('cn-back', 1225, 1925, { name: 'Behind', represents: 'ar-gob' }),
+  ])
+  s.setSelection(['cn-m'])
+  window.__engine.centerOn(1400, 1925)
+})
+await gm.waitForFunction(() => window.__store.objects.has('cn-back'), null, { timeout: 3000 })
+await gm.locator('.bar .slot').first().waitFor({ timeout: 3000 }).catch(() => {})
+await gm.keyboard.press('1')
+const aim = await toClient(gm, 1505, 1925)
+await gm.mouse.move(aim.x, aim.y)
+await gm.mouse.click(aim.x, aim.y)
+const conePicked = await gm.evaluate(() => [...(window.__store.targeting?.targets ?? [])].sort())
+check('a cone spell picks only the tokens inside the cone', JSON.stringify(conePicked) === JSON.stringify(['cn-g1', 'cn-g2']), JSON.stringify(conePicked))
+await gm.screenshot({ path: `${OUT}/gm-cone.png` })
+await gm.keyboard.press('Enter')
+await gm.waitForFunction(() => ['cn-g1', 'cn-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80), null, { timeout: 4000 }).catch(() => {})
+check('the cone hurts the tokens in it, not the others', await gm.evaluate(() => ['cn-g1', 'cn-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80) && ['cn-side', 'cn-back'].every((id) => (window.__store.objects.get(id)?.props.bar1?.value ?? 80) === 80)))
+await gm.evaluate(() => window.__store.deleteObjects(['cn-m', 'cn-g1', 'cn-g2', 'cn-side', 'cn-back']))
 
 
 // 58. Combat flow: the GM ends the old fight and starts a new one with two tokens; the
