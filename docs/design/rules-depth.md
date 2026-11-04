@@ -39,11 +39,11 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 |---|-------|---------|
 | 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
 | 1 | Modifier model | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
-| 2 | Spell and feature definitions | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. |
-| 3 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
-| 4 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
-| 5 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
-| 6 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 2 | Spell and feature definitions | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
+| 3 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
+| 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
+| 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
