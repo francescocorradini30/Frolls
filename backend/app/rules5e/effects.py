@@ -111,90 +111,161 @@ def _cond(name: str) -> dict[str, Any]:
 # Without a DC it takes the caster's.
 REPEAT_WIS = {"on": "turn_end", "save": {"ability": "wis"}, "end_on_save": True}
 
-# Preset effects of common SRD 5.2 spells and actions. `rounds` = 1 minute = 10 rounds.
-# Only starting data: everything they do is modifiers and triggers.
-PRESETS: dict[str, dict[str, Any]] = {
-    "bless": {"name": "Bless", "duration": "1 minute", "conc": True, "rounds": 10,
-              "modifiers": [_dice("1d4", "attack", "save")]},
-    "bane": {"name": "Bane", "duration": "1 minute", "conc": True, "rounds": 10,
-             "modifiers": [_dice("-1d4", "attack", "save")]},
-    "guidance": {"name": "Guidance", "duration": "1 minute", "conc": True, "rounds": 10,
-                 "modifiers": [_dice("1d4", "check")]},
-    "resistance": {"name": "Resistance", "duration": "1 minute", "conc": True, "rounds": 10,
-                   "modifiers": [_dice("1d4", "save")]},
-    "shield_of_faith": {"name": "Shield of Faith", "duration": "10 minutes", "conc": True,
-                        "rounds": 100, "modifiers": [{"kind": "ac_bonus", "value": 2}]},
-    "haste": {"name": "Haste", "duration": "1 minute", "conc": True, "rounds": 10,
-              "modifiers": [{"kind": "ac_bonus", "value": 2},
-                            _mode("advantage", ["save"], ["dex"])]},
-    "slow": {"name": "Slow", "duration": "1 minute", "conc": True, "rounds": 10,
-             "modifiers": [{"kind": "ac_bonus", "value": -2},
-                           {"kind": "roll_bonus", "value": -2, "filter": {"rolls": ["save"]}}],
-             "triggers": [REPEAT_WIS]},
-    "hold_person": {"name": "Hold Person", "duration": "1 minute", "conc": True, "rounds": 10,
-                    "modifiers": [_cond("paralyzed")], "triggers": [REPEAT_WIS]},
-    "faerie_fire": {"name": "Faerie Fire", "duration": "1 minute", "conc": True, "rounds": 10,
-                    "modifiers": [_mode("advantage", ["attack"], against=True)]},
-    "invisibility": {"name": "Invisibility", "duration": "1 hour", "conc": True, "rounds": 600,
-                     "modifiers": [_cond("invisible")]},
-    "shield": {"name": "Shield", "duration": "until the start of your next turn", "rounds": 1,
-               "when": "start", "modifiers": [{"kind": "ac_bonus", "value": 5}]},
-    "dodge": {"name": "Dodge", "duration": "until the start of your next turn", "rounds": 1,
-              "when": "start",
-              "modifiers": [_mode("disadvantage", ["attack"], against=True),
-                            _mode("advantage", ["save"], ["dex"])]},
-    "help": {"name": "Helped", "duration": "until the start of the helper's next turn",
-             "rounds": 1, "when": "start",
-             "modifiers": [_mode("advantage", ["attack", "check"])]},
-    "frightened": {"name": "Frightened", "duration": "1 minute", "rounds": 10,
-                   "modifiers": [_cond("frightened")], "triggers": [REPEAT_WIS]},
-    # Standard actions.
-    "disengage": {"name": "Disengage", "duration": "this turn: no opportunity attacks",
-                  "rounds": 1, "when": "start"},
-    # Rage (2024): resistance to bludgeoning, piercing and slashing; advantage on Strength
-    # checks and saves; extra damage on attacks using Strength (weapon or Unarmed Strike).
-    "rage": {"name": "Rage", "duration": "10 minutes", "rounds": 100, "when": "end",
-             "modifiers": [{"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
-                           _mode("advantage", ["check", "save"], ["str"]),
-                           {"kind": "damage_bonus", "value": 2,
-                            "filter": {"rolls": ["attack"], "abilities": ["str"]}}]},
-    "bardic_inspiration": {"name": "Bardic Inspiration", "rounds": 600,
-                           "duration": "1 hour: add the die to one d20 test"},
-    "grappled": {"name": "Grappled", "duration": "until it escapes or is released",
-                 "rounds": 1000, "when": "start", "modifiers": [_cond("grappled")]},
-}  # fmt: skip
+
+class LevelTable(BaseModel):
+    """A number read from a table by level: `of` a class ("barbarian"), the character's
+    level ("level") or the slot the spell is cast with ("slot"). Below the first threshold: 0."""
+
+    of: Annotated[str, Field(min_length=1, max_length=30)]
+    steps: Annotated[dict[int, int], Field(max_length=20)]
+
+    def value(self, levels: dict[str, int]) -> int:
+        lv = levels.get(self.of, 0)
+        reached = [k for k in self.steps if lv >= k]
+        return self.steps[max(reached)] if reached else 0
 
 
-def from_preset(key: str, source: str | None, concentrating: bool, dc: int | None) -> Effect:
-    """An effect from a preset, cast by `source` (token id). Trigger saves without a DC take
-    `dc`; without one those triggers are left out."""
-    p = PRESETS[key]
-    ending = Ending(when=p.get("when", "start"), of=source, rounds=p["rounds"]) if source else None
+class EffectDef(BaseModel):
+    """What an effect will be once applied: the template spells, features and the effect
+    dialog make effects from. Its `vars` are numbers by level, usable as `{name}` in the
+    name, the duration, dice and trigger formulas, and as a modifier's value (`scale`)."""
+
+    # Preset it was made from ("bless"); only a label for the editors.
+    preset: Annotated[str, Field(max_length=30)] = ""
+    name: Annotated[str, Field(min_length=1, max_length=60)]
+    duration: Annotated[str, Field(max_length=60)] = ""
+    # Turns of the creator before it ends (1 minute = 10); None = until removed.
+    rounds: Annotated[int, Field(ge=1, le=1000)] | None = 10
+    when: Literal["start", "end"] = "start"
+    # Ends with the creator's concentration (when created with concentration).
+    concentration: bool = False
+    modifiers: Annotated[list[Modifier], Field(max_length=30)] = []
+    triggers: Annotated[list[Trigger], Field(max_length=10)] = []
+    vars: Annotated[dict[str, LevelTable], Field(max_length=8)] = {}
+
+
+def fill(text: str, values: dict[str, int]) -> str:
+    """`{name}` placeholders replaced by the variables' values."""
+    for k, v in values.items():
+        text = text.replace("{" + k + "}", str(v))
+    return text
+
+
+def values_of(defn: EffectDef, levels: dict[str, int]) -> dict[str, int]:
+    """The definition's variables for a creator with these levels (class keys, "level",
+    "slot"). A table whose level is unknown is left out: its placeholders and modifiers keep
+    the values written in the definition."""
+    return {k: t.value(levels) for k, t in defn.vars.items() if t.of in levels}
+
+
+def instantiate(
+    defn: EffectDef,
+    source: str | None,
+    concentrating: bool,
+    dc: int | None,
+    values: dict[str, int] | None = None,
+) -> Effect:
+    """An effect from a definition, created by `source` (token id). Trigger saves without a
+    DC take `dc`; without one those triggers are left out."""
+    values = values or {}
+    ending = (
+        Ending(when=defn.when, of=source, rounds=defn.rounds)
+        if source and defn.rounds is not None
+        else None
+    )
+    modifiers = []
+    for m in defn.modifiers:
+        update: dict[str, Any] = {"dice": fill(m.dice, values)}
+        if m.scale and m.scale in values:
+            update["value"] = max(-50, min(50, values[m.scale]))
+        modifiers.append(m.model_copy(update=update))
     triggers = []
-    for t in p.get("triggers", []):
-        save = t.get("save")
-        if save and save.get("dc") is None:
+    for t in defn.triggers:
+        if t.save and t.save.dc is None:
             if dc is None:
                 continue
-            t = {**t, "save": {**save, "dc": dc}}
-        triggers.append(t)
-    return Effect.model_validate(
-        {
-            "name": p["name"],
-            "duration": p["duration"],
-            "concentration_of": source if p.get("conc") and concentrating else None,
-            "ending": ending,
-            "modifiers": p.get("modifiers", []),
-            "triggers": triggers,
-        }
+            t = t.model_copy(update={"save": t.save.model_copy(update={"dc": dc})})
+        triggers.append(
+            t.model_copy(update={"damage": fill(t.damage, values), "heal": fill(t.heal, values)})
+        )
+    return Effect(
+        name=fill(defn.name, values)[:60],
+        duration=fill(defn.duration, values)[:60],
+        concentration_of=source if defn.concentration and concentrating else None,
+        ending=ending,
+        modifiers=modifiers,
+        triggers=triggers,
     )
 
 
-def set_value(effect: Effect, kind: str, value: int) -> None:
-    """Change the value of the effect's modifiers of one kind (Rage damage by level)."""
-    for m in effect.modifiers:
-        if m.kind == kind:
-            m.value = value
+def _preset(key: str, name: str, duration: str, rounds: int | None = 10, when: str = "start",
+            conc: bool = False, **rest: Any) -> EffectDef:  # fmt: skip
+    return EffectDef.model_validate(
+        {"preset": key, "name": name, "duration": duration, "rounds": rounds, "when": when,
+         "concentration": conc, **rest}
+    )  # fmt: skip
+
+
+# Preset effects of common SRD 5.2 spells and actions. 1 minute = 10 rounds. Only starting
+# data: what they do is modifiers and triggers, and spells and features carry their own copy.
+PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
+    _preset("bless", "Bless", "1 minute", conc=True,
+            modifiers=[_dice("1d4", "attack", "save")]),
+    _preset("bane", "Bane", "1 minute", conc=True, modifiers=[_dice("-1d4", "attack", "save")]),
+    _preset("guidance", "Guidance", "1 minute", conc=True, modifiers=[_dice("1d4", "check")]),
+    _preset("resistance", "Resistance", "1 minute", conc=True, modifiers=[_dice("1d4", "save")]),
+    _preset("shield_of_faith", "Shield of Faith", "10 minutes", 100, conc=True,
+            modifiers=[{"kind": "ac_bonus", "value": 2}]),
+    _preset("haste", "Haste", "1 minute", conc=True,
+            modifiers=[{"kind": "ac_bonus", "value": 2}, _mode("advantage", ["save"], ["dex"])]),
+    _preset("slow", "Slow", "1 minute", conc=True,
+            modifiers=[{"kind": "ac_bonus", "value": -2},
+                       {"kind": "roll_bonus", "value": -2, "filter": {"rolls": ["save"]}}],
+            triggers=[REPEAT_WIS]),
+    _preset("hold_person", "Hold Person", "1 minute", conc=True,
+            modifiers=[_cond("paralyzed")], triggers=[REPEAT_WIS]),
+    _preset("faerie_fire", "Faerie Fire", "1 minute", conc=True,
+            modifiers=[_mode("advantage", ["attack"], against=True)]),
+    _preset("invisibility", "Invisibility", "1 hour", 600, conc=True,
+            modifiers=[_cond("invisible")]),
+    _preset("shield", "Shield", "until the start of your next turn", 1,
+            modifiers=[{"kind": "ac_bonus", "value": 5}]),
+    _preset("dodge", "Dodge", "until the start of your next turn", 1,
+            modifiers=[_mode("disadvantage", ["attack"], against=True),
+                       _mode("advantage", ["save"], ["dex"])]),
+    _preset("help", "Helped", "until the start of the helper's next turn", 1,
+            modifiers=[_mode("advantage", ["attack", "check"])]),
+    _preset("frightened", "Frightened", "1 minute", modifiers=[_cond("frightened")],
+            triggers=[REPEAT_WIS]),
+    # Standard actions.
+    _preset("disengage", "Disengage", "this turn: no opportunity attacks", 1),
+    # Rage (2024): resistance to bludgeoning, piercing and slashing; advantage on Strength
+    # checks and saves; extra damage by Barbarian level on attacks using Strength.
+    _preset("rage", "Rage", "10 minutes", 100, "end",
+            modifiers=[{"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
+                       _mode("advantage", ["check", "save"], ["str"]),
+                       {"kind": "damage_bonus", "value": 2, "scale": "rage",
+                        "filter": {"rolls": ["attack"], "abilities": ["str"]}}],
+            vars={"rage": {"of": "barbarian", "steps": {1: 2, 9: 3, 16: 4}}}),
+    _preset("bardic_inspiration", "Bardic Inspiration (d{die})",
+            "1 hour: add the die to one d20 test", 600,
+            vars={"die": {"of": "bard", "steps": {1: 6, 5: 8, 10: 10, 15: 12}}}),
+    _preset("grappled", "Grappled", "until it escapes or is released", 1000,
+            modifiers=[_cond("grappled")]),
+]}  # fmt: skip
+
+
+def from_preset(
+    key: str,
+    source: str | None,
+    concentrating: bool,
+    dc: int | None,
+    levels: dict[str, int] | None = None,
+) -> Effect:
+    """An effect from a preset, created by `source` (token id) whose levels fill its
+    variables."""
+    defn = PRESETS[key]
+    return instantiate(defn, source, concentrating, dc, values_of(defn, levels or {}))
 
 
 def load(raw: list[dict[str, Any]] | None) -> list[Effect]:

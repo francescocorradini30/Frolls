@@ -357,3 +357,69 @@ def test_custom_effect_triggers_ongoing_damage_and_a_save_that_ends_it(
         assert line == "Burning: Constitution DC 12 save 12 ✓ success → 6 damage → it ends"
         assert server.objects["o"].props["bar1"]["value"] == 90
         assert effects("o") == []
+
+
+def cast(gm, spell: dict, targets: list[str], slot: int | None = None) -> dict:
+    """Put `spell` on the cleric's sheet and cast it from token "c"."""
+    sheet = caster_sheet()
+    if all(s["id"] != spell["id"] for s in server.characters["cleric"].sheet["spells"]):
+        sheet["spells"].append(spell)
+        gm.send_json({"type": "char.update", "id": "cleric", "patch": {"sheet": sheet}})
+        recv(gm, "journal.upsert")
+    gm.send_json(
+        {"type": "sheet.cast", "character_id": "cleric", "spell_id": spell["id"],
+         "token_id": "c", "target_ids": targets, **({"slot": slot} if slot else {})}
+    )  # fmt: skip
+    return combat_card(gm, spell["name"])
+
+
+def test_a_self_effect_lands_on_the_caster_without_targets(
+    client: TestClient, dice: FixedDice
+) -> None:
+    from app.rules5e.effects import PRESETS
+
+    shield = {"id": "sh", "name": "Shield", "level": 1, "casting_time": "reaction", "range_ft": 0,
+              "effects": [{"to": "self", "effect": PRESETS["shield"].model_dump()}]}  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        row = cast(gm, shield, [])["rows"][0]
+        assert row["outcome"] == "affected" and row["token_id"] == "c"
+        assert effects("c") == ["Shield"]
+
+
+def test_targets_limit_grows_with_the_slot(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e.effects import PRESETS
+
+    bless = {"id": "bl", "name": "Blessing", "level": 1, "concentration": True, "targets": 1,
+             "upcast_targets": 1,
+             "effects": [{"effect": PRESETS["bless"].model_dump()}]}  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        first = cast(gm, bless, ["c", "a"])
+        assert first["warnings"] == ["Blessing targets up to 1 creatures"]
+        # Never blocks the table: both are blessed anyway.
+        assert effects("a") == ["Bless"] and effects("c") == ["Bless"]
+        # A level 3 slot: two more targets.
+        assert "warnings" not in cast(gm, bless, ["c", "a", "o"], slot=3)
+
+
+def test_an_attack_spell_effect_needs_a_hit(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e.effects import PRESETS
+
+    ray = {"id": "ray", "name": "Fear Ray", "level": 0, "attack": True, "damage": "1d4",
+           "damage_type": "psychic",
+           "effects": [{"effect": PRESETS["frightened"].model_dump()}]}  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        dice.face = 1
+        assert cast(gm, ray, ["o"])["rows"][0]["outcome"] == "critical miss"
+        assert effects("o") == []
+        dice.face = 15
+        row = cast(gm, ray, ["o"])["rows"][0]
+        assert row["outcome"] == "hit" and row["effect"] == "Frightened"
+        assert effects("o") == ["Frightened"]
+        # The repeated save takes the caster's spell DC.
+        assert server.objects["o"].props["effects"][0]["triggers"][0]["save"]["dc"] == 14

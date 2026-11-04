@@ -56,13 +56,29 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   side), otherwise at a point (cone/line: origin click, then direction); `combat.act.dir`;
   `combat.flash` sends the shape. Importer reads line length and width from the text.
 
+- **Stage 2b (v0.5.0)**: definitions. `EffectDef` in `rules5e/effects.py` (name, duration,
+  rounds, when, concentration, modifiers, triggers, `vars` = `LevelTable`s by class level,
+  character level or slot; `{var}` placeholders in name, duration, dice and trigger formulas,
+  `Modifier.scale` takes a modifier's value from a variable) and `instantiate()`; `PRESETS`
+  are definitions (Rage damage and the Bardic Inspiration die are variables now, no code for
+  them). `SpellDef` (the spell's definition; `Spell` = definition + sheet fields) with
+  `effects: [Apply{to: targets|self, effect}]`, `targets`, `upcast_targets`,
+  `cantrip_scaling` (dice / targets / none) and `max_targets()`; `Use` (feature and item
+  definition) with `effects` and `amount` (resource uses spent). Old `effect` preset keys
+  upgrade on load. Server: target effects land on a hit (attack), a failed save (cards keep
+  the made effects) or at once; self effects on the caster; too many targets = a card
+  warning, never a block. Importer: each SRD spell carries its own copy of its effect, target
+  counts and per-slot targets read from the text. Client: banner shows "n/max picked".
+  Not yet: homebrew overrides of SRD keys (stage 6), feature definitions from data files for
+  every class feature (stages 4–5).
+
 ## Stages
 
 | # | Stage | Content |
 |---|-------|---------|
 | 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
 | 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
-| 2 | Spell and feature definitions (2a areas ✅, 2b definitions) | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
+| 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |

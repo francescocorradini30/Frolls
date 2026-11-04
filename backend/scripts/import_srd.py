@@ -25,6 +25,8 @@ from srd_characters import (  # noqa: E402
     parse_species,
 )
 
+from app.rules5e.effects import PRESETS  # noqa: E402
+
 OUT = Path(__file__).resolve().parent.parent / "app" / "compendium" / "data"
 ABILITY = {
     "strength": "str",
@@ -34,21 +36,33 @@ ABILITY = {
     "wisdom": "wis",
     "charisma": "cha",
 }
-# Spells whose effect Frolls applies by itself (presets of app/rules5e/effects.py).
+# Spells whose effect Frolls applies by itself: (on whom, preset of app/rules5e/effects.py).
+# Each spell gets its own copy of the preset's definition, editable as homebrew.
 SPELL_EFFECTS = {
-    "Bless": "bless",
-    "Bane": "bane",
-    "Guidance": "guidance",
-    "Resistance": "resistance",
-    "Shield of Faith": "shield_of_faith",
-    "Haste": "haste",
-    "Slow": "slow",
-    "Hold Person": "hold_person",
-    "Faerie Fire": "faerie_fire",
-    "Invisibility": "invisibility",
-    "Shield": "shield",
+    "Bless": ("targets", "bless"),
+    "Bane": ("targets", "bane"),
+    "Guidance": ("targets", "guidance"),
+    "Resistance": ("targets", "resistance"),
+    "Shield of Faith": ("targets", "shield_of_faith"),
+    "Haste": ("targets", "haste"),
+    "Slow": ("targets", "slow"),
+    "Hold Person": ("targets", "hold_person"),
+    "Faerie Fire": ("targets", "faerie_fire"),
+    "Invisibility": ("targets", "invisibility"),
+    "Shield": ("self", "shield"),
 }
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+TARGET = r"(?:creatures?|targets?|humanoids?|beasts?|allies|ally|rays?|darts?|beams?)"
+UP_TO_RE = re.compile(rf"\bup to (one|two|three|four|five|six|\d+) (?:willing )?{TARGET}", re.I)
+ONE_RE = re.compile(
+    r"\byou touch (?:a|one) (?:willing )?creature"
+    r"|\b(?:one|a) (?:willing |hostile |other )?(?:creature|target|humanoid|beast)\b"
+    r"(?: or (?:an? )?object)?(?: of your choice)?(?: that)?"
+    r" (?:you can see|you touch|within range|in range|within reach)",
+    re.I,
+)
+COUNT_RE = re.compile(r"\b(two|three|four|five|six) (?:\w+ )?(?:rays?|darts?|beams?)\b", re.I)
+MORE_RE = re.compile(rf"\b(one|two) additional {TARGET} for each (?:spell )?slot level above", re.I)
 COST = {"BONUS_ACTION": "bonus", "REACTION": "reaction", "LEGENDARY_ACTION": "legendary"}
 AREA_RE = re.compile(
     r"(\d+)-foot(?:-radius|-long)?(?:,? \d+-foot-wide)? (Sphere|Cone|Line|Cube|Emanation|Cylinder)",
@@ -358,6 +372,28 @@ def heal_kind(desc: str) -> str:
 CASTING = {"action": "action", "bonus-action": "bonus", "reaction": "reaction"}
 
 
+def _number(word: str) -> int:
+    return int(word) if word.isdigit() else NUMBERS[word.lower()]
+
+
+def targets(s: dict, has_area: bool) -> dict:
+    """How many creatures the spell targets, and how that grows with the slot or (cantrips)
+    the character's level, read from the text. 0 = any number or an area."""
+    desc, higher = s["desc"], s.get("higher_level") or ""
+    out = {"targets": 0, "upcast_targets": 0, "cantrip_scaling": "dice"}
+    if m := UP_TO_RE.search(desc):
+        out["targets"] = _number(m.group(1))
+    elif not has_area and (m := COUNT_RE.search(desc)):
+        out["targets"] = _number(m.group(1))
+    elif not has_area and ONE_RE.search(desc.split("\n")[0]):
+        out["targets"] = 1
+    if out["targets"] and (m := MORE_RE.search(higher)):
+        out["upcast_targets"] = _number(m.group(1))
+    if s["level"] == 0 and re.search(r"\bbeams?\b", higher, re.I):
+        out["cantrip_scaling"] = "targets"
+    return out
+
+
 def spell_range(s: dict) -> int | None:
     text = (s.get("range_text") or "").lower()
     if text == "self":
@@ -390,7 +426,11 @@ def spell(s: dict) -> dict:
         "upcast": upcast(s),
         "duration": (s.get("duration") or "")[:120],
         "description": desc[:4000],
-        "effect": SPELL_EFFECTS.get(s["name"]),
+        "effects": [
+            {"to": to, "effect": PRESETS[key].model_dump()}
+            for to, key in [SPELL_EFFECTS.get(s["name"], ("", ""))]
+            if key
+        ],
         "heal": heal_kind(s["desc"]),
         "add_modifier": "plus your spellcasting ability modifier" in s["desc"],
         "casting_time": CASTING.get(s.get("casting_time") or "", "long"),
@@ -402,6 +442,7 @@ def spell(s: dict) -> dict:
             else area(s["desc"])
         ),
     }
+    data |= targets(s, data["area"] is not None)
     return {
         "key": s["key"],
         "name": s["name"],

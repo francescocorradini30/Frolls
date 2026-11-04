@@ -77,8 +77,7 @@ def test_defenses_and_conditions_with_immunity() -> None:
 
 
 def test_extra_damage_follows_the_attack_filter() -> None:
-    rage = from_preset("rage", "me", False, None)
-    effects5e.set_value(rage, "damage_bonus", 3)
+    rage = from_preset("rage", "me", False, None, {"barbarian": 9})
     mods = [
         *effects5e.sourced([rage]),
         ("Hex", m(kind="damage_dice", dice="1d6", types=["necrotic"])),

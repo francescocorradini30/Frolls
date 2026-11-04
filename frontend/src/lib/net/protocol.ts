@@ -282,7 +282,7 @@ export interface CombatCard {
   text?: string
   duration?: string
   /** Save actions: what every target rolls against, and the damage rolled once. */
-  save?: { ability: AbilityKey; dc: number; half: boolean; effect: string | null; name: string; damage?: CardDamage[] }
+  save?: { ability: AbilityKey; dc: number; half: boolean; effects?: Effect[]; name: string; damage?: CardDamage[] }
   /** Roll requested by the GM (kind "check"). */
   check?: { roll: CheckRoll; key: string; dc: number | null; mode: CheckMode }
   /** Group result once every row is rolled (with a DC). */
@@ -468,8 +468,14 @@ export interface SheetSpell {
   upcast: string
   duration: string
   description: string
-  /** Effect preset it puts on its targets (on a failed save, if it has one). */
+  /** Effects on its targets (on a hit or a failed save) or on the caster. */
+  effects: EffectApply[]
+  /** Sent alone to pick a preset: the server turns it into `effects`. */
   effect?: string | null
+  /** How many creatures it targets (0 = any), and more per slot level above. */
+  targets?: number
+  upcast_targets?: number
+  cantrip_scaling?: 'dice' | 'targets' | 'none'
   heal?: '' | 'healing' | 'temp'
   add_modifier?: boolean
   casting_time?: 'action' | 'bonus' | 'reaction' | 'long'
@@ -527,6 +533,25 @@ export interface Trigger {
   heal: string
   end_on_save: boolean
   end: boolean
+}
+
+/** Mirror of EffectDef in backend/app/rules5e/effects.py: what an effect will be once applied. */
+export interface EffectDef {
+  preset: string
+  name: string
+  duration: string
+  rounds: number | null
+  when: 'start' | 'end'
+  concentration: boolean
+  modifiers: Modifier[]
+  triggers: Trigger[]
+  vars: Record<string, { of: string; steps: Record<string, number> }>
+}
+
+/** Mirror of Apply in backend/app/rules5e/sheet.py. */
+export interface EffectApply {
+  to: 'targets' | 'self'
+  effect: EffectDef
 }
 
 /** Mirror of Effect in backend/app/rules5e/effects.py; lives in a token's `props.effects`. */
@@ -612,10 +637,12 @@ export interface SheetUse {
   damage_type: string
   save: AbilityKey | null
   dc: number | null
-  effect: string | null
+  effects: EffectApply[]
   cost: 'action' | 'bonus' | 'reaction' | 'other'
   target: 'self' | 'creature'
   consume: boolean
+  /** Uses of its resource spent. */
+  amount: number
 }
 
 export interface SheetItem {

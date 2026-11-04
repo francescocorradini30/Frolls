@@ -19,7 +19,11 @@
           { label: `${t('mode.advantage')}${tg.mode === 'advantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'advantage' ? 'normal' : 'advantage') },
           { label: `${t('mode.disadvantage')}${tg.mode === 'disadvantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'disadvantage' ? 'normal' : 'disadvantage') },
           { label: t('mode.cover') },
-          ...(tg.multi && tg.targets.length ? [{ label: t('map.picked', { n: tg.targets.length }) }] : []),
+          ...(tg.multi && tg.max
+            ? [{ label: t('map.pickedOf', { n: tg.targets.length, max: tg.max }) }]
+            : tg.multi && tg.targets.length
+              ? [{ label: t('map.picked', { n: tg.targets.length }) }]
+              : []),
           { label: t('mode.confirm'), run: () => store.confirmTargeting() },
         ],
         cancel: () => store.cancelTargeting(),

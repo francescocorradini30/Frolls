@@ -217,7 +217,7 @@
               <button class="action" disabled={!editable} onclick={() => use(u.kind, u.id, u.use, u.name)}>
                 <span class="name">{u.name}{#if u.note}<small class="muted"> {u.note}</small>{/if}</span>
                 {#if u.use.formula}<span class="dmg">{u.use.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : u.use.damage_type}</span>{/if}
-                {#if u.use.effect}<span class="muted tag">{lookup(`status.${u.use.effect}`) ?? lookup(`effectPreset.${u.use.effect}`) ?? label(u.use.effect)}</span>{/if}
+                {#each u.use.effects ?? [] as a, i (i)}<span class="muted tag">{lookup(`effectPreset.${a.effect.preset}`) ?? a.effect.name}</span>{/each}
               </button>
             {/each}
           {/if}

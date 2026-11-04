@@ -21,9 +21,9 @@ from app.game.server.capture import captured
 from app.game.server.checks import group_result
 from app.i18n import L, freeze
 from app.models import ChatMessage, Event, MapObject, Player
-from app.rules5e import class_rules, geometry, resolve
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
+from app.rules5e import geometry, resolve
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Area, Attack, Sheet
@@ -180,9 +180,9 @@ class ActionsMixin(ServerBase):
             use, title, cost = feature.use, feature.name, feature.use.cost
             if feature.resource_id and use.consume:
                 res = next((r for r in data["resources"] if r["id"] == feature.resource_id), None)
-                if res is None or res["used"] >= res["max"]:
+                if res is None or res["used"] + use.amount > res["max"]:
                     raise GameError("no uses of {name} left", name=feature.name)
-                res["used"] += 1
+                res["used"] += use.amount
         await self._set_sheet(character, data, f"{character.name} used {title}")
         sheet = Sheet.model_validate(character.sheet)
         self.capture.summary = f"{name} uses {title}"
@@ -193,6 +193,7 @@ class ActionsMixin(ServerBase):
         card = self._new_card(player, actor, "use", title, [], msg.hidden)
         inline: list[dict[str, Any]] = []
         formula = _use_formula(use.formula, sheet)
+        levels = self._levels(sheet)
         if use.kind in ("heal", "temp") and formula:
             kind = "temp" if use.kind == "temp" else "healing"
             for t in targets:
@@ -218,9 +219,8 @@ class ActionsMixin(ServerBase):
                 "ability": use.save,
                 "dc": use.dc or 10,
                 "half": True,
-                "effect": use.effect,
+                "effects": self._made(use.effects, "targets", actor, False, use.dc, levels),
                 "source_id": actor.id,
-                "concentrate": False,
                 "name": title,
             }
             parts = [(formula, use.damage_type)] if formula else []
@@ -242,23 +242,11 @@ class ActionsMixin(ServerBase):
                 }  # fmt: skip
                 await self._hurt(t, row, [(total, use.damage_type)], False, False)
                 card["rows"].append(row)
-        if use.effect and use.kind == "effect":
-            preset = effects5e.from_preset(use.effect, actor.id, False, use.dc)
-            levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
-            if use.effect == "rage":
-                effects5e.set_value(
-                    preset, "damage_bonus", class_rules.rage_damage(class_rules.Ctx(levels))
-                )
-            elif use.effect == "bardic_inspiration":
-                die = class_rules.step(levels.get("bard", 1), {1: 6, 5: 8, 10: 10, 15: 12})
-                preset.name = L("Bardic Inspiration (d{die})", die=die)
-            await self._add_effect(preset, targets, actor)
-            for t in targets:
-                card["rows"].append(
-                    {"token_id": t.id, "name": t.props.get("name") or "Token",
-                     "monster": self._is_monster(t), "outcome": "affected",
-                     "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
-                )  # fmt: skip
+        if not (use.kind in ("save", "damage") and use.save):
+            made = self._made(use.effects, "targets", actor, False, use.dc, levels)
+            await self._give_effects(card, made, targets, actor)
+        made = self._made(use.effects, "self", actor, False, use.dc, levels)
+        await self._give_effects(card, made, [actor], actor)
         if cost == "bonus":
             card["notes"] = [L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
@@ -721,14 +709,21 @@ class ActionsMixin(ServerBase):
         if parts:
             row["damage"] = save["damage"]
             await self._hurt(target, row, parts, success, False)
-        if not success and save.get("effect"):
-            source = self.objects.get(save.get("source_id") or "")
-            preset = effects5e.from_preset(
-                save["effect"], source.id if source else None, save["concentrate"], save["dc"]
+        if success:
+            return
+        source = self.objects.get(save.get("source_id") or "")
+        made = [effects5e.Effect.model_validate(e) for e in save.get("effects") or []]
+        if save.get("effect") in effects5e.PRESETS:
+            # A card saved before effect definitions (2026-11-05): a preset key.
+            made.append(
+                effects5e.from_preset(
+                    save["effect"], source.id if source else None, save["concentrate"], save["dc"]
+                )
             )
-            await self._add_effect(preset, [self.objects[target.id]], source)
-            row["added"] = sorted(set(row.get("added", [])) | effects5e.conditions([preset]))
-            row["effect"] = preset.name
+        for effect in made:
+            await self._add_effect(effect, [self.objects[target.id]], source)
+            row["added"] = sorted(set(row.get("added", [])) | effects5e.conditions([effect]))
+            row["effect"] = effect.name
 
     def _legendary_resistance_left(self, obj: MapObject) -> int:
         sheet = self._sheet_for_token(obj)
@@ -922,17 +917,23 @@ class ActionsMixin(ServerBase):
         parts = [(damage, spell.damage_type)] if damage else []
         parts += [(p_.formula, p_.type) for p_ in spell.extra_damage if p_.formula.strip()]
         dc = sheet5e.spell_dc(sheet) or 10
+        levels = self._levels(sheet, slot)
+        limit = spell.max_targets(slot, sheet.level if sheet.kind == "pc" else 0)
+        if limit and len(targets) > limit:
+            card["warnings"] = [L("{name} targets up to {n} creatures", name=spell.name, n=limit)]
+        made = self._made(spell.effects, "targets", caster, spell.concentration, dc, levels)
 
         if spell.attack:
-            await self._spell_attacks(card, inline, caster, sheet, spell, damage, targets, msg)
+            await self._spell_attacks(
+                card, inline, caster, sheet, spell, damage, targets, msg, made
+            )
         elif spell.save:
             save = {
                 "ability": spell.save,
                 "dc": dc,
                 "half": spell.half_on_save,
-                "effect": spell.effect,
+                "effects": made,
                 "source_id": caster.id if caster else None,
-                "concentrate": spell.concentration,
                 "name": spell.name,
             }
             await self._save_rows(card, inline, save, parts if not spell.heal else [], targets)
@@ -963,17 +964,11 @@ class ActionsMixin(ServerBase):
                 )  # fmt: skip
         elif damage:
             card["rows"].append(self._rolled_row(inline, parts))
-        if spell.effect and not spell.save and targets:
-            preset = effects5e.from_preset(
-                spell.effect, caster.id if caster else None, spell.concentration, dc
-            )
-            await self._add_effect(preset, targets, caster)
-            for t in targets:
-                card["rows"].append(
-                    {"token_id": t.id, "name": t.props.get("name") or "Token",
-                     "monster": self._is_monster(t), "outcome": "affected",
-                     "effect": preset.name, "added": sorted(effects5e.conditions([preset]))}
-                )  # fmt: skip
+        if not spell.attack and not spell.save:
+            await self._give_effects(card, made, targets, caster)
+        if caster is not None:
+            made = self._made(spell.effects, "self", caster, spell.concentration, dc, levels)
+            await self._give_effects(card, made, [caster], caster)
         if spell.duration:
             card["duration"] = (
                 L("{duration} (concentration)", duration=L(spell.duration))
@@ -1014,8 +1009,10 @@ class ActionsMixin(ServerBase):
         damage: str,
         targets: list[MapObject],
         msg: p.CombatAct | None,
+        made: list[dict[str, Any]],
     ) -> None:
-        """One spell attack roll per target, as an attack: range, cover, conditions."""
+        """One spell attack roll per target, as an attack: range, cover, conditions; the
+        spell's effects on those it hits."""
         assert self.capture is not None
         feet = spell.range_ft
         attack = Attack(
@@ -1062,10 +1059,68 @@ class ActionsMixin(ServerBase):
                 await self._hurt(
                     target, row, [(d.total, d.type) for d in result.damage], False, result.critical
                 )
+            if result.hit:
+                for e in made:
+                    effect = effects5e.Effect.model_validate(e)
+                    await self._add_effect(effect, [self.objects[target.id]], caster)
+                    row["added"] = sorted({*row.get("added", []), *effects5e.conditions([effect])})
+                    row["effect"] = effect.name
             card["rows"].append(row)
-        card["reasons"], card["warnings"] = reasons, warnings
+        card["reasons"] = reasons
+        card["warnings"] = [*card.get("warnings", []), *warnings]
         card["notes"] = self.capture.fold
         self.capture.fold = None
+
+    def _levels(self, sheet: Sheet | None, slot: int | None = None) -> dict[str, int]:
+        """What effect variables are read from: class levels, character level, spell slot."""
+        if sheet is None:
+            return {}
+        out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
+        out["level"] = sheet.level
+        if slot is not None:
+            out["slot"] = slot
+        return out
+
+    def _made(
+        self,
+        applies: list[sheet5e.Apply],
+        to: str,
+        source: MapObject | None,
+        concentrating: bool,
+        dc: int | None,
+        levels: dict[str, int],
+    ) -> list[dict[str, Any]]:
+        """The effects of a spell or a feature on `to` ("targets" or "self"), made from their
+        definitions by `source`, ready to apply (as data, so a card can keep them)."""
+        return [
+            effects5e.instantiate(
+                a.effect,
+                source.id if source else None,
+                concentrating,
+                dc,
+                effects5e.values_of(a.effect, levels),
+            ).model_dump()
+            for a in applies
+            if a.to == to
+        ]
+
+    async def _give_effects(
+        self,
+        card: dict[str, Any],
+        made: list[dict[str, Any]],
+        targets: list[MapObject],
+        source: MapObject | None,
+    ) -> None:
+        """Apply made effects to targets, one card row each."""
+        for e in made:
+            effect = effects5e.Effect.model_validate(e)
+            await self._add_effect(effect, targets, source)
+            for t in targets:
+                card["rows"].append(
+                    {"token_id": t.id, "name": t.props.get("name") or "Token",
+                     "monster": self._is_monster(t), "outcome": "affected",
+                     "effect": effect.name, "added": sorted(effects5e.conditions([effect]))}
+                )  # fmt: skip
 
     def _flash(self, actor: MapObject, msg: p.CombatAct, area: Area | None) -> None:
         """Show an area to everyone on the page for a moment (not saved)."""

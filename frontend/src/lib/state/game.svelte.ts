@@ -88,6 +88,17 @@ export type Tool =
   | 'pin'
 
 /** Target mode: an action waits for its targets to be clicked on the map. */
+/** Mirror of Spell.max_targets in backend/app/rules5e/sheet.py (0 = no limit). */
+export function maxTargets(sp: SheetSpell, slot: number, characterLevel: number): number {
+  const base = sp.targets ?? 0
+  if (!base) return 0
+  if (sp.level === 0) {
+    if (sp.cantrip_scaling !== 'targets') return base
+    return base + [5, 11, 17].filter((lv) => characterLevel >= lv).length
+  }
+  return base + (sp.upcast_targets ?? 0) * Math.max(0, slot - sp.level)
+}
+
 export interface Targeting {
   actorId: string
   action: ActAction
@@ -101,6 +112,8 @@ export interface Targeting {
   range: { reach: number | null; normal: number | null; long: number | null }
   /** Enter with nothing picked still acts (spells with no target, self). */
   allowNone?: boolean
+  /** How many targets the spell allows (shown, never enforced: the GM decides). */
+  max?: number
   /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
    * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
   area?: Area & { fromCaster: boolean }
@@ -1267,11 +1280,14 @@ export class GameStore {
   /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
   startSpell(actorId: string, sp: SheetSpell, slot: number | null = null): void {
     const feet = sp.range_ft ?? null
+    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+    const max = maxTargets(sp, slot ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
     this.startTargeting({
       actorId,
       action: { kind: 'spell', id: sp.id, slot },
       label: sp.name,
-      multi: !sp.attack || !!sp.area,
+      multi: !sp.attack || !!sp.area || max > 1,
+      max: max || undefined,
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
       allowNone: !sp.attack,
       area: sp.area ? { ...sp.area, fromCaster: feet == null || feet <= 5 } : undefined,

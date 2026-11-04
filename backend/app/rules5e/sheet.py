@@ -17,6 +17,7 @@ from app.rules5e.data import (
     proficiency_for_cr,
     proficiency_for_level,
 )
+from app.rules5e.effects import PRESETS, EffectDef
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 Score = Annotated[int, Field(ge=1, le=30)]
@@ -155,11 +156,30 @@ class Slot(BaseModel):
     used: Annotated[int, Field(ge=0, le=9)] = 0
 
 
-class Spell(BaseModel):
-    id: Annotated[str, Field(min_length=1, max_length=36)]
+class Apply(BaseModel):
+    """An effect a spell or a feature puts on its targets (those it hits, or who fail the
+    save) or on whoever uses it."""
+
+    to: Literal["targets", "self"] = "targets"
+    effect: EffectDef
+
+
+def _upgrade_effect(data: Any, to: str) -> Any:
+    """Data saved with `effect` = a preset key (before 2026-11-05): the preset's definition."""
+    if not isinstance(data, dict) or "effect" not in data:
+        return data
+    data = dict(data)
+    key = data.pop("effect")
+    if isinstance(key, str) and key in PRESETS and not data.get("effects"):
+        data["effects"] = [{"to": to, "effect": PRESETS[key].model_dump()}]
+    return data
+
+
+class SpellDef(BaseModel):
+    """What a spell does when cast: its definition, as the compendium and homebrew give it."""
+
     name: Text = "Spell"
     level: Annotated[int, Field(ge=0, le=9)] = 0
-    prepared: bool = True
     concentration: bool = False
     ritual: bool = False
     # How it hits: a spell attack roll, a saving throw, or neither.
@@ -172,23 +192,53 @@ class Spell(BaseModel):
     upcast: Formula = ""
     duration: Text = ""
     description: Annotated[str, Field(max_length=4000)] = ""
-    # Effect it puts on its targets (a preset of app/rules5e/effects.py), on a failed save if
-    # it has one.
-    effect: Annotated[str, Field(max_length=30)] | None = None
+    # Effects on the targets (on a hit or a failed save, if it has an attack or a save) or
+    # on the caster.
+    effects: Annotated[list[Apply], Field(max_length=4)] = []
+    # How many creatures it targets (0 = any number, or an area), and how many more per slot
+    # level above the spell's (Bless, Hold Person).
+    targets: Annotated[int, Field(ge=0, le=20)] = 0
+    upcast_targets: Annotated[int, Field(ge=0, le=5)] = 0
+    # How a cantrip grows at character levels 5, 11 and 17: more dice, or one more target
+    # (beams).
+    cantrip_scaling: Literal["dice", "targets", "none"] = "dice"
     # The dice heal (Cure Wounds) or give temporary hit points (False Life) instead of damage.
     heal: Literal["", "healing", "temp"] = ""
     # Add the spellcasting modifier to the dice ("2d8 plus your spellcasting ability modifier").
     add_modifier: bool = False
-    ref: Key = ""
-    always_prepared: bool = False
-    # Where it comes from (class, lineage, feat key); "" = added by hand.
-    source: Key = ""
-    auto: bool = False
     casting_time: Literal["action", "bonus", "reaction", "long"] = "action"
     # Feet; 0 = self, 5 = touch.
     range_ft: Feet | None = None
     area: Area | None = None
     extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_effect(cls, data: Any) -> Any:
+        to = "self" if isinstance(data, dict) and data.get("range_ft") == 0 else "targets"
+        return _upgrade_effect(data, to)
+
+    def max_targets(self, slot: int, character_level: int) -> int:
+        """How many creatures it can target cast with this slot (0 = no limit)."""
+        if not self.targets:
+            return 0
+        if self.level == 0:
+            if self.cantrip_scaling != "targets":
+                return self.targets
+            return self.targets + sum(character_level >= lv for lv in (5, 11, 17))
+        return self.targets + self.upcast_targets * max(0, slot - self.level)
+
+
+class Spell(SpellDef):
+    """A spell on a sheet: its definition plus where it comes from and if it is prepared."""
+
+    id: Annotated[str, Field(min_length=1, max_length=36)]
+    prepared: bool = True
+    ref: Key = ""
+    always_prepared: bool = False
+    # Where it comes from (class, lineage, feat key); "" = added by hand.
+    source: Key = ""
+    auto: bool = False
 
 
 class Resource(BaseModel):
@@ -219,19 +269,26 @@ class Spellcasting(BaseModel):
 
 
 class Use(BaseModel):
-    """What a consumable or a feature does when used (a potion, Second Wind…)."""
+    """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
+    feature's definition."""
 
     kind: Literal["heal", "temp", "damage", "save", "effect"]
     formula: Formula = ""
     damage_type: Text = ""
     save: Ability | None = None
     dc: Annotated[int, Field(ge=1, le=40)] | None = None
-    # Effect preset (rules5e/effects.py).
-    effect: Annotated[str, Field(max_length=30)] | None = None
+    # Effects on the targets (those who fail the save, if there is one) or on the user.
+    effects: Annotated[list[Apply], Field(max_length=4)] = []
     cost: Cost = "action"
     target: Literal["self", "creature"] = "creature"
-    # Item: quantity −1. Feature: its resource −1.
+    # Item: quantity −1. Feature: its resource − `amount`.
     consume: bool = True
+    amount: Annotated[int, Field(ge=1, le=20)] = 1
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_effect(cls, data: Any) -> Any:
+        return _upgrade_effect(data, "targets")
 
 
 WeaponProperty = Literal[

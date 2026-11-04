@@ -85,7 +85,7 @@
 
   const slots = $derived.by<Slot[]>(() => {
     if (!sheet) return []
-    const spells = sheet.spells.filter((sp) => sp.prepared && (sp.damage || sp.effect))
+    const spells = sheet.spells.filter((sp) => sp.prepared && (sp.damage || sp.effects?.length))
     const leveled = spells.filter((sp) => sp.level > 0).sort((a, b) => a.level - b.level)
     const cantrips = spells.filter((sp) => sp.level === 0)
     const multi: Slot[] = sheet.multiattack?.length

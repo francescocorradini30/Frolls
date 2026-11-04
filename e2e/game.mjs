@@ -814,7 +814,17 @@ check('casting uses a spell slot', heroSheet.spellcasting.slots['1']?.used === 1
 check('the spell puts its effect on the target', (await effectsOf(fresh.id)).includes('Bless'), JSON.stringify(await effectsOf(fresh.id)))
 const heroStatuses = await gm.evaluate((id) => window.__store.objects.get(id)?.props.statuses ?? [], dropped.id)
 check('the caster concentrates', heroStatuses.includes('concentrating'), JSON.stringify(heroStatuses))
+const blessDef = heroSheet.spells.find((s) => s.name === 'Bless')?.effects?.[0]
+check('the chosen preset becomes the spell\'s own effect definition', blessDef?.effect?.preset === 'bless' && blessDef.effect.modifiers.length === 1, JSON.stringify(blessDef))
+check('the effect select shows the preset of the definition', (await spellEdit.getByLabel('Effect').inputValue().catch(() => '')) === 'bless')
 await sheet.getByRole('button', { name: 'Close' }).first().click()
+// Target limit: Bless with three targets, four at a level 2 slot.
+await gm.evaluate((id) => {
+  const sp = window.__store.characters.find((c) => c.name === 'Aria the Ranger').sheet.spells.find((s) => s.name === 'Bless')
+  window.__store.startSpell(id, { ...sp, targets: 3, upcast_targets: 1 }, 2)
+}, dropped.id)
+check('casting shows how many targets the spell allows', (await gm.getByTestId('mode-banner').textContent().catch(() => ''))?.includes('0/4 picked'))
+await gm.evaluate(() => window.__store.cancelTargeting())
 
 // 42. Effects from the token HUD: list, add a preset, remove
 await gm.evaluate((id) => window.__store.setSelection([id]), fresh.id)

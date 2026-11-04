@@ -14,6 +14,7 @@ export const effects: typeof en = {
   'map.tableNoPictures': (p) => `"${p.name}" non ha immagini: prima aggiungi immagini alle sue voci`,
   'map.aria': 'Mappa di gioco',
   'map.picked': (p) => (p.n === 1 ? '1 scelto' : `${p.n} scelti`),
+  'map.pickedOf': (p) => `${p.n}/${p.max} scelti`,
   'map.noNotes': 'Nessuna nota.',
   'map.editPin': 'Modifica il segnaposto',
   'map.textPlaceholder': 'Scrivi e premi Invio',

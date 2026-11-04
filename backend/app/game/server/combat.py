@@ -388,8 +388,9 @@ class CombatMixin(ServerBase):
         if msg.preset:
             if msg.preset not in effects5e.PRESETS:
                 raise GameError("unknown effect")
+            levels = self._levels(self._sheet_for_token(source)) if source else {}
             base = effects5e.from_preset(
-                msg.preset, source.id if source else None, msg.concentrate, msg.dc
+                msg.preset, source.id if source else None, msg.concentrate, msg.dc, levels
             )
         elif msg.effect:
             base = msg.effect
@@ -610,11 +611,10 @@ class CombatMixin(ServerBase):
                 else:
                     line = L("{line} → {n} damage", line=line, n=out.taken)
             fields.append([name, line])
-        if spell.effect and failed:
-            preset = effects5e.from_preset(
-                spell.effect, caster.id if caster else None, spell.concentration, dc
-            )
-            await self._add_effect(preset, failed, caster)
+        if failed:
+            levels = self._levels(sheet, msg.slot)
+            for e in self._made(spell.effects, "targets", caster, spell.concentration, dc, levels):
+                await self._add_effect(effects5e.Effect.model_validate(e), failed, caster)
         template = {
             "name": "default",
             "title": L("{name}: saving throws", name=spell.name),

@@ -12,6 +12,7 @@ export const effects = {
   'map.tableNoPictures': (p: { name: string }) => `"${p.name}" has no pictures: add images to its items first`,
   'map.aria': 'Game map',
   'map.picked': (p: { n: number }) => `${p.n} picked`,
+  'map.pickedOf': (p: { n: number; max: number }) => `${p.n}/${p.max} picked`,
   'map.noNotes': 'No notes.',
   'map.editPin': 'Edit pin',
   'map.textPlaceholder': 'Type and press Enter',

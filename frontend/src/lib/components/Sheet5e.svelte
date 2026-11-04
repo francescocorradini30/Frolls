@@ -61,7 +61,7 @@
       s.spells.push({
         id, name: 'Spell', level: 1, prepared: true, concentration: false, ritual: false, attack: false,
         save: null, half_on_save: true, damage: '', damage_type: '', upcast: '', duration: '', description: '',
-        effect: null,
+        effects: [],
       })
     })
     editingSpell = id
@@ -423,7 +423,10 @@
             <option value="">—</option>{#each DAMAGE_TYPES as dt (dt)}<option value={dt}>{damageType(dt)}</option>{/each}</select></label>
           <label title={t('s5.upcastTitle')}>{t('s5.upcast')} <input value={s.upcast} maxlength="80" placeholder="1d6"
             onchange={(e) => setSpell(s.id, (x) => (x.upcast = e.currentTarget.value))} /></label>
-          <label>{t('effect.effect')} <select value={s.effect ?? ''} onchange={(e) => setSpell(s.id, (x) => (x.effect = e.currentTarget.value || null))}>
+          <label>{t('effect.effect')} <select value={s.effects[0]?.effect.preset ?? ''} onchange={(e) => setSpell(s.id, (x) => {
+            x.effects = []
+            x.effect = e.currentTarget.value || null
+          })}>
             <option value="">—</option>{#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}</select></label>
           <label>{t('s5.duration')} <input value={s.duration} maxlength="120" placeholder={t('s5.durationPlaceholder')} onchange={(e) => setSpell(s.id, (x) => (x.duration = e.currentTarget.value))} /></label>
           <label>{t('s5.castingTime')} <select value={s.casting_time ?? 'action'} onchange={(e) => setSpell(s.id, (x) => (x.casting_time = e.currentTarget.value as SheetSpell['casting_time']))}>

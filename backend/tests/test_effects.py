@@ -59,3 +59,44 @@ def test_one_minute_lasts_ten_turns() -> None:
 
 def test_concentration_dc() -> None:
     assert [concentration_dc(d) for d in (4, 22, 25, 90)] == [10, 11, 12, 30]
+
+
+def test_definitions_fill_their_variables_by_level() -> None:
+    from app.rules5e.effects import PRESETS, EffectDef, instantiate, values_of
+
+    bardic = PRESETS["bardic_inspiration"]
+    assert values_of(bardic, {"bard": 10}) == {"die": 10}
+    assert from_preset("bardic_inspiration", "b", False, None, {"bard": 5}).name == (
+        "Bardic Inspiration (d8)"
+    )
+    # Unknown level: the values written in the definition stay.
+    assert from_preset("rage", "me", False, None).modifiers[2].value == 2
+    burn = EffectDef.model_validate(
+        {"name": "Burning", "rounds": None,
+         "triggers": [{"on": "turn_start", "damage": "{d}d6", "damage_type": "fire"}],
+         "vars": {"d": {"of": "slot", "steps": {1: 1, 3: 2}}}}
+    )  # fmt: skip
+    effect = instantiate(burn, "c", False, None, values_of(burn, {"slot": 4}))
+    assert effect.triggers[0].damage == "2d6" and effect.ending is None
+
+
+def test_old_preset_keys_become_definitions() -> None:
+    from app.rules5e.sheet import Spell, Use
+
+    hold = Spell.model_validate({"id": "h", "name": "Hold Person", "level": 2,
+                                 "effect": "hold_person"})  # fmt: skip
+    assert hold.effects[0].to == "targets"
+    assert hold.effects[0].effect.modifiers[0].types == ["paralyzed"]
+    shield = Spell.model_validate({"id": "s", "level": 1, "range_ft": 0, "effect": "shield"})
+    assert shield.effects[0].to == "self"
+    assert Use.model_validate({"kind": "effect", "effect": None}).effects == []
+
+
+def test_max_targets_by_slot_and_cantrip_level() -> None:
+    from app.rules5e.sheet import Spell
+
+    bless = Spell(id="b", level=1, targets=3, upcast_targets=1)
+    assert bless.max_targets(1, 1) == 3 and bless.max_targets(3, 1) == 5
+    blast = Spell(id="e", level=0, targets=1, cantrip_scaling="targets")
+    assert blast.max_targets(0, 4) == 1 and blast.max_targets(0, 11) == 3
+    assert Spell(id="f", level=3).max_targets(5, 9) == 0

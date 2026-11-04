@@ -140,7 +140,7 @@ IT_GAME: dict[str, str] = {
     "Multiattack": "Multiattacco",
     "Helped": "Aiutato",
     "Grappled": "Afferrato",
-    "Bardic Inspiration (d{die})": "Ispirazione bardica (d{die})",
+    "{name} targets up to {n} creatures": "{name} ha al massimo {n} bersagli",
     "Legendary Resistance: succeeds instead": "Resistenza leggendaria: invece riesce",
     "with the bonus action": "con l'azione bonus",
     "{name} (cantrip)": "{name} (trucchetto)",

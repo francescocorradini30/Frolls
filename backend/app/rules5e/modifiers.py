@@ -82,6 +82,8 @@ class Modifier(BaseModel):
     types: Annotated[list[Name], Field(max_length=20)] = []
     # Applies to rolls made against the bearer (attacks against it have advantage).
     against: bool = False
+    # In a definition: the value comes from the variable of that name (Rage damage by level).
+    scale: Name = ""
 
 
 class TriggerSave(BaseModel):
