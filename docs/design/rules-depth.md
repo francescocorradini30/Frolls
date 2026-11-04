@@ -1,0 +1,51 @@
+# Rules depth: 5e mechanics, data-driven and GM-editable
+
+Plan started 2026-11-04. Goal: cover as many SRD 5.2 mechanics as possible, automatically and
+correctly, while every mechanic stays **data**, editable by the GM and usable for homebrew.
+
+## Principles
+
+1. **Building blocks in code, cases in data.** The code knows generic blocks (a resistance, a
+   bonus to a roll, extra damage on a hit, a trigger at the start of a turn, a zone…). Rage,
+   Bless, Hex, Spirit Guardians are *instances*: records made of blocks. No `is_rage` flags.
+2. **Everything editable.** Any SRD spell, feature, effect or condition can be overridden per
+   game by the GM, cloned, or created from scratch, with the same fields the SRD data uses.
+   Overrides live in `homebrew` (same key = override of the SRD entry for that game).
+3. **Never block the table.** Each automation has a manual fallback; the GM can edit, skip or
+   undo every step (existing override / `apply_row` / undo by merge).
+4. **Pure rules.** Resolution stays in `rules5e/` as pure functions with unit tests; the server
+   only gathers state, calls them and commits one event per intent.
+5. **Each stage = implement, test (pytest + e2e), bump, dev log, commit, stop.**
+
+## Model (target)
+
+- `Modifier` (one block): `kind` (resist, immune, vulnerable, condition_immunity, roll_bonus,
+  roll_dice, advantage, disadvantage, ac_bonus, ac_set, speed, damage_bonus, damage_dice,
+  crit_range, min_roll, auto_fail, temp_hp…), a `filter` (roll kind, ability, skill, attack
+  type melee/ranged/weapon/spell, damage type, ability used) and a value. Effects become a list
+  of modifiers plus duration, ending, concentration, repeat save and triggers.
+- `Trigger`: `on` (turn_start, turn_end, hit, hit_by, damaged, enter_zone, save_failed…), `once`
+  (per turn / round / rest), `cost` (resource, reaction), `do` (damage, heal, save, apply effect,
+  end effect, prompt).
+- `SpellDef` / `FeatureDef`: casting time, range, components, targets (count, area shape and
+  size), attack or save (ability, half on save), damage/heal per slot level, effects applied to
+  targets and caster, duration, concentration, ritual, upcast rules, resource cost.
+- Migration: current `Effect` fields (`resist`, `melee_damage`, `str_advantage`, `dice`,
+  `bonus`, `ac`…) map to modifiers; old saved effects upgrade on load.
+
+## Stages
+
+| # | Stage | Content |
+|---|-------|---------|
+| 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
+| 1 | Modifier model | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
+| 2 | Spell and feature definitions | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. |
+| 3 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
+| 4 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
+| 5 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
+| 6 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
+| 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
+| 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
+| 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
