@@ -226,7 +226,9 @@ def test_rage_halves_a_monster_attack(client: TestClient, dice: FixedDice) -> No
     with client.websocket_connect(WS) as gm:
         page = join(gm, "gm", "Master", gm=True)["page_id"]
         setup(gm, page)
-        gm.send_json({"type": "effect.apply", "token_ids": ["h"], "preset": "rage", "source_id": "h"})
+        gm.send_json(
+            {"type": "effect.apply", "token_ids": ["h"], "preset": "rage", "source_id": "h"}
+        )
         recv(gm, "obj.upsert")
         dice.face = 15
         row = act(gm, "g", "scim", "h")["roll"]["card"]["rows"][0]

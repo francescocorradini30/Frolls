@@ -311,3 +311,49 @@ def test_players_roll_their_own_saves(client: TestClient, dice: FixedDice) -> No
             pass
         assert server.characters["ally"].sheet["hp"]["current"] == 20
         assert server.objects["o"].props["bar1"]["value"] == 100
+
+
+def test_custom_effect_triggers_ongoing_damage_and_a_save_that_ends_it(
+    client: TestClient, dice: FixedDice
+) -> None:
+    """A homebrew effect made only of data: fire damage at the start of the bearer's turn,
+    halved by a Constitution save that also ends it; resistance from a modifier."""
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        gm.send_json({"type": "combat.initiative", "token_ids": ["o", "a"]})
+        recv(gm, "chat")
+        burning = {
+            "name": "Burning",
+            "modifiers": [{"kind": "resist", "types": ["cold"]}],
+            "triggers": [
+                {
+                    "on": "turn_start",
+                    "save": {"ability": "con", "dc": 12},
+                    "damage": "2d6",
+                    "damage_type": "fire",
+                    "half": True,
+                    "end_on_save": True,
+                }
+            ],
+        }
+        gm.send_json({"type": "effect.apply", "token_ids": ["o"], "effect": burning})
+        recv(gm, "chat")
+        assert effects("o") == ["Burning"]
+
+        def ogre_turn_starts() -> dict:
+            order = [e["object_id"] for e in server.game.turn_order]
+            for _ in range(2 if order[0] == "o" else 1):
+                gm.send_json({"type": "turn.next"})
+            return card_titled(gm, "Effects")
+
+        dice.face = 2  # the save fails (2), full damage (2d6 = 4)
+        line = ogre_turn_starts()["Ogre"]
+        assert line == "Burning: Constitution DC 12 save 2 ✗ failure → 4 damage"
+        assert server.objects["o"].props["bar1"]["value"] == 96
+        assert effects("o") == ["Burning"]
+        dice.face = 12  # the save succeeds (12): half of 2d6 (12) = 6, and it ends
+        line = ogre_turn_starts()["Ogre"]
+        assert line == "Burning: Constitution DC 12 save 12 ✓ success → 6 damage → it ends"
+        assert server.objects["o"].props["bar1"]["value"] == 90
+        assert effects("o") == []

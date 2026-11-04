@@ -25,9 +25,11 @@ from app.models import (
 )
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
+from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
-from app.rules5e.data import ABILITY_NAMES
+from app.rules5e.data import ABILITY_NAMES, SKILLS
+from app.rules5e.modifiers import Roll
 from app.rules5e.sheet import Sheet
 
 
@@ -220,15 +222,20 @@ class CombatMixin(ServerBase):
                 bonus = sheet5e.ability_mod(sheet, key)
         kind = "save" if roll == "save" else "check"
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
-        adv, dis, dice, flat = effects5e.roll_changes(self._effects(obj), kind, ability)
+        skill = key if roll == "skill" else None
+        mods = effects5e.roll_mods(
+            self._effects(obj), Roll(kind, SKILLS.get(key) if skill else ability, skill)
+        )
+        dice, flat = mods.dice, mods.bonus
         conditions = frozenset(obj.props.get("statuses") or [])
         test = rolls5e.d20_test(
             kind,  # type: ignore[arg-type]
             mode,  # type: ignore[arg-type]
             ability,
             conditions,
-            extra_adv=adv,
-            extra_dis=dis,  # type: ignore[arg-type]
+            extra_adv=mods.adv,
+            extra_dis=mods.dis,
+            extra_fail=mods.auto_fail,
         )
         if test.auto_fail:
             return (False if dc is not None else None), test.auto_fail, None
@@ -450,8 +457,8 @@ class CombatMixin(ServerBase):
         await self._end_concentration(obj, L("chose to stop"))
 
     async def _tick_effects(self, entry: dict[str, Any], when: str) -> None:
-        """Start or end of a combatant's turn: effects timed on it end; at the end of its own
-        turn the creature repeats the saving throws that can end its effects."""
+        """Start or end of a combatant's turn: effects timed on it end, then the triggers of
+        the creature's own effects fire (repeated saving throws, ongoing damage, healing)."""
         turn_of = entry.get("object_id")
         if not turn_of:
             return
@@ -469,24 +476,58 @@ class CombatMixin(ServerBase):
                 [o.props.get("name") or "Token", L("{effect} ends", effect=e.name)] for e in gone
             ]
         await self._set_props(changes, "effect.tick", "effects count down")
-        if when == "end":
-            obj = self.objects.get(turn_of)
-            for e in self._effects(obj):
-                if e.repeat_save is None or obj is None:
-                    continue
-                success, text, _ = self._roll_save(obj, e.repeat_save.ability, e.repeat_save.dc)
-                name = obj.props.get("name") or "Token"
-                ability = ABILITY_NAMES[e.repeat_save.ability]
-                line = L(
-                    "{effect}: {ability} DC {dc} save {result} — it ends" if success
-                    else "{effect}: {ability} DC {dc} save {result}",
-                    effect=e.name, ability=ability, dc=e.repeat_save.dc, result=text,
-                )  # fmt: skip
-                notes.append([name, line])
-                if success:
-                    await self._drop_effects({obj.id: [e.id]}, f"{e.name} ends")
+        obj = self.objects.get(turn_of)
+        if obj is not None:
+            notes += await self._fire_triggers(obj, f"turn_{when}")
         if notes:
             await self._card(self.objects.get(turn_of), L("Effects"), notes)
+
+    async def _fire_triggers(self, obj: MapObject, on: str) -> list[list[str]]:
+        """Fire the triggers `on` of the effects on a token; chat lines of what happened."""
+        notes: list[list[str]] = []
+        name = obj.props.get("name") or "Token"
+        for e in self._effects(obj):
+            for t in e.triggers:
+                if t.on != on or obj.id not in self.objects:
+                    continue
+                saved: bool | None = None
+                parts: list[str] = []
+                if t.save and t.save.dc:
+                    saved, text, _ = self._roll_save(obj, t.save.ability, t.save.dc)
+                    parts.append(
+                        L(
+                            "{ability} DC {dc} save {result}",
+                            ability=ABILITY_NAMES[t.save.ability],
+                            dc=t.save.dc,
+                            result=text,
+                        )  # fmt: skip
+                    )
+                fired = mods5e.fire(t, saved)
+                if fired.damage:
+                    total = int(chat.roll_to_dict(dice_roll(t.damage))["total"])
+                    health, defenses = self._health(obj)
+                    out = damage5e.apply(
+                        health, "damage", total, t.damage_type or None, defenses, fired.half
+                    )
+                    await self._write_health(obj, out, f'{e.name} on "{name}"')
+                    await self._concentration_save(obj, out.taken)
+                    parts.append(L("{n} damage", n=out.taken))
+                if fired.heal:
+                    total = int(chat.roll_to_dict(dice_roll(t.heal))["total"])
+                    health, _ = self._health(obj)
+                    out = damage5e.apply(health, "healing", total)
+                    await self._write_health(obj, out, f'{e.name} on "{name}"')
+                    parts.append(L("{n} healed", n=total))
+                if fired.end:
+                    parts.append(L("it ends"))
+                    await self._drop_effects({obj.id: [e.id]}, f"{e.name} ends")
+                if parts:
+                    notes.append(
+                        [name, L("{effect}: {what}", effect=e.name, what=join(parts, " → "))]
+                    )
+                if fired.end:
+                    break
+        return notes
 
     # --- Spells ----------------------------------------------------------------
 

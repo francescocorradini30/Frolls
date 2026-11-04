@@ -18,6 +18,7 @@ from typing import Any
 from app.i18n import L
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry
+from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Attack, Sheet
@@ -87,7 +88,7 @@ class AttackResult:
 def target_ac(target: Combatant, cover: int) -> int | None:
     if target.sheet is None:
         return None
-    return target.sheet.ac + effects5e.ac_bonus(target.effects) + cover
+    return effects5e.armor_class(target.sheet.ac, target.effects) + cover
 
 
 def attack(
@@ -128,8 +129,10 @@ def attack(
             else:
                 flank_bonus = 2
 
-    adv, dis, dice, flat = effects5e.roll_changes(actor.effects, "attack", None)
-    t_adv, t_dis = effects5e.attacked_with(target.effects)
+    ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
+    roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell")
+    own = effects5e.roll_mods(actor.effects, roll_)
+    against = mods5e.against_mods(effects5e.sourced(target.effects), roll_)
     test = rolls5e.d20_test(
         "attack",
         ctx.mode,
@@ -137,13 +140,14 @@ def attack(
         actor.conditions,
         target.conditions,
         near,
-        adv + t_adv + extra_adv,
-        dis + t_dis + extra_dis,
+        own.adv + against.adv + extra_adv,
+        own.dis + against.dis + extra_dis,
     )
     bonus = (
         sheet5e.attack_bonus(sheet, attack_)
         + rolls5e.exhaustion_penalty(sheet.exhaustion)
-        + flat
+        + own.bonus
+        + against.bonus
         + flank_bonus
     )
     reasons = list(test.reasons)
@@ -151,12 +155,13 @@ def attack(
         reasons.append("+2: flanking")
     if ctx.cover:
         reasons.append(f"+{ctx.cover} AC: {'half' if ctx.cover == 2 else 'three-quarters'} cover")
-    d20 = ctx.roll(test.formula(bonus, dice))
+    d20 = ctx.roll(test.formula(bonus, own.dice + against.dice))
     natural = rolls5e.natural(d20)
     total = int(d20["total"])
     ac = target_ac(target, ctx.cover)
 
-    if natural is not None and natural >= sheet.crit_range:
+    crit_on = mods5e.crit_range(sheet.crit_range, effects5e.sourced(actor.effects), roll_)
+    if natural is not None and natural >= crit_on:
         outcome = "critical hit"
     elif natural == 1:
         outcome = "critical miss"
@@ -173,12 +178,10 @@ def attack(
     damage: list[DamageRoll] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled"):
         parts = sheet5e.damage_parts(sheet, attack_)
-        bonus_dmg = (
-            effects5e.melee_damage(actor.effects) if melee and attack_.ability == "str" else 0
-        )
-        if bonus_dmg and parts:
-            parts = [*parts, (str(bonus_dmg), attack_.damage_type)]
-            reasons.append(f"+{bonus_dmg} damage: Rage")
+        extra = mods5e.damage_extra(effects5e.sourced(actor.effects), roll_, attack_.damage_type)
+        if parts:
+            parts = [*parts, *((formula, type_) for formula, type_, _ in extra)]
+            reasons += [why for _, _, why in extra]
         damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance

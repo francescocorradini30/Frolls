@@ -197,7 +197,8 @@ def test_rage_from_a_built_barbarian(client: TestClient, dice: FixedDice) -> Non
         card = next_card(gm)["roll"]["card"]
         assert card["rows"][0]["effect"] == "Rage"
         effects = server.objects["b"].props["effects"]
-        assert effects[0]["melee_damage"] == 3 and "slashing" in effects[0]["resist"]
+        mods = {m["kind"]: m for m in effects[0]["modifiers"]}
+        assert mods["damage_bonus"]["value"] == 3 and "slashing" in mods["resist"]["types"]
         brak = Sheet.model_validate(server.characters["bar"].sheet)
         assert next(r for r in brak.resources if r.source == "rage").used == 1
         # Resistance halves slashing damage while raging.

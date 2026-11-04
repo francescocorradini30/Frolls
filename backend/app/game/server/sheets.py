@@ -31,10 +31,12 @@ from app.rules5e import build as build5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import inventory
+from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.class_rules import XP_TABLE
 from app.rules5e.data import ABILITIES, ABILITY_NAMES, SIZES, SKILLS
+from app.rules5e.modifiers import Roll
 from app.rules5e.sheet import Item, Sheet
 
 
@@ -122,13 +124,19 @@ class SheetsMixin(ServerBase):
                     label = L("{ability} check", ability=ABILITY_NAMES[key])
                     bonus, kind = sheet5e.ability_mod(sheet, key), "check"
             effect_kind = "save" if kind == "save" else "check"
-            adv, dis, dice, flat = effects5e.roll_changes(
-                self._effects(actor),
-                effect_kind,
-                ability or ("dex" if kind == "initiative" else None),
-            )
+            skill = key if msg.roll == "skill" else None
+            # Initiative is a Dexterity check; a skill check uses the skill's ability.
+            used = ability or (SKILLS[key] if skill else "dex")
+            mods = effects5e.roll_mods(self._effects(actor), Roll(effect_kind, used, skill))
+            dice, flat = mods.dice, mods.bonus
             test = rolls5e.d20_test(
-                kind, msg.mode, ability, actor_conditions, extra_adv=adv, extra_dis=dis
+                kind,
+                msg.mode,
+                ability,
+                actor_conditions,
+                extra_adv=mods.adv,
+                extra_dis=mods.dis,
+                extra_fail=mods.auto_fail,
             )
             if test.auto_fail:
                 fields.append([L("Result"), test.auto_fail])
@@ -154,8 +162,10 @@ class SheetsMixin(ServerBase):
             if msg.roll == "attack" and attack.kind == "attack":
                 label = attack.name
                 near = self._within_5ft(actor, target) if actor and target else True
-                adv, dis, dice, flat = effects5e.roll_changes(self._effects(actor), "attack", None)
-                t_adv, t_dis = effects5e.attacked_with(self._effects(target))
+                ability = attack.ability if attack.ability in ABILITIES else None
+                roll_ = mods5e.attack_roll(ability, attack.melee, attack.ability == "spell")
+                own = effects5e.roll_mods(self._effects(actor), roll_)
+                against = mods5e.against_mods(effects5e.sourced(self._effects(target)), roll_)
                 test = rolls5e.d20_test(
                     "attack",
                     msg.mode,
@@ -163,14 +173,14 @@ class SheetsMixin(ServerBase):
                     actor_conditions,
                     target_conditions,
                     near,
-                    adv + t_adv,
-                    dis + t_dis,
+                    own.adv + against.adv,
+                    own.dis + against.dis,
                 )
-                bonus = sheet5e.attack_bonus(sheet, attack) + penalty + flat
-                marker, result = inline(test.formula(bonus, dice))
+                bonus = sheet5e.attack_bonus(sheet, attack) + penalty + own.bonus + against.bonus
+                marker, result = inline(test.formula(bonus, own.dice + against.dice))
                 fields.append([_attack_label(test.mode), marker])
                 ac = (
-                    target_sheet.ac + effects5e.ac_bonus(self._effects(target))
+                    effects5e.armor_class(target_sheet.ac, self._effects(target))
                     if target_sheet
                     else None
                 )
@@ -329,16 +339,13 @@ class SheetsMixin(ServerBase):
         conditions = frozenset(obj.props.get("statuses") or [])
         character = self._represented(obj)
         sheet = character.sheet if character else None
-        defenses = damage5e.Defenses()
-        resist = effects5e.resistances(effects5e.load(obj.props.get("effects")))
-        if sheet:
-            defenses = damage5e.Defenses(
-                frozenset(sheet["resistances"]) | resist,
-                frozenset(sheet["immunities"]),
-                frozenset(sheet["vulnerabilities"]),
-            )
-        elif resist:
-            defenses = damage5e.Defenses(frozenset(resist), frozenset(), frozenset())
+        mods = effects5e.sourced(effects5e.load(obj.props.get("effects")))
+        defenses = damage5e.Defenses(
+            frozenset(sheet["resistances"] if sheet else ()) | mods5e.types_of(mods, "resist"),
+            frozenset(sheet["immunities"] if sheet else ()) | mods5e.types_of(mods, "immune"),
+            frozenset(sheet["vulnerabilities"] if sheet else ())
+            | mods5e.types_of(mods, "vulnerable"),
+        )
         pc = self._linked_pc(obj)
         if pc and pc.sheet:
             hp, saves = pc.sheet["hp"], pc.sheet["death_saves"]

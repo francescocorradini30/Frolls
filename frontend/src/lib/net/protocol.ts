@@ -481,6 +481,51 @@ export interface SheetSpell {
   auto?: boolean
 }
 
+/** Mirror of Modifier in backend/app/rules5e/modifiers.py: one building block of a mechanic. */
+export interface Modifier {
+  kind:
+    | 'roll_bonus'
+    | 'roll_dice'
+    | 'advantage'
+    | 'disadvantage'
+    | 'auto_fail'
+    | 'ac_bonus'
+    | 'ac_min'
+    | 'resist'
+    | 'immune'
+    | 'vulnerable'
+    | 'condition'
+    | 'condition_immunity'
+    | 'damage_bonus'
+    | 'damage_dice'
+    | 'crit_range'
+  /** Empty lists match any roll; every attack tag must match. */
+  filter: {
+    rolls: ('attack' | 'check' | 'save')[]
+    abilities: AbilityKey[]
+    skills: string[]
+    attacks: ('melee' | 'ranged' | 'weapon' | 'spell')[]
+  }
+  value: number
+  dice: string
+  /** Damage types or conditions. */
+  types: string[]
+  /** Applies to rolls made against the bearer. */
+  against: boolean
+}
+
+/** Mirror of Trigger in backend/app/rules5e/modifiers.py. */
+export interface Trigger {
+  on: 'turn_start' | 'turn_end'
+  save: { ability: AbilityKey; dc: number | null } | null
+  damage: string
+  damage_type: string
+  half: boolean
+  heal: string
+  end_on_save: boolean
+  end: boolean
+}
+
 /** Mirror of Effect in backend/app/rules5e/effects.py; lives in a token's `props.effects`. */
 export interface Effect {
   id: string
@@ -488,15 +533,8 @@ export interface Effect {
   concentration_of: string | null
   ending: { when: 'start' | 'end'; of: string; rounds: number } | null
   duration: string
-  dice: Partial<Record<'attack' | 'check' | 'save', string>>
-  bonus: Partial<Record<'attack' | 'check' | 'save', number>>
-  ac: number
-  advantage: ('attack' | 'check' | 'save')[]
-  disadvantage: ('attack' | 'check' | 'save')[]
-  dex_save_advantage: boolean
-  attacked_with: 'advantage' | 'disadvantage' | null
-  condition: string | null
-  repeat_save: { ability: AbilityKey; dc: number } | null
+  modifiers: Modifier[]
+  triggers: Trigger[]
 }
 
 export interface SheetResource {

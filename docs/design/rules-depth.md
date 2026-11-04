@@ -33,12 +33,26 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 - Migration: current `Effect` fields (`resist`, `melee_damage`, `str_advantage`, `dice`,
   `bonus`, `ac`…) map to modifiers; old saved effects upgrade on load.
 
+## Done
+
+- **Stage 1 (v0.4.0)**: `rules5e/modifiers.py` (`Modifier` with `Filter` on rolls, abilities,
+  skills and attack tags; `Trigger` on turn start/end with save, damage, half, heal, end).
+  Kinds so far: roll_bonus, roll_dice, advantage, disadvantage, auto_fail, ac_bonus, ac_min
+  (instead of ac_set: "AC can't be lower than", Barkskin), resist, immune, vulnerable,
+  condition, condition_immunity, damage_bonus, damage_dice, crit_range. Deferred to the class
+  stages: speed, min_roll, temp_hp; trigger `once`/`cost` and events other than turns go with
+  stages 7–8. `Effect` = name, duration, ending, concentration + `modifiers` + `triggers`;
+  old fields upgraded by a `model_validator`. Presets rewritten as modifiers. Server: rolls
+  pass a `Roll(kind, ability, skill, attack tags)`, `_health` reads resist/immune/vulnerable
+  from effects, `_fire_triggers` in `combat.py` replaces the repeated-save code. Rage now
+  follows 2024: advantage on Strength skill checks, damage bonus on any Strength attack.
+
 ## Stages
 
 | # | Stage | Content |
 |---|-------|---------|
 | 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
-| 1 | Modifier model | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
+| 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
 | 2 | Spell and feature definitions | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |

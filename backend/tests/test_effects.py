@@ -3,9 +3,10 @@
 from app.rules5e.effects import (
     Effect,
     Ending,
-    ac_bonus,
+    armor_class,
     attacked_with,
     concentration_dc,
+    conditions,
     from_preset,
     roll_changes,
     tick,
@@ -21,7 +22,7 @@ def test_bless_adds_a_d4_to_attacks_and_saves() -> None:
 
 def test_haste_and_dodge() -> None:
     haste = from_preset("haste", "c", True, None)
-    assert ac_bonus([haste]) == 2
+    assert armor_class(15, [haste]) == 17
     assert roll_changes([haste], "save", "dex")[0] == ["advantage: Haste"]
     assert roll_changes([haste], "save", "wis")[0] == []
     assert attacked_with([from_preset("dodge", "me", False, None)])[1] == [
@@ -31,7 +32,12 @@ def test_haste_and_dodge() -> None:
 
 def test_hold_person_paralyzes_with_a_repeated_save() -> None:
     hold = from_preset("hold_person", "c", True, 14)
-    assert hold.condition == "paralyzed" and hold.repeat_save.dc == 14
+    assert conditions([hold]) == {"paralyzed"}
+    (repeat,) = hold.triggers
+    assert repeat.on == "turn_end" and repeat.end_on_save
+    assert repeat.save is not None and repeat.save.dc == 14 and repeat.save.ability == "wis"
+    # Without a DC there is no repeated save.
+    assert from_preset("hold_person", "c", True, None).triggers == []
 
 
 def test_effects_end_on_the_right_turn() -> None:

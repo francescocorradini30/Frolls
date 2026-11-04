@@ -246,7 +246,9 @@ class ActionsMixin(ServerBase):
             preset = effects5e.from_preset(use.effect, actor.id, False, use.dc)
             levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
             if use.effect == "rage":
-                preset.melee_damage = class_rules.rage_damage(class_rules.Ctx(levels))
+                effects5e.set_value(
+                    preset, "damage_bonus", class_rules.rage_damage(class_rules.Ctx(levels))
+                )
             elif use.effect == "bardic_inspiration":
                 die = class_rules.step(levels.get("bard", 1), {1: 6, 5: 8, 10: 10, 15: 12})
                 preset.name = L("Bardic Inspiration (d{die})", die=die)

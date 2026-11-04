@@ -41,6 +41,7 @@ def d20_test(
     within_5ft: bool = True,
     extra_adv: list[str] | None = None,
     extra_dis: list[str] | None = None,
+    extra_fail: str | None = None,
 ) -> D20Test:
     """Mode of a d20 test from the request, the conditions of actor and target, and other
     reasons (effects) passed in `extra_adv` / `extra_dis`."""
@@ -48,7 +49,7 @@ def d20_test(
     dis: list[str] = [L("disadvantage: chosen")] if requested == "disadvantage" else []
     adv += extra_adv or []
     dis += extra_dis or []
-    auto_fail = None
+    auto_fail = extra_fail
 
     def on(cond: str, where: list[str], text: str) -> None:
         where.append(text)
@@ -82,7 +83,7 @@ def d20_test(
             on("restrained", dis, L("disadvantage: restrained"))
         if ability in ("str", "dex"):
             failing = sorted(actor & set(AUTO_FAIL_STR_DEX))
-            if failing:
+            if failing and auto_fail is None:
                 auto_fail = L("automatic failure: {condition}", condition=status_name(failing[0]))
     elif kind == "initiative":
         if "invisible" in actor:
