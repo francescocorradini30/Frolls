@@ -37,7 +37,7 @@ export const chat: typeof en = {
   'query.roll': 'Tira',
   'confirm.title': 'Conferma',
   'mode.placeArea': "Clicca dove va l'area",
-  'mode.pickTargets': 'Scegli i bersagli',
+  'mode.pickTargets': 'Maiusc+clic sui bersagli',
   'mode.pickTarget': 'Scegli un bersaglio',
   'mode.action': (p) => `${p.action}: ${p.what}`,
   'mode.advantage': 'A vantaggio',

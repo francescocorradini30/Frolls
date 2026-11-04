@@ -319,16 +319,6 @@
 
   <SelectionHud onEdit={openEditor} />
 
-  {#if store.targeting}
-    {@const tg = store.targeting}
-    <div class="target-hint panel" role="status">
-      <strong>{tg.label}</strong>
-      {#if tg.mode !== 'normal'}<span class="mode">{tg.mode === 'advantage' ? t('map.adv') : t('map.dis')}</span>{/if}
-      <span class="muted">{tg.multi ? t('map.hintMulti') : t('map.hintSingle')}</span>
-      {#if tg.multi && tg.targets.length}<span class="count">{t('map.picked', { n: tg.targets.length })}</span>{/if}
-    </div>
-  {/if}
-
   {#if pinNote && pinShown}
     <div
       class="pin-note panel"
@@ -394,29 +384,6 @@
 {/if}
 
 <style>
-  .target-hint {
-    position: absolute;
-    top: 78px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 25;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    font-size: 0.82rem;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  .target-hint .mode,
-  .target-hint .count {
-    font-size: 0.68rem;
-    font-weight: 800;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--gradient-accent);
-    color: var(--accent-contrast);
-  }
   .map.picking :global(canvas) {
     cursor: crosshair !important;
   }

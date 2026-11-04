@@ -35,7 +35,7 @@ export const chat = {
   'query.roll': 'Roll',
   'confirm.title': 'Confirm',
   'mode.placeArea': 'Click where the area goes',
-  'mode.pickTargets': 'Pick the targets',
+  'mode.pickTargets': 'Shift-click the targets',
   'mode.pickTarget': 'Pick a target',
   'mode.action': (p: { action: string; what: string }) => `${p.action}: ${p.what}`,
   'mode.advantage': 'A advantage',

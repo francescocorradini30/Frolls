@@ -19,6 +19,7 @@
           { label: `${t('mode.advantage')}${tg.mode === 'advantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'advantage' ? 'normal' : 'advantage') },
           { label: `${t('mode.disadvantage')}${tg.mode === 'disadvantage' ? ' ✓' : ''}`, run: () => store.setTargetMode(tg.mode === 'disadvantage' ? 'normal' : 'disadvantage') },
           { label: t('mode.cover') },
+          ...(tg.multi && tg.targets.length ? [{ label: t('map.picked', { n: tg.targets.length }) }] : []),
           { label: t('mode.confirm'), run: () => store.confirmTargeting() },
         ],
         cancel: () => store.cancelTargeting(),
@@ -48,7 +49,7 @@
 <style>
   .banner {
     position: fixed;
-    top: calc(var(--topbar-h) + 64px);
+    top: calc(var(--topbar-h) + 84px);
     left: calc(var(--toolbar-w) + (100vw - var(--toolbar-w) - var(--sidebar-w)) / 2);
     transform: translateX(-50%);
     z-index: var(--z-overlay);

@@ -220,3 +220,21 @@ def test_gm_confirms_results_and_overrides_them(client: TestClient, dice: FixedD
         )
         row = next_card(gm, "chat.update")["roll"]["card"]["rows"][0]
         assert row["outcome"] == "miss" and gob_hp() == 12
+
+
+def test_rage_halves_a_monster_attack(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        page = join(gm, "gm", "Master", gm=True)["page_id"]
+        setup(gm, page)
+        gm.send_json({"type": "effect.apply", "token_ids": ["h"], "preset": "rage", "source_id": "h"})
+        recv(gm, "obj.upsert")
+        dice.face = 15
+        row = act(gm, "g", "scim", "h")["roll"]["card"]["rows"][0]
+        dealt = sum(d["total"] for d in row["damage"])
+        assert row["taken"] == dealt // 2 and any("resistant" in n for n in row["notes"])
+
+        # Results confirmed by the GM: the proposed damage already counts the resistance.
+        gm.send_json({"type": "game.options", "patch": {"auto_apply": "confirm"}})
+        recv(gm, "game")
+        row = act(gm, "g", "scim", "h")["roll"]["card"]["rows"][0]
+        assert row["proposed"] == sum(d["total"] for d in row["damage"]) // 2

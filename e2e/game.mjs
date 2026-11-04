@@ -1088,10 +1088,28 @@ const cardSeen = (page) =>
   page.waitForFunction(() => window.__store.chat.some((m) => m.roll?.card?.action === 'Battleaxe'), null, { timeout: 4000 }).then(() => true, () => false)
 check('clicking the goblin resolves the attack: the card reaches both tabs', (await cardSeen(pl)) && (await cardSeen(gm)))
 const gobHp = () => gm.evaluate(() => window.__store.objects.get('ab-g')?.props.bar1?.value)
+// The d20 is random: a miss (natural 1) becomes a hit through the GM's override.
+const missed = await gm.evaluate(() => {
+  const m = window.__store.chat.findLast((x) => x.roll?.card?.action === 'Battleaxe')
+  if (m?.roll.card.rows[0]?.outcome !== 'miss') return false
+  window.__store.send({ type: 'combat.override', card_id: m.id, target_id: 'ab-g', flip: true })
+  return true
+})
+if (missed) console.log('     (the attack missed: turned into a hit by the GM)')
 await gm.waitForFunction(() => window.__store.objects.get('ab-g')?.props.bar1?.value < 40, null, { timeout: 3000 }).catch(() => {})
 const hpAfter = await gobHp()
-check('the hit is applied to the goblin', hpAfter < 40, String(hpAfter))
+check('the hit is applied to the goblin', hpAfter < 40, String(hpAfter) + ' ' + JSON.stringify(await gm.evaluate(() => window.__store.chat.findLast((m) => m.roll?.card?.action === 'Battleaxe')?.roll.card)))
 await pl.screenshot({ path: `${OUT}/pl-combat-card.png` })
+await gm.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', { name: 'Change result' }).click().catch(() => {})
+const editBtn = gm.getByRole('button', { name: 'Edit damage' })
+const editFree = await editBtn.evaluate((b) => {
+  const r = b.getBoundingClientRect()
+  const top = document.elementFromPoint(r.left + 4, r.top + r.height / 2)
+  return r.left >= 0 && r.right <= window.innerWidth && (top === b || b.contains(top))
+}).catch(() => false)
+check("the GM's result menu on a card is whole and on top", editFree)
+await gm.screenshot({ path: `${OUT}/gm-card-menu.png` })
+await gm.mouse.click(5, 300)
 await pl.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', { name: 'Undo' }).click()
 await gm.waitForFunction(() => window.__store.objects.get('ab-g')?.props.bar1?.value === 40, null, { timeout: 4000 }).catch(() => {})
 check('Undo on the card gives the hit points back, for everyone', (await gobHp()) === 40)

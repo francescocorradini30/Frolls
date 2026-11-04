@@ -1108,8 +1108,10 @@ class ActionsMixin(ServerBase):
                 "half": half,
                 "crit": critical,
             }
-            total, _ = damage5e.adjust(sum(a for a, _ in parts), None, damage5e.Defenses(), half)
-            row["proposed"] = total
+            # What the target would take: its resistances and immunities count.
+            health, defenses = self._health(target)
+            preview = damage5e.apply_parts(health, parts, defenses, half, critical)
+            row["proposed"] = preview.taken
             return
         health, defenses = self._health(target)
         out = damage5e.apply_parts(health, parts, defenses, half, critical)

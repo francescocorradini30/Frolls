@@ -57,6 +57,22 @@
   const waiting = $derived(card.rows.filter((r) => r.outcome === 'pending'))
 
   let menuFor = $state<string | null>(null)
+  // The GM menu is fixed to the window: the card clips anything that overflows it.
+  let menuPos = $state({ left: 0, top: 0 })
+
+  function toggleMenu(e: MouseEvent, id: string) {
+    if (menuFor === id) {
+      menuFor = null
+      return
+    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menuPos = { left: Math.max(8, Math.min(r.left, window.innerWidth - 200)), top: r.bottom + 4 }
+    menuFor = id
+  }
+
+  function closeMenu(e: Event) {
+    if (menuFor && !(e.target as HTMLElement).closest?.('.gm-menu')) menuFor = null
+  }
   const applyMode = $derived(store.option<string>('auto_apply'))
 
   function canApply(r: CardRow): boolean {
@@ -120,6 +136,8 @@
   }
 </script>
 
+<svelte:window onpointerdown={closeMenu} onscrollcapture={() => (menuFor = null)} />
+
 <div class="card" class:undone class:hidden={card.hidden}>
   <header>
     <button class="title" onclick={() => (open = !open)} aria-expanded={open} title={t('card.showDice')}>
@@ -173,9 +191,9 @@
       {/if}
       {#if store.isGm && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss' || r.taken != null)}
         <span class="gm-menu">
-          <button class="icon small" title={t('card.changeTitle')} aria-label={t('card.change')} onclick={() => (menuFor = menuFor === r.token_id ? null : r.token_id)}>⋯</button>
+          <button class="icon small" title={t('card.changeTitle')} aria-label={t('card.change')} onclick={(e) => r.token_id && toggleMenu(e, r.token_id)}>⋯</button>
           {#if menuFor === r.token_id}
-            <span class="menu panel">
+            <span class="menu panel" style:left="{menuPos.left}px" style:top="{menuPos.top}px">
               {#if r.taken != null}<button onclick={() => editDamage(r)}>{t('card.editDamage')}</button>{/if}
               {#if card.kind === 'attack' && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss')}
                 <button onclick={() => flip(r)}>{r.outcome === 'miss' ? t('card.makeHit') : t('card.makeMiss')}</button>
@@ -341,10 +359,8 @@
     font-size: 0.7rem;
   }
   .menu {
-    position: absolute;
-    right: 0;
-    top: 100%;
-    z-index: 5;
+    position: fixed;
+    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
     padding: 4px;
