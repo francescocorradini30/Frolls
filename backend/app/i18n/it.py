@@ -190,4 +190,5 @@ IT: dict[str, str] = {
     "sign-in expired, please try again": "accesso scaduto, riprova",
     "sign-in failed": "accesso non riuscito",
     "Not Found": "Non trovato",
+    "{name} can't take actions: {condition}": "{name} non può compiere azioni: {condition}",
 }

@@ -129,6 +129,14 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "auto_cover",
+        "Automation",
+        "Cover from creatures in the way",
+        "On: a creature between the attacker and the target gives it Half Cover (+2 AC), "
+        "unless the attacker chose better cover by hand. Walls and objects stay by hand.",
+        True,
+    ),
+    Option(
         "flanking",
         "House rules",
         "Flanking",

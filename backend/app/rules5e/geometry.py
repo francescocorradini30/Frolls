@@ -163,3 +163,40 @@ def edge_point(caster: Box, dir: float) -> tuple[float, float]:
     hw, hh = caster.width / 2, caster.height / 2
     t = min(hw / abs(c) if abs(c) > EPS else math.inf, hh / abs(s) if abs(s) > EPS else math.inf)
     return caster.x + c * t, caster.y + s * t
+
+
+def _hits(x0: float, y0: float, x1: float, y1: float, rect: tuple[float, ...]) -> bool:
+    """Does the segment cross the rectangle (left, top, right, bottom)? Liang–Barsky."""
+    lo, hi = 0.0, 1.0
+    dx, dy = x1 - x0, y1 - y0
+    for p, q in ((-dx, x0 - rect[0]), (dx, rect[2] - x0), (-dy, y0 - rect[1]), (dy, rect[3] - y0)):
+        if abs(p) < EPS:
+            if q < 0:
+                return False
+            continue
+        t = q / p
+        if p < 0:
+            lo = max(lo, t)
+        else:
+            hi = min(hi, t)
+        if lo > hi:
+            return False
+    return True
+
+
+def creature_cover(attacker: Box, target: Box, others: list[Box], cell: float) -> int:
+    """Cover a target gets from creatures in the way (SRD 5.2: another creature gives Half
+    Cover): +2 AC when the line between the two centres crosses the cells of another
+    creature, a tenth of a cell in from their edges so grazing a corner doesn't count."""
+    inset = cell * 0.1
+    for o in others:
+        c0, r0, c1, r1 = o.bounds(cell)
+        rect = (
+            c0 * cell + inset,
+            r0 * cell + inset,
+            (c1 + 1) * cell - inset,
+            (r1 + 1) * cell - inset,
+        )
+        if _hits(attacker.x, attacker.y, target.x, target.y, rect):
+            return 2
+    return 0

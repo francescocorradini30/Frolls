@@ -6,7 +6,7 @@ import { uid } from '../util/ids'
 import { keyIsBusy } from '../util/keys'
 import { anchorCell, cellCenter, drawBackground, drawGrid, pagePixelSize, snapCenter, snapSize, type Point } from './grid'
 import { formatDistance, measure } from './measure'
-import { distanceFt, feetLabel, FEET_PER_CELL } from './rules'
+import { creatureCover, distanceFt, feetLabel, FEET_PER_CELL } from './rules'
 import { covered, edgePoint, place, snapHalf, snapSquare, squareNextTo, templateShape, contains as inArea, traceArea, type AreaKind, type Shape } from './areas'
 import { ObjectView, PIN_HEAD_Y, PIN_RADIUS, setMaxTextureSize, stackZ } from './views'
 
@@ -1279,6 +1279,21 @@ export class Engine {
     return { point, dir, shape: place(area, point, dir, actor, cell) }
   }
 
+  /** Half cover from creatures in the way (mirror of GameServer._cover; option auto_cover). */
+  private autoCover(actor: MapObject, target: MapObject, cell: number): number {
+    if (this.store.option('auto_cover') === false) return 0
+    const others = [...this.store.objects.values()].filter(
+      (o) =>
+        o.kind === 'token' &&
+        o.id !== actor.id &&
+        o.id !== target.id &&
+        o.page_id === target.page_id &&
+        (o.layer === 'objects' || (o.layer === 'gm' && actor.layer === 'gm')) &&
+        !(o.props.statuses ?? []).includes('dead'),
+    )
+    return creatureCover(actor, target, others, cell)
+  }
+
   /** Tokens in an area; an area that starts at the caster leaves the caster out. */
   private areaTargets(t: Targeting, actor: MapObject, shape: Shape): string[] {
     const cell = this.page?.grid_size ?? 70
@@ -1377,7 +1392,7 @@ export class Engine {
       else if (normal != null && feet > normal) tone = canvasColors.targetWarn
       ring(hover, tone, 3)
       tags.unshift(feetLabel(feet, this.store.measurement === 'metric'))
-      const cover = t.cover[hover.id]
+      const cover = Math.max(t.cover[hover.id] ?? 0, this.autoCover(actor, hover, cell))
       if (cover) tags.push(cover === 2 ? '½ cover' : '¾ cover')
     }
     if (tags.length) {

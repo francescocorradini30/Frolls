@@ -38,3 +38,34 @@ export function distanceFt(a: Box, b: Box, cell: number): number {
 export function feetLabel(feet: number, metric: boolean): string {
   return metric ? `${num(Number((feet * 0.3).toFixed(1)), 1)} m` : `${feet} ft`
 }
+
+/** Does the segment cross the rectangle [left, top, right, bottom]? Liang–Barsky. */
+function hits(x0: number, y0: number, x1: number, y1: number, r: [number, number, number, number]): boolean {
+  let lo = 0
+  let hi = 1
+  const dx = x1 - x0
+  const dy = y1 - y0
+  for (const [p, q] of [[-dx, x0 - r[0]], [dx, r[2] - x0], [-dy, y0 - r[1]], [dy, r[3] - y0]]) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false
+      continue
+    }
+    const t = q / p
+    if (p < 0) lo = Math.max(lo, t)
+    else hi = Math.min(hi, t)
+    if (lo > hi) return false
+  }
+  return true
+}
+
+/** Cover from creatures in the way (another creature gives half cover, +2 AC): the line
+ *  between the two centres crosses another creature's cells, a tenth of a cell in. */
+export function creatureCover(attacker: Box, target: Box, others: Box[], cell: number): 0 | 2 {
+  const inset = cell * 0.1
+  for (const o of others) {
+    const [c0, r0, c1, r1] = bounds(o, cell)
+    const rect: [number, number, number, number] = [c0 * cell + inset, r0 * cell + inset, (c1 + 1) * cell - inset, (r1 + 1) * cell - inset]
+    if (hits(attacker.x, attacker.y, target.x, target.y, rect)) return 2
+  }
+  return 0
+}

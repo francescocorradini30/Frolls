@@ -33,7 +33,7 @@ class LocalizedError(Exception):
         super().__init__(text.format(**params) if params else text)
 
     def localized(self, locale: str | None) -> str:
-        return tr(locale, self.text, **self.params)
+        return tr(locale, self.text, **{k: localize(v, locale) for k, v in self.params.items()})
 
 
 class Msg(str):

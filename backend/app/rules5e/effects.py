@@ -38,6 +38,8 @@ class Effect(BaseModel):
         default_factory=lambda: str(uuid.uuid4())
     )
     name: Annotated[str, Field(min_length=1, max_length=60)]
+    # Token that created it (the grappler, the caster): conditions filtered on their source.
+    source: Annotated[str, Field(max_length=36)] | None = None
     # Token that concentrates on it: if its concentration ends, so does the effect.
     concentration_of: Annotated[str, Field(max_length=36)] | None = None
     ending: Ending | None = None
@@ -191,6 +193,7 @@ def instantiate(
     return Effect(
         name=fill(defn.name, values)[:60],
         duration=fill(defn.duration, values)[:60],
+        source=source,
         concentration_of=source if defn.concentration and concentrating else None,
         ending=ending,
         modifiers=modifiers,
@@ -332,5 +335,3 @@ def concentration_dc(damage: int) -> int:
     return min(30, max(10, damage // 2))
 
 
-# Conditions that end concentration (Incapacitated, and those that include it).
-BREAKS_CONCENTRATION = {"incapacitated", "paralyzed", "petrified", "stunned", "unconscious", "dead"}

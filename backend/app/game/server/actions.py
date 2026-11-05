@@ -19,17 +19,15 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
-from app.i18n import L, freeze
+from app.i18n import L, freeze, status_name
 from app.models import ChatMessage, Event, MapObject, Player
+from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry, resolve
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Area, Attack, Sheet
-
-# Conditions that keep a creature from threatening or flanking anyone.
-INCAPACITATED = {"incapacitated", "paralyzed", "petrified", "stunned", "unconscious", "dead"}
 
 
 def _roll(formula: str) -> dict[str, Any]:
@@ -67,7 +65,8 @@ class ActionsMixin(ServerBase):
         return "party" if obj.props.get("controlled_by") or self._linked_pc(obj) else "hostile"
 
     def _active(self, obj: MapObject) -> bool:
-        return obj.kind == "token" and not (set(obj.props.get("statuses") or []) & INCAPACITATED)
+        """Can threaten or flank: a token that can take actions and reactions."""
+        return obj.kind == "token" and not self._cant(obj, "reactions")
 
     def _allies_and_threats(self, actor: MapObject) -> tuple[list[geometry.Box], bool]:
         """Boxes of the actor's allies on its page that can flank, and whether a hostile
@@ -90,6 +89,25 @@ class ActionsMixin(ServerBase):
             ):
                 threatened = True
         return allies, threatened
+
+    def _cover(self, actor: MapObject, target: MapObject, chosen: int) -> int:
+        """The target's cover: what the attacker chose, or Half Cover from a creature in
+        the way (option auto_cover), whichever is better."""
+        if not self.option_or("auto_cover", True) or chosen >= 5:
+            return chosen
+        others = [
+            self._box(o)
+            for o in self.objects.values()
+            if o.kind == "token"
+            and o.id not in (actor.id, target.id)
+            and o.page_id == target.page_id
+            and (o.layer == "objects" or (o.layer == "gm" and actor.layer == "gm"))
+            and "dead" not in (o.props.get("statuses") or [])
+        ]
+        auto = geometry.creature_cover(
+            self._box(actor), self._box(target), others, self._cell(actor)
+        )
+        return max(chosen, auto)
 
     # --- combat.act ------------------------------------------------------------
 
@@ -118,6 +136,13 @@ class ActionsMixin(ServerBase):
         actor, sheet = self._acting_token(player, msg.actor_id)
         if msg.hidden and not player.is_gm:
             raise GameError("only the GM can act in secret")
+        held = self._cant(actor, "actions")
+        if held and not player.is_gm:
+            raise GameError(
+                "{name} can't take actions: {condition}",
+                name=actor.props.get("name") or "Token",
+                condition=status_name(held) if held in cond5e.CONDITIONS else held,
+            )
         if msg.action.kind == "attack":
             attack = next((a for a in sheet.attacks if a.id == msg.action.id), None)
             if attack is None:
@@ -335,7 +360,7 @@ class ActionsMixin(ServerBase):
                 roll,
                 self._cell(actor),
                 mode,  # type: ignore[arg-type]
-                cover,
+                self._cover(actor, target, cover),
                 self.option_or("crit_rule", "double"),
                 self.option_or("flanking", "off"),
                 allies,
@@ -1044,7 +1069,9 @@ class ActionsMixin(ServerBase):
                 roll,
                 self._cell(target),
                 msg.mode if msg else "normal",
-                covers.get(target.id, 0),
+                self._cover(caster, target, covers.get(target.id, 0))
+                if caster
+                else covers.get(target.id, 0),
                 self.option_or("crit_rule", "double"),
                 "off",
                 allies,

@@ -23,6 +23,7 @@ from app.models import (
     MapObject,
     Player,
 )
+from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import modifiers as mods5e
@@ -324,12 +325,20 @@ class CombatMixin(ServerBase):
             [[L("Spell"), state["name"]], [L("Why"), why]],
         )
 
+    def _cant(self, obj: MapObject, what: str) -> str | None:
+        """What keeps a token from doing `what` (actions, reactions, concentrate…): one of
+        its conditions or effects, by name."""
+        statuses = obj.props.get("statuses") or []
+        mods = cond5e.sourced(statuses) + effects5e.sourced(self._effects(obj))
+        return mods5e.cant(mods, what)
+
     async def _check_concentration(self, obj: MapObject) -> None:
         """Incapacitated, unconscious or dead: no more concentration."""
         if obj.props.get("concentrating"):
-            breaking = set(obj.props.get("statuses") or []) & effects5e.BREAKS_CONCENTRATION
+            breaking = self._cant(obj, "concentrate")
             if breaking:
-                await self._end_concentration(obj, status_name(sorted(breaking)[0]))
+                name = status_name(breaking) if breaking in cond5e.CONDITIONS else breaking
+                await self._end_concentration(obj, name)
 
     async def _concentration_save(self, obj: MapObject, damage: int) -> None:
         """Damage to a concentrating creature: Constitution save or the concentration ends."""

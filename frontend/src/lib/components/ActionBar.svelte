@@ -106,12 +106,10 @@
   let actionsOpen = $state(false)
   let asBonus = $state(false)
 
-  /** Speed this turn: exhaustion −5 ft a level, grappled or restrained 0, each Dash adds it. */
+  /** Speed this turn: from the conditions and effects (data from the server), each Dash adds it. */
   const speed = $derived.by(() => {
-    if (!sheet) return 0
-    const statuses: string[] = token.props.statuses ?? []
-    if (statuses.includes('grappled') || statuses.includes('restrained')) return 0
-    const base = Math.max(0, sheet.speed - 5 * (sheet.exhaustion ?? 0))
+    void store.objectsVersion
+    const base = store.speedOf(token) ?? 0
     const dashes = Number(entry?.used?.dash ?? 0)
     return base * (1 + dashes)
   })

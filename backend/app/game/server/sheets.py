@@ -28,9 +28,10 @@ from app.models import (
     Player,
 )
 from app.rules5e import build as build5e
+from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
-from app.rules5e import inventory
+from app.rules5e import inventory, resolve
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -69,6 +70,12 @@ class SheetsMixin(ServerBase):
         gap_x = abs(a.x - b.x) - (a.width + b.width) / 2
         gap_y = abs(a.y - b.y) - (a.height + b.height) / 2
         return max(gap_x, gap_y) < cell / 2
+
+    def _side(self, obj: MapObject | None) -> rolls5e.Side:
+        """A token in a d20 test: its id and who gave it its conditions."""
+        if obj is None:
+            return rolls5e.Side()
+        return rolls5e.Side(obj.id, cond5e.sources_of(self._effects(obj)))
 
     @captured("sheet.roll", "rolled from a sheet")
     async def on_sheet_roll(self, conn: Connection, msg: p.SheetRoll) -> None:
@@ -163,7 +170,7 @@ class SheetsMixin(ServerBase):
                 label = attack.name
                 near = self._within_5ft(actor, target) if actor and target else True
                 ability = attack.ability if attack.ability in ABILITIES else None
-                roll_ = mods5e.attack_roll(ability, attack.melee, attack.ability == "spell")
+                roll_ = mods5e.attack_roll(ability, attack.melee, attack.ability == "spell", near)
                 own = effects5e.roll_mods(self._effects(actor), roll_)
                 against = mods5e.against_mods(effects5e.sourced(self._effects(target)), roll_)
                 test = rolls5e.d20_test(
@@ -175,6 +182,8 @@ class SheetsMixin(ServerBase):
                     near,
                     own.adv + against.adv,
                     own.dis + against.dis,
+                    roll=roll_,
+                    sides=(self._side(actor), self._side(target)),
                 )
                 bonus = sheet5e.attack_bonus(sheet, attack) + penalty + own.bonus + against.bonus
                 marker, result = inline(test.formula(bonus, own.dice + against.dice))
@@ -184,10 +193,14 @@ class SheetsMixin(ServerBase):
                     if target_sheet
                     else None
                 )
-                auto_crit = near and bool(target_conditions & set(rolls5e.AUTO_CRIT))
-                outcome = rolls5e.attack_outcome(
-                    rolls5e.natural(result), int(result["total"]), ac, auto_crit
+                auto_crit = rolls5e.auto_crit(
+                    target_conditions, effects5e.sourced(self._effects(target)), roll_
                 )
+                outcome = rolls5e.attack_outcome(
+                    rolls5e.natural(result), int(result["total"]), ac, bool(auto_crit)
+                )
+                if auto_crit and outcome == "critical hit":
+                    test.reasons.append(resolve.crit_reason(auto_crit))
                 if target_name:
                     vs = (
                         L("{name} vs AC {ac}", name=target_name, ac=ac)
@@ -340,6 +353,7 @@ class SheetsMixin(ServerBase):
         character = self._represented(obj)
         sheet = character.sheet if character else None
         mods = effects5e.sourced(effects5e.load(obj.props.get("effects")))
+        mods += cond5e.sourced(conditions)
         defenses = damage5e.Defenses(
             frozenset(sheet["resistances"] if sheet else ()) | mods5e.types_of(mods, "resist"),
             frozenset(sheet["immunities"] if sheet else ()) | mods5e.types_of(mods, "immune"),

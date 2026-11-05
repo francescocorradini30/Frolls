@@ -6,16 +6,17 @@ writes the outcome (hit points, effects) through its own helpers. Dice come from
 
 Order: range and cover → advantage/disadvantage (choice, conditions, effects, range, a
 hostile next to a ranged attacker, optional flanking) → attack roll against AC + cover +
-effects → critical hit on a natural roll in the crit range, or automatically on a hit from
-within 5 feet against a Paralyzed or Unconscious target → damage parts (doubled dice on a
-critical, or the "max + roll" house rule).
+effects → critical hit on a natural roll in the crit range, or automatically on a hit that
+an `auto_crit` block makes critical (Paralyzed or Unconscious within 5 feet) → damage
+parts (doubled dice on a critical, or the "max + roll" house rule).
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.i18n import L
+from app.i18n import L, status_name
+from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry
 from app.rules5e import modifiers as mods5e
@@ -130,9 +131,16 @@ def attack(
                 flank_bonus = 2
 
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
-    roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell")
+    roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near)
     own = effects5e.roll_mods(actor.effects, roll_)
     against = mods5e.against_mods(effects5e.sourced(target.effects), roll_)
+    me = rolls5e.Side(actor.id, cond5e.sources_of(actor.effects))
+    them = rolls5e.Side(target.id, cond5e.sources_of(target.effects))
+    held = mods5e.cant(cond5e.sourced(actor.conditions, me.sources, target.id), "attack", roll_)
+    if held:
+        warnings.append(
+            L("can't attack this target: {condition}", condition=status_name(held))
+        )
     test = rolls5e.d20_test(
         "attack",
         ctx.mode,
@@ -142,6 +150,8 @@ def attack(
         near,
         own.adv + against.adv + extra_adv,
         own.dis + against.dis + extra_dis,
+        roll=roll_,
+        sides=(me, them),
     )
     bonus = (
         sheet5e.attack_bonus(sheet, attack_)
@@ -152,9 +162,11 @@ def attack(
     )
     reasons = list(test.reasons)
     if flank_bonus:
-        reasons.append("+2: flanking")
+        reasons.append(L("+2: flanking"))
     if ctx.cover:
-        reasons.append(f"+{ctx.cover} AC: {'half' if ctx.cover == 2 else 'three-quarters'} cover")
+        reasons.append(
+            L("+2 AC: half cover") if ctx.cover == 2 else L("+5 AC: three-quarters cover")
+        )
     d20 = ctx.roll(test.formula(bonus, own.dice + against.dice))
     natural = rolls5e.natural(d20)
     total = int(d20["total"])
@@ -168,10 +180,10 @@ def attack(
     elif ac is None:
         outcome = "rolled"
     elif total >= ac:
-        auto = near and bool(target.conditions & set(rolls5e.AUTO_CRIT))
+        auto = rolls5e.auto_crit(target.conditions, effects5e.sourced(target.effects), roll_)
         outcome = "critical hit" if auto else "hit"
         if auto:
-            reasons.append(L("critical: the target is paralyzed or unconscious, within 5 ft"))
+            reasons.append(crit_reason(auto))
     else:
         outcome = "miss"
 
@@ -186,6 +198,12 @@ def attack(
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance
     )
+
+
+def crit_reason(source: str) -> str:
+    if source in cond5e.CONDITIONS:
+        return L("critical: the target is {condition}, within 5 ft", condition=status_name(source))
+    return L("critical: {source}", source=source)
 
 
 def roll_parts(

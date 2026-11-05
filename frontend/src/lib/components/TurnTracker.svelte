@@ -26,11 +26,11 @@
   const myTurn = $derived(order.length > 0 && (store.isGm || active.some((e) => canEdit(e.object_id))))
   const setup = $derived(round === 0 && order.length > 0)
 
-  /** Movement this turn against the speed on the sheet, in the game's units. */
+  /** Movement this turn against the speed (conditions and effects counted), in the game's units. */
   function movement(entry: TurnEntry): string | null {
     void store.objectsVersion
     const obj = entry.object_id ? store.objects.get(entry.object_id) : undefined
-    const speed = store.character(obj?.props.represents)?.sheet?.speed
+    const speed = store.speedOf(obj)
     const moved = entry.moved ?? 0
     if (speed === undefined && !moved) return null
     const metric = store.measurement === 'metric'

@@ -50,9 +50,9 @@ def adjust(
         amount //= 2
         notes.append(L("half on a successful save"))
     t = (damage_type or "").lower()
-    if t and t in defenses.immunities:
+    if t and (t in defenses.immunities or "all" in defenses.immunities):
         return 0, [*notes, L("immune to {type}", type=damage_name(t))]
-    if t and t in defenses.resistances:
+    if t and (t in defenses.resistances or "all" in defenses.resistances):
         amount //= 2
         notes.append(L("resistant to {type}", type=damage_name(t)))
     if t and t in defenses.vulnerabilities:

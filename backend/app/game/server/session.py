@@ -34,6 +34,7 @@ from app.models import (
     Page,
     Player,
 )
+from app.rules5e import conditions as cond5e
 
 
 class SessionMixin(ServerBase):
@@ -151,6 +152,7 @@ class SessionMixin(ServerBase):
                 "options": options.catalog(conn.locale),
                 "catalog_v": compendium.catalog_version(),
                 "homebrew": self._homebrew_for(player),
+                "conditions": cond5e.dump(),
             }
         )
         if resume:

@@ -1,4 +1,5 @@
 import type {
+  ConditionDef,
   Area,
   Claimable,
   Shown,
@@ -58,6 +59,7 @@ import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
 import { i18n, t } from '../i18n/index.svelte'
+import { modifiersOf, speed as speedAfter } from '../util/conditions'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -259,6 +261,8 @@ export class GameStore {
   private textsAsked = new Set<string>()
   /** The game's homebrew (the GM sees all of it). */
   homebrew = $state<HomebrewEntry[]>([])
+  /** The conditions as data (from the server). */
+  conditions = $state<ConditionDef[]>([])
   /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
   wizardFor = $state<string | null>(null)
   catalog = $state<CompendiumCatalog | null>(null)
@@ -343,6 +347,14 @@ export class GameStore {
 
   character(id: string | null | undefined): Character | undefined {
     return id ? this.characters.find((c) => c.id === id) : undefined
+  }
+
+  /** A token's walking speed after its conditions and effects (undefined: no sheet). */
+  speedOf(obj: MapObject | undefined): number | undefined {
+    const sheet = this.character(obj?.props.represents)?.sheet
+    if (!obj || !sheet) return undefined
+    const mods = modifiersOf(obj.props.statuses ?? [], obj.props.effects ?? [], sheet.exhaustion ?? 0, this.conditions)
+    return speedAfter(sheet.speed, mods)
   }
 
   /** Mirror of PLAYER_CHARACTER_FIELDS on the server: the GM edits everything. */
@@ -452,6 +464,7 @@ export class GameStore {
         this.catalogV = msg.catalog_v
         this.serverVersion = msg.version
         this.homebrew = msg.homebrew ?? []
+        this.conditions = msg.conditions ?? []
         this.game = msg.game
         this.emit('turn')
         this.players = msg.players

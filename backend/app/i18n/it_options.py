@@ -41,6 +41,11 @@ IT_OPTIONS: dict[str, str] = {
     # players_roll
     "Players roll their own saving throws": "I giocatori tirano i propri tiri salvezza",
     "On: a player whose character must save gets a Roll prompt, and the result applies when they click (the GM can roll the rest). Off, or when the player is offline: rolled for them like the monsters'. Monsters always roll at once.": "Acceso: un giocatore il cui personaggio deve fare un tiro salvezza riceve un bottone Tira, e il risultato si applica quando clicca (il GM può tirare per gli altri). Spento, o se il giocatore è offline: si tira per lui come per i mostri. I mostri tirano sempre subito.",
+    # auto_cover
+    "Cover from creatures in the way": "Copertura dalle creature in mezzo",
+    "On: a creature between the attacker and the target gives it Half Cover (+2 AC), "
+    "unless the attacker chose better cover by hand. Walls and objects stay by hand.": "Attiva: una creatura tra l'attaccante e il bersaglio gli dà mezza copertura (+2 CA), "
+    "a meno che l'attaccante non abbia scelto a mano una copertura migliore. Muri e oggetti restano a mano.",
     # flanking
     "Flanking": "Fiancheggiamento",
     "Optional rule: a melee attacker and an ally on opposite sides of an enemy flank it.": "Regola opzionale: un attaccante in mischia e un alleato sui lati opposti di un nemico lo fiancheggiano.",

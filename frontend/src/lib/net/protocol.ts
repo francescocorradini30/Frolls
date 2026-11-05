@@ -508,12 +508,20 @@ export interface Modifier {
     | 'damage_bonus'
     | 'damage_dice'
     | 'crit_range'
+    | 'auto_crit'
+    | 'speed_set'
+    | 'speed_bonus'
+    | 'cant'
   /** Empty lists match any roll; every attack tag must match. */
   filter: {
-    rolls: ('attack' | 'check' | 'save')[]
+    rolls: ('attack' | 'check' | 'save' | 'initiative')[]
     abilities: AbilityKey[]
     skills: string[]
     attacks: ('melee' | 'ranged' | 'weapon' | 'spell')[]
+    /** The other creature is within 5 feet (near) or farther (far). */
+    range?: '' | 'near' | 'far'
+    /** The other creature is (or isn't) whoever gave this modifier. */
+    other?: '' | 'source' | 'not_source'
   }
   value: number
   dice: string
@@ -521,6 +529,17 @@ export interface Modifier {
   types: string[]
   /** Applies to rolls made against the bearer. */
   against: boolean
+}
+
+/** Mirror of ConditionDef in backend/app/rules5e/conditions.py (sent in the welcome). */
+export interface ConditionDef {
+  key: string
+  name: string
+  /** Conditions it includes (Unconscious: Incapacitated and Prone). */
+  implies: string[]
+  modifiers: Modifier[]
+  /** Blocks whose value is multiplied by the level (Exhaustion). */
+  per_level: Modifier[]
 }
 
 /** Mirror of Trigger in backend/app/rules5e/modifiers.py. */
@@ -558,6 +577,8 @@ export interface EffectApply {
 export interface Effect {
   id: string
   name: string
+  /** Token that created it (the grappler, the caster). */
+  source?: string | null
   concentration_of: string | null
   ending: { when: 'start' | 'end'; of: string; rounds: number } | null
   duration: string
@@ -1178,6 +1199,8 @@ export type ServerMessage = { seq?: number } & (
       /** Version of GET /api/compendium/catalog (cache key). */
       catalog_v: string
       homebrew: HomebrewEntry[]
+      /** The conditions as data (speed, what a creature can still do). */
+      conditions: ConditionDef[]
     }
   | { type: 'page.snapshot'; page: Page; objects: MapObject[] }
   /** Answer to a resume: only the objects changed since, and the ids gone. */

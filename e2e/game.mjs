@@ -1145,6 +1145,11 @@ await pl.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', {
 await gm.waitForFunction(() => window.__store.objects.get('ab-g')?.props.bar1?.value === 40, null, { timeout: 4000 }).catch(() => {})
 check('Undo on the card gives the hit points back, for everyone', (await gobHp()) === 40)
 check('…and the card shows it was undone', await pl.waitForFunction(() => !!window.__store.chat.findLast((m) => m.roll?.card?.action === 'Battleaxe')?.roll.card.undone_by, null, { timeout: 3000 }).then(() => true, () => false))
+// Conditions are data from the server: Grappled sets the speed to 0 on the player's side too.
+const freeSpeed = await pl.evaluate(() => window.__store.speedOf(window.__store.objects.get('ab-h')))
+await gm.evaluate(() => window.__store.updateObjects([{ id: 'ab-h', props: { statuses: ['grappled'] } }]))
+const heldSpeed = await pl.waitForFunction(() => window.__store.speedOf(window.__store.objects.get('ab-h')) === 0, null, { timeout: 3000 }).then(() => 0, () => -1)
+check('a grappled token has speed 0 (conditions from the server)', freeSpeed > 0 && heldSpeed === 0, `${freeSpeed} -> ${heldSpeed}`)
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 

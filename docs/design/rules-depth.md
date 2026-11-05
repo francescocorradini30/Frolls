@@ -72,6 +72,26 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Not yet: homebrew overrides of SRD keys (stage 6), feature definitions from data files for
   every class feature (stages 4–5).
 
+- **Stage 3 (v0.6.0)**: conditions as data. `rules5e/conditions.py`: `ConditionDef` (key,
+  name, `implies`, `modifiers`, `per_level` for Exhaustion) for the 15 SRD 5.2 conditions
+  plus Dead; `expand()` (included conditions, minus condition immunities: Petrified →
+  Poisoned), `sourced()` names an included condition's blocks after the status on the token
+  (a stunned creature can't act because it is "stunned"), `sources_of(effects)` (who gave a
+  condition: the grappler, the charmer; `Effect.source`). New modifier kinds `auto_crit`,
+  `speed_set`, `speed_bonus`, `cant` (actions, bonus actions, reactions, concentrate,
+  attack); `Filter.range` near/far (Prone) and `Filter.other` source/not_source (Grappled,
+  Charmed); roll kind `initiative` (check filters match it). `rolls.d20_test` reads the
+  conditions from data; reasons are whole localized sentences. Server: `_cant()` (players
+  can't act while they can't take actions; concentration ends on anything that can't
+  concentrate; no reactions → no threat or flanking); Petrified resists all damage. Auto
+  cover (option `auto_cover`, on): another creature crossing the line between the two
+  centres gives Half Cover, better manual cover wins (`geometry.creature_cover` ↔
+  `canvas/rules.ts creatureCover`, shown in the target tag). The table goes to clients in
+  the welcome (`conditions`): speed in the action bar and tracker comes from it
+  (`util/conditions.ts`, `store.speedOf`). Charmed attacking the charmer is a card
+  warning, not a block. Not automatic: sight and hearing (Blinded/Deafened checks,
+  Frightened's line of sight), crawling, walls as cover.
+
 ## Stages
 
 | # | Stage | Content |
@@ -79,7 +99,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 0 | Fixes | Mode banner covering the HUD text; broken "edit damage" button on combat cards; Rage resistance not applied (proposed damage in GM-approval mode ignores defenses; check the whole path). |
 | 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
-| 3 | Conditions and attack context | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
+| 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
