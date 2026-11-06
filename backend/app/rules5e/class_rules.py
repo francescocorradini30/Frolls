@@ -210,6 +210,18 @@ RESOURCES: dict[str, ResourceRule] = {
         lambda c: 5 * c.lv("paladin"),
         feature="paladin_lay-on-hands",
     ),
+    "paladins_smite": ResourceRule(
+        "Paladin's Smite (free Divine Smite)",
+        lambda c: c.lv("paladin") >= 2,
+        lambda c: 1,
+        feature="paladin_paladins-smite",
+    ),
+    "tireless": ResourceRule(
+        "Tireless",
+        lambda c: c.lv("ranger") >= 10,
+        lambda c: max(1, c.mod("wis")),
+        feature="ranger_tireless",
+    ),
     "wild_shape": ResourceRule(
         "Wild Shape",
         lambda c: c.lv("druid") >= 2,
@@ -392,9 +404,47 @@ FEATURE_USES: dict[str, tuple[dict, str]] = {
     ),
 }
 
+# Paladin: Lay on Hands heals from its pool (the player picks how much); its 5-point cure of
+# Poisoned is one more use (FEATURE_EXTRAS).
+FEATURE_USES |= {
+    "paladin_lay-on-hands": (
+        {"kind": "heal", "pool": True, "cost": "bonus"},
+        "lay_on_hands",
+    ),
+    # Paladin's Smite: Divine Smite without a slot, once per Long Rest, offered on hits.
+    "paladin_paladins-smite": (
+        {"kind": "spell", "spell": "srd-2024_divine-smite", "cost": "bonus", "on": "hit"},
+        "paladins_smite",
+    ),
+    # Abjure Foes: Channel Divinity, creatures of your choice (up to your Charisma modifier)
+    # make a Wisdom save or are Frightened for 1 minute.
+    "paladin_abjure-foes": (
+        {"kind": "save", "save": "wis", "dc_ability": "cha", "cost": "action",
+         "effects": [{"to": "targets", "effect": {
+             "name": "Abjure Foes", "duration": "1 minute or until it takes damage",
+             "rounds": 10, "modifiers": [{"kind": "condition", "types": ["frightened"]}]}}]},
+        "channel_divinity",
+    ),
+    # Ranger: Favored Enemy casts Hunter's Mark without a slot.
+    "ranger_favored-enemy": (
+        {"kind": "spell", "spell": "srd-2024_hunters-mark", "cost": "bonus"},
+        "favored_enemy",
+    ),
+    # Tireless: Magic action, 1d8 + Wisdom temporary hit points.
+    "ranger_tireless": (
+        {"kind": "temp", "formula": "1d8+@wis", "cost": "action", "target": "self"},
+        "tireless",
+    ),
+}
+
 # Feature key without prefix -> more uses it gives, each one more feature on the sheet:
 # (name, Use dict, resource).
 FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
+    "paladin_lay-on-hands": [
+        ("Lay on Hands: cure poison",
+         {"kind": "cure", "types": ["poisoned"], "amount": 5, "cost": "bonus"},
+         "lay_on_hands"),
+    ],
     "monk_monks-focus": [
         ("Flurry of Blows",
          {"kind": "attacks", "formula": "2", "with_tag": "unarmed", "cost": "bonus"},
@@ -437,6 +487,41 @@ FEATURE_PASSIVES: dict[str, dict] = {
         "modifiers": [{"kind": "evasion", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
         "unless": ["incapacitated"],
     },
+    # Paladin auras: 10-foot Emanation (30 feet from level 18), off while Incapacitated.
+    "paladin_aura-of-protection": {
+        "name": "Aura of Protection",
+        "rounds": None,
+        "modifiers": [{"kind": "roll_bonus", "value": 1, "scale": "cha",
+                       "filter": {"rolls": ["save"]}}],
+        "vars": {"cha": {"of": "cha", "min": 1},
+                 "radius": {"of": "paladin", "steps": {6: 10, 18: 30}}},
+        "aura": {"radius_ft": 10, "scale": "radius"},
+        "unless": ["incapacitated"],
+    },
+    "paladin_aura-of-courage": {
+        "name": "Aura of Courage",
+        "rounds": None,
+        "modifiers": [{"kind": "condition_immunity", "types": ["frightened"]}],
+        "vars": {"radius": {"of": "paladin", "steps": {10: 10, 18: 30}}},
+        "aura": {"radius_ft": 10, "scale": "radius"},
+        "unless": ["incapacitated"],
+    },
+    # Radiant Strikes: +1d8 Radiant on hits with a melee weapon or an Unarmed Strike.
+    "paladin_radiant-strikes": {
+        "name": "Radiant Strikes",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "1d8", "types": ["radiant"],
+                       "filter": {"rolls": ["attack"], "attacks": ["melee"],
+                                  "any_attacks": ["weapon", "unarmed"]}}],
+    },
+    "paladin_oath-of-devotion_aura-of-devotion": {
+        "name": "Aura of Devotion",
+        "rounds": None,
+        "modifiers": [{"kind": "condition_immunity", "types": ["charmed"]}],
+        "vars": {"radius": {"of": "paladin", "steps": {7: 10, 18: 30}}},
+        "aura": {"radius_ft": 10, "scale": "radius"},
+        "unless": ["incapacitated"],
+    },
     "monk_evasion": {
         "name": "Evasion",
         "rounds": None,
@@ -444,6 +529,19 @@ FEATURE_PASSIVES: dict[str, dict] = {
         "unless": ["incapacitated"],
     },
 }
+
+# Spells always prepared, by class or subclass key (without prefix): {class level: names}.
+ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
+    "paladin": ("paladin", {2: ["Divine Smite"]}),
+    "ranger": ("ranger", {1: ["Hunter's Mark"]}),
+    "oath-of-devotion": ("paladin", {
+        3: ["Protection from Evil and Good", "Shield of Faith"],
+        5: ["Aid", "Zone of Truth"],
+        9: ["Beacon of Hope", "Dispel Magic"],
+        13: ["Freedom of Movement", "Guardian of Faith"],
+        17: ["Commune", "Flame Strike"],
+    }),
+}  # fmt: skip
 
 # --- Species lineages (the Open5e data has them only inside trait text) -----------------------
 # Lineage key -> (species, name, cantrips at 1, {level: spell}, notes).

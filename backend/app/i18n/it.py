@@ -196,4 +196,9 @@ IT: dict[str, str] = {
     "this feature can't be used here": "questo privilegio non si può usare qui",
     "{name} can't cast spells: {source}": "{name} non può lanciare incantesimi: {source}",
     "{name} can't take actions: {condition}": "{name} non può compiere azioni: {condition}",
+    "how many points of {name}?": "quanti punti di {name}?",
+    "{name} needs its spell on the sheet": "{name} richiede il suo incantesimo nella scheda",
+    "{name} is cast from a combat card, on a hit": (
+        "{name} si lancia da una carta di combattimento, dopo un colpo"
+    ),
 }

@@ -315,15 +315,20 @@ def conditions(mods: Sourced) -> set[str]:
 
 
 def damage_extra(
-    mods: Sourced, roll: Roll, damage_type: str, spent: frozenset[str] = frozenset()
+    mods: Sourced,
+    roll: Roll,
+    damage_type: str,
+    spent: frozenset[str] = frozenset(),
+    against: bool = False,
 ) -> list[tuple[str, str, str, str]]:
     """Extra damage parts of an attack: (formula, type, reason, once). Without `types` the
     part has the attack's own damage type. `once` is the source's name for a part that
-    comes once per turn (skipped if its name is in `spent`), else ""."""
+    comes once per turn (skipped if its name is in `spent`), else "". With `against`, the
+    target's modifiers on attacks against it (Hunter's Mark: from its source only)."""
     out = []
     used: set[str] = set()
     for name, m in mods:
-        if m.against or not m.filter.matches(roll):
+        if m.against != against or not m.filter.matches(roll):
             continue
         once = name if m.once else ""
         if once and (once in spent or once in used):

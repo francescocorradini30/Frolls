@@ -357,3 +357,145 @@ def test_deflect_attacks_reduces_slashing(client: TestClient, dice: FixedDice) -
         msg = attack_with(gm, "scim", actor="g", target="b")
         option_on(gm, msg, "b", "Deflect Attacks")
         assert hp_of() == hp  # 1d10 (10) + Dex + 3 > 8
+
+
+# --- Paladin and Ranger (stage 5a) -----------------------------------------------------------
+
+
+def undead() -> dict:
+    sheet = tough()
+    sheet["creature_type"] = "Undead"
+    return sheet
+
+
+def axe() -> str:
+    return next(a for a in Sheet.model_validate(server.characters["pc"].sheet).attacks
+                if a.name == "Greataxe").id  # fmt: skip
+
+
+def cast_on_hit(gm, msg: dict, name: str, slot: int) -> dict:
+    row = msg["roll"]["card"]["rows"][0]
+    option = next(o for o in row["options"] if o["name"] == name)
+    gm.send_json(
+        {"type": "combat.option", "card_id": msg["id"], "target_id": "g",
+         "feature_id": option["id"], "row": 0, "slot": slot}
+    )  # fmt: skip
+    return recv(gm, "chat.update")["message"]["roll"]["card"]["rows"][0]
+
+
+def slots_used(level: int = 1) -> int:
+    sheet = Sheet.model_validate(server.characters["pc"].sheet)
+    return sheet.spellcasting.slots[str(level)].used
+
+
+def test_divine_smite_joins_the_hit(client: TestClient, dice: FixedDice) -> None:
+    paladin = built("paladin", 2)
+    assert any(s.name == "Divine Smite" and s.always_prepared for s in
+               Sheet.model_validate(paladin).spells)  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        setup(gm, "paladin", 2, undead())
+        fight(gm)
+        msg = attack_with(gm, axe())
+        row = msg["roll"]["card"]["rows"][0]
+        names = {o["name"]: o for o in row["options"]}
+        assert names["Divine Smite"]["slots"] == [1]
+        assert names["Paladin's Smite"]["slots"] == [1]
+        updated = cast_on_hit(gm, msg, "Divine Smite", 1)
+        # 2d8 Radiant, and 1d8 more against an Undead.
+        assert [d["total"] for d in updated["damage"][-2:]] == [16, 8]
+        assert updated["taken"] == sum(d["total"] for d in updated["damage"])
+        assert "options" not in updated  # one smite per hit, and the bonus action is spent
+        assert slots_used() == 1
+        assert server.game.turn_order[0]["used"]["bonus_action"] is True
+
+
+def test_paladins_smite_is_free_once(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup(gm, "paladin", 2, tough())
+        msg = attack_with(gm, axe())
+        updated = cast_on_hit(gm, msg, "Paladin's Smite", 1)
+        assert updated["damage"][-1]["total"] == 16  # not an Undead: 2d8 only
+        assert slots_used() == 0 and resource_used("paladins_smite") == 1
+        row = attack_with(gm, axe())["roll"]["card"]["rows"][0]
+        assert [o["name"] for o in row["options"]] == ["Divine Smite"]
+
+
+def test_hunters_mark_from_favored_enemy(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e import effects as effects5e
+    from app.rules5e import modifiers as mods5e
+
+    ranger = built("ranger", 1)
+    with client.websocket_connect(WS) as gm:
+        setup(gm, "ranger", 1, tough())
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "feature", "id": feature(ranger, "Favored Enemy").id},
+             "targets": [{"id": "g"}]}
+        )  # fmt: skip
+        next_card(gm)
+        assert effect_names("g") == ["Hunter's Mark"]
+        assert resource_used("favored_enemy") == 1 and slots_used() == 0
+        assert server.objects["b"].props["concentrating"]["name"] == "Hunter's Mark"
+        card = attack_with(gm, axe())["roll"]["card"]
+        assert "+1d6 damage: Hunter's Mark" in card["reasons"]
+        # Only the ranger's hits.
+        roll = mods5e.attack_roll("str", True, False)
+        mark = effects5e.toward(server._effects(server.objects["g"]), "someone else")
+        assert mods5e.damage_extra(mark, roll, "slashing", against=True) == []
+
+
+def test_aura_of_protection_reaches_allies(client: TestClient) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup(gm, "paladin", 6)
+        cha = max(1, (Sheet.model_validate(server.characters["pc"].sheet).abilities.cha - 10) // 2)
+        create_character(gm, "pc2", name="Friend", sheet=built("fighter", 1))
+        page = server.objects["b"].page_id
+        gm.send_json(
+            {"type": "obj.create", "objects": [
+                {**token(page, "near", represents="pc2", name="Near"), "x": 35, "y": 175},
+                {**token(page, "far", represents="pc2", name="Far"), "x": 35, "y": 455},
+            ]}
+        )  # fmt: skip
+        recv(gm, "obj.upsert")
+
+        def bonus(token_id: str) -> int:
+            mods = server._modded(server.objects[token_id])
+            return sum(
+                m.value for e in mods if e.name == "Aura of Protection" for m in e.modifiers
+            )
+
+        assert bonus("b") == cha and bonus("near") == cha
+        assert bonus("far") == 0 and bonus("g") == 0  # too far, not an ally
+        gm.send_json(
+            {"type": "obj.update", "patches": [{"id": "b", "props": {"statuses": ["stunned"]}}]}
+        )
+        recv(gm, "obj.upsert")
+        assert bonus("near") == 0  # off while the paladin is Incapacitated
+
+
+def test_lay_on_hands_pool_and_cure(client: TestClient, dice: FixedDice) -> None:
+    paladin = built("paladin", 2)
+    with client.websocket_connect(WS) as gm:
+        setup(gm, "paladin", 2, tough())
+        hp = hp_of()
+        attack_with(gm, "scim", actor="g", target="b")
+        hurt = hp_of()
+        assert hurt < hp
+        lay = feature(paladin, "Lay On Hands").id
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b", "action": {"kind": "feature", "id": lay}}
+        )
+        assert "how many points" in recv(gm, "error")["detail"]
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b", "action": {"kind": "feature", "id": lay},
+             "targets": [{"id": "b"}], "amount": 3}
+        )  # fmt: skip
+        next_card(gm)
+        assert hp_of() == hurt + 3 and resource_used("lay_on_hands") == 3
+        gm.send_json(
+            {"type": "obj.update", "patches": [{"id": "b", "props": {"statuses": ["poisoned"]}}]}
+        )
+        recv(gm, "obj.upsert")
+        use(gm, "b", feature(paladin, "Lay on Hands: cure poison").id)
+        assert "poisoned" not in (server.objects["b"].props.get("statuses") or [])
+        assert resource_used("lay_on_hands") == 8

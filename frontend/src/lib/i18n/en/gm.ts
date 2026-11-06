@@ -37,6 +37,8 @@ export const gm = {
   'card.save': (p: { ability: string }) => `${p.ability} save`,
   'card.optionTitle': (p: { name: string }) => `${p.name}: roll the save again`,
   'card.hitOptionTitle': (p: { name: string }) => `${p.name}: use it on this hit`,
+  'card.castOnHit': (p: { name: string; slot: number }) => `${p.name} ${p.slot}`,
+  'card.castOnHitTitle': (p: { name: string; slot: number }) => `${p.name}: cast it on this hit with a level ${p.slot} slot (bonus action)`,
   'card.lrTitle': 'Legendary Resistance: the creature succeeds instead',
   'card.lr': (p: { n: number }) => `Resist (${p.n} left)`,
   'card.apply': 'Apply',

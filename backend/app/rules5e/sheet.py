@@ -64,6 +64,8 @@ class DamagePart(BaseModel):
 
     formula: Formula
     type: Text = ""
+    # Only against creatures of these types (Divine Smite: Fiends and Undead).
+    vs: Annotated[list[Text], Field(max_length=6)] = []
 
 
 class Area(BaseModel):
@@ -216,6 +218,10 @@ class SpellDef(BaseModel):
     range_ft: Feet | None = None
     area: Area | None = None
     extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
+    # "hit": cast right after hitting with an attack that matches `on_attack` (smites): its
+    # damage joins the hit's, its effects go on the creature hit (after its save, if any).
+    on: Literal["", "hit"] = ""
+    on_attack: Filter | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -282,10 +288,12 @@ class Use(BaseModel):
     # grant: more actions this turn (`grants`, Action Surge); reroll: the failed save again,
     # + `formula` (Indomitable); attacks: `formula` attacks with the bearer's attack tagged
     # `with_tag` (Flurry of Blows); standard: the standard `actions` at once (Patient
-    # Defense); halve / reduce: the damage of the hit, halved or minus `formula`.
+    # Defense); halve / reduce: the damage of the hit, halved or minus `formula`; spell:
+    # cast the sheet's `spell` without a slot (Favored Enemy; on a hit: Paladin's Smite);
+    # cure: end the `types` conditions of the target (Lay on Hands).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
-        "halve", "reduce",
+        "halve", "reduce", "spell", "cure",
     ]  # fmt: skip
     formula: Formula = ""
     damage_type: Text = ""
@@ -311,6 +319,11 @@ class Use(BaseModel):
     types: Annotated[list[Text], Field(max_length=13)] = []
     attack: Filter | None = None
     once: Literal["", "turn"] = ""
+    # Spell reference ("srd-2024_hunters-mark") for kind "spell".
+    spell: Key = ""
+    # The user chooses how much of the resource to spend, and that is the `formula` (Lay on
+    # Hands: hit points from the pool).
+    pool: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -506,9 +519,11 @@ class Sheet(BaseModel):
 
 
 def class_levels(sheet: Sheet) -> dict[str, int]:
-    """What effect variables are read from: class levels ("fighter") and "level"."""
+    """What effect variables are read from: class levels ("fighter"), "level" and the
+    ability modifiers ("cha")."""
     out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
     out["level"] = sheet.level
+    out |= {a: ability_mod(sheet, a) for a in ABILITIES}
     return out
 
 

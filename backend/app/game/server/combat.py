@@ -26,6 +26,7 @@ from app.models import (
 from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
+from app.rules5e import geometry
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -210,8 +211,32 @@ class CombatMixin(ServerBase):
         and what its features always do, without those its conditions switch off."""
         sheet = sheet or (self._sheet_for_token(obj) if obj else None)
         effects = [*self._effects(obj), *(sheet5e.passive_effects(sheet) if sheet else [])]
+        effects += self._auras(obj) if obj else []
         conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
         return [e for e in effects if not conditions & set(e.unless)]
+
+    def _auras(self, obj: MapObject) -> list[effects5e.Effect]:
+        """The auras of allied creatures that reach this one (Aura of Protection), while
+        they work on their bearers."""
+        out: list[effects5e.Effect] = []
+        side: str | None = None
+        for o in self.objects.values():
+            if o.id == obj.id or o.kind != "token" or o.page_id != obj.page_id:
+                continue
+            character = self.characters.get(o.props.get("represents") or "")
+            raw = (character.sheet or {}) if character else {}
+            if not any((f.get("passive") or {}).get("aura") for f in raw.get("features") or []):
+                continue
+            side = side or self.disposition(obj)
+            if self.disposition(o) != side:
+                continue
+            sheet = self._sheet_for_token(o)
+            conditions = set(cond5e.expand(o.props.get("statuses") or []))
+            gap = geometry.distance_ft(self._box(o), self._box(obj), self._cell(obj))
+            for e in sheet5e.passive_effects(sheet, o.id) if sheet else []:
+                if e.aura and gap <= e.aura.radius_ft and not conditions & set(e.unless):
+                    out.append(e.model_copy(update={"id": f"aura-{o.id}-{e.id}"}))
+        return out
 
     def _roll_save(
         self, obj: MapObject, ability: str, dc: int, mode: str = "normal", extra: int = 0
@@ -292,7 +317,11 @@ class CombatMixin(ServerBase):
         """Props patch: the new effects, and the statuses their conditions add or remove."""
         statuses = set(obj.props.get("statuses") or [])
         statuses -= effects5e.conditions(dropped) - effects5e.conditions(effects)
-        statuses |= effects5e.conditions(effects)
+        # Not the conditions it is immune to (its sheet, its features, an aura on it).
+        sheet = self._sheet_for_token(obj)
+        immune = {c.lower() for c in sheet.condition_immunities} if sheet else set()
+        immune |= mods5e.types_of(effects5e.sourced(self._modded(obj, sheet)), "condition_immunity")
+        statuses |= effects5e.conditions(effects) - immune
         return {"effects": effects5e.dump(effects), "statuses": sorted(statuses) or None}
 
     async def _drop_effects(self, ended: dict[str, list[str]], summary: str) -> None:

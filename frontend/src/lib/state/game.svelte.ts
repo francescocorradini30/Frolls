@@ -60,6 +60,7 @@ import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
 import { i18n, t } from '../i18n/index.svelte'
 import { modifiersOf, speed as speedAfter } from '../util/conditions'
+import { ui } from './ui.svelte'
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -116,6 +117,8 @@ export interface Targeting {
   allowNone?: boolean
   /** How many targets the spell allows (shown, never enforced: the GM decides). */
   max?: number
+  /** Points of a pool spent (Lay on Hands). */
+  amount?: number
   /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
    * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
   area?: Area & { fromCaster: boolean }
@@ -987,6 +990,7 @@ export class GameStore {
       reaction?: boolean
       point?: { x: number; y: number }
       dir?: number
+      amount?: number
     } = {},
   ): void {
     this.send({
@@ -1055,7 +1059,7 @@ export class GameStore {
     this.targeting = null
     this.emit('targeting')
     if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
-    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir })
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
@@ -1308,15 +1312,24 @@ export class GameStore {
   }
 
   /** Use an item or a feature: on yourself at once, otherwise pick the creature (Enter = yourself). */
-  startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string): void {
-    if (use.target === 'self' || use.kind === 'standard') return this.act(actorId, { kind, id }, [])
+  startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string, amount?: number): void {
+    if (use.pool && amount === undefined) {
+      // Lay on Hands: how many points first.
+      void ui.ask(t('store.howMany', { name: label })).then((v) => {
+        const n = Math.round(Number(v))
+        if (v !== null && n > 0) this.startUse(actorId, kind, id, use, label, n)
+      })
+      return
+    }
+    if (use.target === 'self' || use.kind === 'standard') return this.act(actorId, { kind, id }, [], { amount })
     this.startTargeting({
       actorId,
       action: { kind, id },
       label: t('store.useOn', { name: label }),
       multi: use.kind === 'save' || (use.kind === 'attacks' && Number(use.formula) > 1),
-      range: { reach: 5, normal: null, long: null },
+      range: use.kind === 'spell' ? { reach: null, normal: null, long: null } : { reach: 5, normal: null, long: null },
       allowNone: true,
+      amount,
     })
   }
 

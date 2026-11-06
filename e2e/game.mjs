@@ -1093,7 +1093,9 @@ await gm.evaluate((ariaId) => {
   s.send({ type: 'char.create', id: 'ab-hero', character: { name: 'Bree', player_id: ariaId, sheet: sheet('pc', { attacks: [{ id: 'axe', name: 'Battleaxe', damage: '1d8', damage_type: 'slashing' }],
     resources: [{ id: 'r-surge', name: 'Action Surge', max: 1, used: 0, reset: 'short' }],
     features: [{ id: 'surge', name: 'Action Surge', cost: 'other', resource_id: 'r-surge', use: { kind: 'grant', grants: { action: 1 }, cost: 'other', target: 'self' } },
-      { id: 'dodge', name: 'Uncanny Dodge', cost: 'reaction', use: { kind: 'halve', cost: 'reaction', on: 'hit_by' } }] }) } })
+      { id: 'dodge', name: 'Uncanny Dodge', cost: 'reaction', use: { kind: 'halve', cost: 'reaction', on: 'hit_by' } }],
+    spells: [{ id: 'smite', name: 'Divine Smite', level: 1, damage: '2d8', damage_type: 'radiant', upcast: '1d8', on: 'hit', casting_time: 'bonus' }],
+    spellcasting: { ability: 'cha', slots: { '1': { max: 2, used: 0 }, '2': { max: 1, used: 0 } } } }) } })
   s.send({ type: 'char.create', id: 'ab-gob', character: { name: 'Bar Goblin', sheet: sheet('npc', { ac: 5, hp: { current: 40, max: 40, temp: 0 },
     attacks: [{ id: 'claw', name: 'Claw', ability: 'none', to_hit: 30, damage: '4', damage_type: 'slashing', add_modifier: false }] }) } })
 }, ariaId)
@@ -1126,7 +1128,7 @@ const gobHp = () => gm.evaluate(() => window.__store.objects.get('ab-g')?.props.
 // The d20 is random: a miss (natural 1) becomes a hit through the GM's override.
 const missed = await gm.evaluate(() => {
   const m = window.__store.chat.findLast((x) => x.roll?.card?.action === 'Battleaxe')
-  if (m?.roll.card.rows[0]?.outcome !== 'miss') return false
+  if (!['miss', 'critical miss'].includes(m?.roll.card.rows[0]?.outcome)) return false
   window.__store.send({ type: 'combat.override', card_id: m.id, target_id: 'ab-g', flip: true })
   return true
 })
@@ -1164,6 +1166,26 @@ await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.
 check('Uncanny Dodge on the card halves the hit', (await breeHp()) === hpBefore - 2, `${hpBefore} → ${await breeHp()}`)
 await gm.evaluate((hp) => window.__store.applyHp(['ab-h'], 'healing', hp - window.__store.character('ab-hero').sheet.hp.current), hpBefore)
 await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.current === hp, hpBefore, { timeout: 3000 }).catch(() => {})
+// A spell cast on a hit: Bree hits the goblin and her player smites with a level 2 slot.
+let smiteCard = null
+for (let i = 0; i < 4 && !smiteCard; i++) {
+  const before = await pl.evaluate(() => window.__store.chat.length)
+  await gm.evaluate(() => window.__store.act('ab-h', { kind: 'attack', id: 'axe' }, ['ab-g']))
+  smiteCard = await pl.waitForFunction((n) => {
+    const m = window.__store.chat.slice(n).findLast((x) => x.roll?.card?.action === 'Battleaxe')
+    if (!m) return undefined
+    return m.roll.card.rows[0]?.options?.length ? m.id : -1
+  }, before, { timeout: 4000 }).then((h) => h.jsonValue(), () => null)
+  if (smiteCard === -1) smiteCard = null
+}
+const gobBefore = await gobHp()
+await pl.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', { name: 'Divine Smite 2' }).click({ timeout: 4000 }).catch(() => {})
+const smitten = await gm.waitForFunction((id) => {
+  const m = window.__store.chat.find((x) => x.id === id)
+  return (m?.roll?.card?.rows[0]?.notes ?? []).some((n) => n.includes('Divine Smite (level 2)'))
+}, smiteCard, { timeout: 4000 }).then(() => true, () => false)
+const slot2 = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.spellcasting.slots['2']?.used)
+check('Divine Smite from the card: slot spent, more damage on the hit', smitten && slot2 === 1 && (await gobHp()) < gobBefore, `${smitten} ${slot2} ${gobBefore} → ${await gobHp()}`)
 // Conditions are data from the server: Grappled sets the speed to 0 on the player's side too.
 const freeSpeed = await pl.evaluate(() => window.__store.speedOf(window.__store.objects.get('ab-h')))
 await gm.evaluate(() => window.__store.updateObjects([{ id: 'ab-h', props: { statuses: ['grappled'] } }]))

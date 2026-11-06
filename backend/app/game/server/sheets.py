@@ -174,7 +174,9 @@ class SheetsMixin(ServerBase):
                     ability, attack.melee, attack.ability == "spell", near, attack.tags
                 )
                 own = effects5e.roll_mods(self._modded(actor, sheet), roll_)
-                against = mods5e.against_mods(effects5e.sourced(self._modded(target)), roll_)
+                against = mods5e.against_mods(
+                    effects5e.toward(self._modded(target), actor.id if actor else None), roll_
+                )
                 test = rolls5e.d20_test(
                     "attack",
                     msg.mode,

@@ -85,7 +85,7 @@
 
   const slots = $derived.by<Slot[]>(() => {
     if (!sheet) return []
-    const spells = sheet.spells.filter((sp) => sp.prepared && (sp.damage || sp.effects?.length))
+    const spells = sheet.spells.filter((sp) => sp.prepared && sp.on !== 'hit' && (sp.damage || sp.effects?.length))
     const leveled = spells.filter((sp) => sp.level > 0).sort((a, b) => a.level - b.level)
     const cantrips = spells.filter((sp) => sp.level === 0)
     const multi: Slot[] = sheet.multiattack?.length
@@ -163,7 +163,8 @@
   }
 
   const allSpells = $derived(
-    (sheet?.spells ?? []).filter((sp) => sp.prepared || sp.level === 0).sort((a, b) => a.level - b.level),
+    // Smites are cast from the card of a hit.
+    (sheet?.spells ?? []).filter((sp) => (sp.prepared || sp.level === 0) && sp.on !== 'hit').sort((a, b) => a.level - b.level),
   )
   let spellsOpen = $state(false)
 

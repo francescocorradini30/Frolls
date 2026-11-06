@@ -127,6 +127,27 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   redirect, Uncanny Metabolism, Heightened Focus (three strikes), Stunning Strike's half Speed,
   bonus Dash/Disengage only with Cunning Action (anyone can pick "as bonus action").
 
+- **Stage 5a (v0.7.1)**: Paladin and Ranger. Spells cast on a hit: `SpellDef.on` "hit" +
+  `on_attack` filter (Divine Smite, Searing Smite, Shining Smite, Ensnaring Strike); the card
+  row of a hit offers them with the slot levels left (`options[].slots`, `combat.option.slot`),
+  the bonus action is spent, the damage joins the hit (dice doubled on a critical) and the
+  hit is dealt again from the hit points before it (`_deal_again`, shared with Uncanny Dodge),
+  then the save and the effects on the creature hit. `DamagePart.vs` (Divine Smite +1d8 against
+  Fiends and Undead, read from `creature_type`). Marks: modifiers with `against` and
+  `filter.other: source` add damage to their source's hits only (`effects5e.toward`, Hunter's
+  Mark, Hex). Auras: `EffectDef/Effect.aura` (radius, from a variable) on passives work on allies
+  within the radius (`_auras` in `_modded`): Aura of Protection (+Cha to saves, min 1, 30 ft at
+  18), Aura of Courage, Aura of Devotion; condition immunities from effects, passives and auras
+  keep effect conditions off (`_with_effects`). `LevelTable` of an ability ("cha"), without
+  steps, with `min`; a step at 0 counts for creators without that class. `Use.kind` "spell"
+  (Favored Enemy: Hunter's Mark without a slot; on a hit: Paladin's Smite), "cure" (Lay on
+  Hands: Poisoned for 5 points), `Use.pool` (Lay on Hands: the player picks the points,
+  `combat.act.amount`). `ALWAYS_SPELLS` (Divine Smite, Hunter's Mark, Oath of Devotion).
+  Radiant Strikes, Abjure Foes, Tireless. Slots: `_spend_slot` also spends the Pact Magic slot.
+  Importer `SPELL_FIXES` (smites, marks, Divine Favor as an effect on the caster). Not yet:
+  Hex's chosen ability, moving a mark, Relentless Hunter, Precise Hunter, Restoring Touch,
+  Sacred Weapon, Hunter's Prey, one Aura of Protection at a time (two paladins add up).
+
 ## Stages
 
 | # | Stage | Content |
@@ -136,7 +157,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
-| 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 5 | Class features II (5a Paladin, Ranger ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |

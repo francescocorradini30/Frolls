@@ -34,6 +34,15 @@ _OLD_FIELDS = (
 )  # fmt: skip
 
 
+class Aura(BaseModel):
+    """The effect also works on the bearer's allies within `radius_ft` (Aura of
+    Protection), while it works on the bearer."""
+
+    radius_ft: Annotated[int, Field(ge=5, le=300)] = 10
+    # In a definition: the radius comes from the variable of that name.
+    scale: Annotated[str, Field(max_length=30)] = ""
+
+
 class Effect(BaseModel):
     id: Annotated[str, Field(min_length=1, max_length=36)] = Field(
         default_factory=lambda: str(uuid.uuid4())
@@ -52,6 +61,7 @@ class Effect(BaseModel):
     unless: Annotated[list[Name], Field(max_length=10)] = []
     # Ends when the bearer gets one of these conditions (Rage: Incapacitated).
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
+    aura: Aura | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -121,15 +131,22 @@ REPEAT_WIS = {"on": "turn_end", "save": {"ability": "wis"}, "end_on_save": True}
 
 class LevelTable(BaseModel):
     """A number read from a table by level: `of` a class ("barbarian"), the character's
-    level ("level") or the slot the spell is cast with ("slot"). Below the first threshold: 0."""
+    level ("level"), the slot the spell is cast with ("slot") or an ability modifier
+    ("cha"). Below the first threshold: 0. Without `steps`, the number itself; at least
+    `min`."""
 
     of: Annotated[str, Field(min_length=1, max_length=30)]
-    steps: Annotated[dict[int, int], Field(max_length=20)]
+    steps: Annotated[dict[int, int], Field(max_length=20)] = {}
+    min: Annotated[int, Field(ge=-10, le=100)] | None = None
 
     def value(self, levels: dict[str, int]) -> int:
         lv = levels.get(self.of, 0)
-        reached = [k for k in self.steps if lv >= k]
-        return self.steps[max(reached)] if reached else 0
+        if not self.steps:
+            out = lv
+        else:
+            reached = [k for k in self.steps if lv >= k]
+            out = self.steps[max(reached)] if reached else 0
+        return out if self.min is None else max(self.min, out)
 
 
 class EffectDef(BaseModel):
@@ -151,6 +168,7 @@ class EffectDef(BaseModel):
     vars: Annotated[dict[str, LevelTable], Field(max_length=8)] = {}
     unless: Annotated[list[Name], Field(max_length=10)] = []
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
+    aura: Aura | None = None
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -162,9 +180,15 @@ def fill(text: str, values: dict[str, int]) -> str:
 
 def values_of(defn: EffectDef, levels: dict[str, int]) -> dict[str, int]:
     """The definition's variables for a creator with these levels (class keys, "level",
-    "slot"). A table whose level is unknown is left out: its placeholders and modifiers keep
-    the values written in the definition."""
-    return {k: t.value(levels) for k, t in defn.vars.items() if t.of in levels}
+    "slot", abilities). A table with a step at 0 also counts for a creator with a sheet
+    ("level" known) without that class (Hunter's Mark cast by a non-Ranger). A table whose
+    level is unknown is left out: its placeholders and modifiers keep the values written in
+    the definition."""
+    return {
+        k: t.value(levels)
+        for k, t in defn.vars.items()
+        if t.of in levels or ("level" in levels and 0 in t.steps)
+    }
 
 
 def instantiate(
@@ -207,6 +231,11 @@ def instantiate(
         triggers=triggers,
         unless=defn.unless,
         ends_if=defn.ends_if,
+        aura=defn.aura.model_copy(
+            update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
+        )
+        if defn.aura
+        else None,
     )
 
 
@@ -303,6 +332,15 @@ def dump(effects: list[Effect]) -> list[dict[str, Any]] | None:
 def sourced(effects: list[Effect]) -> mods5e.Sourced:
     """Every modifier of these effects, with the effect's name."""
     return [(e.name, m) for e in effects for m in e.modifiers]
+
+
+def toward(effects: list[Effect], other: str | None) -> mods5e.Sourced:
+    """Every modifier of these effects for a roll involving `other` (a token id): those
+    filtered on the effect's source (`other`: Hunter's Mark) only if `other` is it."""
+    return mods5e.for_other(
+        [(e.name, m, {e.source} if e.source else set()) for e in effects for m in e.modifiers],
+        other,
+    )
 
 
 def roll_mods(effects: list[Effect], roll: Roll) -> mods5e.RollMods:

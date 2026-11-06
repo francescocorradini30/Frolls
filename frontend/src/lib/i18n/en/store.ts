@@ -5,5 +5,6 @@ export const store = {
   'store.clickTarget': 'Click a target first',
   'store.catalogFailed': 'Could not load the classes and species',
   'store.useOn': (p: { name: string }) => `${p.name}: click the creature (Enter = yourself)`,
+  'store.howMany': (p: { name: string }) => `${p.name}: how many points?`,
   'store.newHandout': 'New handout',
 }

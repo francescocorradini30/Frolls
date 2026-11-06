@@ -254,7 +254,8 @@ export interface CardRow {
   lr?: number
   /** Features usable on the row: on a failed save (Indomitable), on a hit by the target
    *  (`by`, Uncanny Dodge) or by the attacker (Stunning Strike). */
-  options?: { id: string; name: string; by?: string; cost?: string }[]
+  // `slots`: a spell cast on the hit, with these slot levels (Divine Smite).
+  options?: { id: string; name: string; by?: string; cost?: string; slots?: number[] }[]
   /** Attack rows: the attack's tags (melee, finesse, unarmed…). */
   tags?: string[]
   /** Multiattack: which attack this row is. */
@@ -451,6 +452,8 @@ export type ActionCost = 'action' | 'bonus' | 'reaction' | 'legendary'
 export interface DamagePart {
   formula: string
   type: string
+  /** Only against creatures of these types (Divine Smite: Fiends and Undead). */
+  vs?: string[]
 }
 export interface Area {
   shape: 'sphere' | 'cylinder' | 'emanation' | 'cone' | 'cube' | 'line'
@@ -490,6 +493,8 @@ export interface SheetSpell {
   range_ft?: number | null
   area?: Area | null
   extra_damage?: DamagePart[]
+  /** "hit": cast right after a hit, from the combat card (smites). */
+  on?: '' | 'hit'
   ref?: string
   always_prepared?: boolean
   /** Where it comes from (class, lineage, feat key); "" = added by hand. */
@@ -664,8 +669,9 @@ export interface Sheet {
 export interface SheetUse {
   /** grant: more actions this turn (Action Surge); reroll: a failed save again (Indomitable);
    *  attacks: `formula` attacks with the attack tagged `with_tag` (Flurry of Blows); standard:
-   *  standard `actions` at once (Patient Defense); halve / reduce: the damage of a hit. */
-  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll' | 'attacks' | 'standard' | 'halve' | 'reduce'
+   *  standard `actions` at once (Patient Defense); halve / reduce: the damage of a hit;
+   *  spell: the sheet's `spell` without a slot (Favored Enemy); cure: end `types` conditions. */
+  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll' | 'attacks' | 'standard' | 'halve' | 'reduce' | 'spell' | 'cure'
   formula: string
   damage_type: string
   save: AbilityKey | null
@@ -685,6 +691,9 @@ export interface SheetUse {
   actions?: ('dash' | 'disengage' | 'dodge')[]
   types?: string[]
   once?: '' | 'turn'
+  spell?: string
+  /** The player picks how many points of the resource to spend (Lay on Hands). */
+  pool?: boolean
 }
 
 export interface SheetItem {
@@ -985,6 +994,7 @@ export type ClientMessage = { rid?: string } & (
       mode?: RollMode
       hidden?: boolean
       reaction?: boolean
+      amount?: number
     }
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
@@ -1020,7 +1030,7 @@ export type ClientMessage = { rid?: string } & (
       passive?: boolean
     }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
-  | { type: 'combat.option'; card_id: number; target_id: string; feature_id: string; row?: number }
+  | { type: 'combat.option'; card_id: number; target_id: string; feature_id: string; row?: number; slot?: number }
   | { type: 'combat.start'; token_ids: string[] }
   | { type: 'combat.apply_row'; card_id: number; target_id: string | null }
   | { type: 'combat.override'; card_id: number; target_id: string; damage?: number | null; flip?: boolean }

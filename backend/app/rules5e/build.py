@@ -388,16 +388,26 @@ def _spell_by_name(name: str) -> dict[str, Any] | None:
 
 
 def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
-    lineage = rules.LINEAGES.get(sheet.build.lineage)
-    if lineage is None:
-        return []
-    _, _, cantrips, by_level, _ = lineage
-    names = list(cantrips) + [n for lv, n in by_level.items() if level >= lv]
+    """Spells the character always has: from its lineage, its classes and subclasses."""
     out = []
-    for name in names:
-        entry = _spell_by_name(name)
-        if entry:
-            out.append(_spell_from(entry, sheet.build.lineage, True))
+    lineage = rules.LINEAGES.get(sheet.build.lineage)
+    if lineage is not None:
+        _, _, cantrips, by_level, _ = lineage
+        names = list(cantrips) + [n for lv, n in by_level.items() if level >= lv]
+        for name in names:
+            entry = _spell_by_name(name)
+            if entry:
+                out.append(_spell_from(entry, sheet.build.lineage, True))
+    for cl in sheet.build.classes:
+        for key in (short(cl.key), short(cl.subclass)):
+            cls, by_level = rules.ALWAYS_SPELLS.get(key, ("", {}))
+            if cls != short(cl.key):
+                continue
+            for lv, names in by_level.items():
+                for name in names if cl.level >= lv else []:
+                    entry = _spell_by_name(name)
+                    if entry and all(s.ref != entry["key"] for s in out):
+                        out.append(_spell_from(entry, key, True))
     return out
 
 

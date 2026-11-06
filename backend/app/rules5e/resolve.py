@@ -139,7 +139,9 @@ def attack(
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
     roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
     own = effects5e.roll_mods(actor.effects, roll_)
-    against = mods5e.against_mods(effects5e.sourced(target.effects), roll_)
+    # The target's effects on attacks against it; those of a mark only for its source.
+    toward = effects5e.toward(target.effects, actor.id)
+    against = mods5e.against_mods(toward, roll_)
     me = rolls5e.Side(actor.id, cond5e.sources_of(actor.effects))
     them = rolls5e.Side(target.id, cond5e.sources_of(target.effects))
     held = mods5e.cant(cond5e.sourced(actor.conditions, me.sources, target.id), "attack", roll_)
@@ -205,6 +207,8 @@ def attack(
         extra = mods5e.damage_extra(
             effects5e.sourced(actor.effects), rolled, attack_.damage_type, ctx.spent
         )
+        # Extra damage against the target: Hunter's Mark when whoever marked it hits it.
+        extra += mods5e.damage_extra(toward, rolled, attack_.damage_type, ctx.spent, True)
         if parts:
             parts = [*parts, *((formula, type_) for formula, type_, _, _ in extra)]
             reasons += [why for _, _, why, _ in extra]

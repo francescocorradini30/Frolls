@@ -51,6 +51,69 @@ SPELL_EFFECTS = {
     "Invisibility": ("targets", "invisibility"),
     "Shield": ("self", "shield"),
 }
+# On a hit with a melee weapon or an Unarmed Strike (the 2024 smites).
+MELEE_HIT = {"rolls": ["attack"], "attacks": ["melee"], "any_attacks": ["weapon", "unarmed"]}
+# Number of dice by slot level (1d6 per level: Searing Smite's burn).
+PER_SLOT = {"of": "slot", "steps": {n: n for n in range(1, 10)}}
+# What the Open5e data gets wrong or lacks for spells Frolls automates (fields of SpellDef):
+# smites are cast on a hit (`on`), marks add damage to their source's hits (`against` with
+# `other: source`), Divine Favor is an effect on the caster.
+SPELL_FIXES: dict[str, dict] = {
+    "Divine Smite": {
+        "on": "hit", "on_attack": MELEE_HIT, "range_ft": 0,
+        "extra_damage": [{"formula": "1d8", "type": "radiant", "vs": ["fiend", "undead"]}],
+    },
+    "Searing Smite": {
+        "on": "hit", "on_attack": MELEE_HIT, "save": None, "range_ft": 0,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Searing Smite", "duration": "1 minute", "rounds": 10,
+            "triggers": [
+                {"on": "turn_start", "damage": "{dice}d6", "damage_type": "fire"},
+                {"on": "turn_start", "save": {"ability": "con"}, "end_on_save": True},
+            ],
+            "vars": {"dice": PER_SLOT}}}],
+    },
+    "Shining Smite": {
+        "on": "hit", "on_attack": MELEE_HIT, "range_ft": 0,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Shining Smite", "duration": "1 minute", "rounds": 10, "concentration": True,
+            "modifiers": [{"kind": "advantage", "filter": {"rolls": ["attack"]}, "against": True},
+                          {"kind": "condition_immunity", "types": ["invisible"]}]}}],
+    },
+    "Ensnaring Strike": {
+        "on": "hit", "on_attack": {"rolls": ["attack"], "attacks": ["weapon"]},
+        "damage": "", "upcast": "", "half_on_save": False, "range_ft": 0,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Ensnaring Strike", "duration": "1 minute", "rounds": 10,
+            "concentration": True,
+            "modifiers": [{"kind": "condition", "types": ["restrained"]}],
+            "triggers": [{"on": "turn_start", "damage": "{dice}d6", "damage_type": "piercing"}],
+            "vars": {"dice": PER_SLOT}}}],
+    },
+    "Hunter's Mark": {
+        "attack": False, "damage": "", "damage_type": "",
+        "effects": [{"to": "targets", "effect": {
+            "name": "Hunter's Mark", "duration": "1 hour", "rounds": 600, "concentration": True,
+            "modifiers": [{"kind": "damage_dice", "dice": "1d{die}", "types": ["force"],
+                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}}],
+            # Foe Slayer (Ranger 20): a d10.
+            "vars": {"die": {"of": "ranger", "steps": {0: 6, 20: 10}}}}}],
+    },
+    "Hex": {
+        "attack": False, "damage": "", "damage_type": "",
+        "effects": [{"to": "targets", "effect": {
+            "name": "Hex", "duration": "1 hour", "rounds": 600, "concentration": True,
+            "modifiers": [{"kind": "damage_dice", "dice": "1d6", "types": ["necrotic"],
+                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}}]}}],
+    },
+    "Divine Favor": {
+        "damage": "", "range_ft": 0,
+        "effects": [{"to": "self", "effect": {
+            "name": "Divine Favor", "duration": "1 minute", "rounds": 10,
+            "modifiers": [{"kind": "damage_dice", "dice": "1d4", "types": ["radiant"],
+                           "filter": {"rolls": ["attack"], "attacks": ["weapon"]}}]}}],
+    },
+}  # fmt: skip
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 TARGET = r"(?:creatures?|targets?|humanoids?|beasts?|allies|ally|rays?|darts?|beams?)"
 UP_TO_RE = re.compile(rf"\bup to (one|two|three|four|five|six|\d+) (?:willing )?{TARGET}", re.I)
@@ -443,6 +506,7 @@ def spell(s: dict) -> dict:
         ),
     }
     data |= targets(s, data["area"] is not None)
+    data |= SPELL_FIXES.get(s["name"], {})
     return {
         "key": s["key"],
         "name": s["name"],

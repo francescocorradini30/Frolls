@@ -1028,6 +1028,8 @@ class CombatAct(_Msg):
     hidden: bool = False
     # Made with the reaction (opportunity attack).
     reaction: bool = False
+    # Points spent from a feature's pool (Lay on Hands).
+    amount: Annotated[int, Field(ge=1, le=999)] | None = None
 
 
 class CombatRoll(_Msg):
@@ -1071,13 +1073,16 @@ class CombatLegendaryResistance(_Msg):
 
 class CombatOption(_Msg):
     """A feature used on a card row: Indomitable on a failed saving throw, Uncanny Dodge or
-    Stunning Strike on a hit. `row`: which row (a card may hit the same target twice)."""
+    Stunning Strike on a hit, or a spell cast on a hit (Divine Smite). `row`: which row (a
+    card may hit the same target twice)."""
 
     type: Literal["combat.option"]
     card_id: Annotated[int, Field(ge=1)]
     target_id: Id
     feature_id: Annotated[str, Field(min_length=1, max_length=36)]
     row: Annotated[int, Field(ge=0, le=200)] | None = None
+    # Spell slot for a spell cast on the hit (Divine Smite).
+    slot: Annotated[int, Field(ge=1, le=9)] | None = None
 
 
 class CombatApplyRow(_Msg):

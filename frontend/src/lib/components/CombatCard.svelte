@@ -191,10 +191,19 @@
       {/if}
       {#if !undone && (r.outcome === 'hit' || r.outcome === 'critical hit') && r.options?.length}
         {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
-          <button class="lr" title={t('card.hitOptionTitle', { name: o.name })}
-            onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
-            >✦ {o.name}</button
-          >
+          {#if o.slots?.length}
+            {#each o.slots as slot (slot)}
+              <button class="lr" title={t('card.castOnHitTitle', { name: o.name, slot })}
+                onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i, slot })}
+                >✦ {o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
+              >
+            {/each}
+          {:else}
+            <button class="lr" title={t('card.hitOptionTitle', { name: o.name })}
+              onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
+              >✦ {o.name}</button
+            >
+          {/if}
         {/each}
       {/if}
       {#if store.isGm && !undone && r.outcome === 'failed' && r.lr}

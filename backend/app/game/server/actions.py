@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
+from app import compendium
 from app.db import session_scope
 from app.dice import DiceError
 from app.dice import roll as dice_roll
@@ -28,7 +29,7 @@ from app.rules5e import geometry, resolve
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
-from app.rules5e.sheet import Area, Attack, Sheet
+from app.rules5e.sheet import Area, Attack, Sheet, Spell
 
 
 def _roll(formula: str) -> dict[str, Any]:
@@ -204,11 +205,18 @@ class ActionsMixin(ServerBase):
             if feature is None or feature.use is None:
                 raise GameError("this feature can't be used from here")
             use, title, cost = feature.use, feature.name, feature.use.cost
+            spend = use.amount
+            if use.pool:
+                # Lay on Hands: the points the player picked are the formula.
+                if not msg.amount:
+                    raise GameError("how many points of {name}?", name=feature.name)
+                spend = msg.amount
+                use = use.model_copy(update={"formula": str(spend)})
             if feature.resource_id and use.consume:
                 res = next((r for r in data["resources"] if r["id"] == feature.resource_id), None)
-                if res is None or res["used"] + use.amount > res["max"]:
+                if res is None or res["used"] + spend > res["max"]:
                     raise GameError("no uses of {name} left", name=feature.name)
-                res["used"] += use.amount
+                res["used"] += spend
         await self._set_sheet(character, data, f"{character.name} used {title}")
         sheet = Sheet.model_validate(character.sheet)
         self.capture.summary = f"{name} uses {title}"
@@ -217,6 +225,16 @@ class ActionsMixin(ServerBase):
             targets = [actor]
         if use.on:
             raise GameError("{name} is used from a combat card", name=title)
+        if use.kind == "spell":
+            # Favored Enemy: the spell without a slot, with its own cost and card.
+            spell = self._sheet_spell(sheet, use.spell)
+            if spell is None:
+                raise GameError("{name} needs its spell on the sheet", name=title)
+            picked = [t for t, _ in self._targets(player, msg)]
+            await self._cast(
+                player, actor, character, sheet, spell, None, False, picked, msg, free=True
+            )
+            return
         await self._spend(actor, "reaction" if msg.reaction else cost, sheet)
         card = self._new_card(
             player, actor, "attack" if use.kind == "attacks" else "use", title, [], msg.hidden
@@ -250,6 +268,9 @@ class ActionsMixin(ServerBase):
                         effects5e.from_preset(what, actor.id, False, None), [actor], actor
                     )
                 card["rows"].append(_simple_row(self, actor, "affected", effect=STANDARD[what]))
+        elif use.kind == "cure":
+            for t in targets:
+                card["rows"].append(await self._cure(t, use.types, title))
         if use.kind == "grant":
             self._grant(actor, use.grants)
             card["rows"].append(
@@ -429,7 +450,7 @@ class ActionsMixin(ServerBase):
                 options = self._hit_options(actor, self.objects[target.id], row)
                 if options:
                     row["options"] = options
-                if any(o["by"] == target.id for o in options):
+                    # The hit can be dealt again from here (halved, or with a smite).
                     row["before"] = before
             rows.append(row)
         return rows, reasons, warnings
@@ -450,11 +471,15 @@ class ActionsMixin(ServerBase):
         return res is None or res.max - res.used >= (feature.use.amount if feature.use else 1)
 
     def _reaction_used(self, obj: MapObject) -> bool:
+        return self._turn_used(obj, "reaction")
+
+    def _turn_used(self, obj: MapObject, key: str) -> bool:
+        """Whether its reaction or bonus action ("bonus_action") is used, during combat."""
         assert self.game is not None
         if self.game.settings.get("round", 0) < 1:
             return False
         entry = next((e for e in self.game.turn_order if e.get("object_id") == obj.id), None)
-        return bool(entry and (entry.get("used") or {}).get("reaction"))
+        return bool(entry and (entry.get("used") or {}).get(key))
 
     def _hit_options(
         self, actor: MapObject, target: MapObject, row: dict[str, Any]
@@ -480,15 +505,38 @@ class ActionsMixin(ServerBase):
                     continue
                 out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost})
         asheet = self._sheet_for_token(actor)
+        if asheet is None:
+            return out
         spent = self._spent_once(actor)
         roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
-        for f in asheet.features if asheet else []:
+        bonus_used = self._turn_used(actor, "bonus_action")
+        for f in asheet.features:
             u = f.use
-            if u is None or u.on != "hit" or not self._has_uses(asheet, f):  # type: ignore[arg-type]
+            if u is None or u.on != "hit" or not self._has_uses(asheet, f):
                 continue
             if (u.once and f.name in spent) or (u.attack and not u.attack.matches(roll)):
                 continue
-            out.append({"id": f.id, "name": f.name, "by": actor.id, "cost": u.cost})
+            if u.cost == "bonus" and bonus_used:
+                continue
+            option = {"id": f.id, "name": f.name, "by": actor.id, "cost": u.cost}
+            if u.kind == "spell":
+                # Paladin's Smite: the spell without a slot, at its own level.
+                sp = self._sheet_spell(asheet, u.spell)
+                if sp is None or (sp.on_attack and not sp.on_attack.matches(roll)):
+                    continue
+                option["slots"] = [max(1, sp.level)]
+            out.append(option)
+        # Spells cast right after hitting (smites), with the slots left.
+        for sp in asheet.spells:
+            if sp.on != "hit" or not sp.prepared or bonus_used:
+                continue
+            if sp.on_attack and not sp.on_attack.matches(roll):
+                continue
+            slots = self._free_slots(asheet, sp.level) if sp.level else [0]
+            if slots:
+                out.append(
+                    {"id": sp.id, "name": sp.name, "by": actor.id, "cost": "bonus", "slots": slots}
+                )
         return out
 
     # --- Standard actions ------------------------------------------------------------
@@ -1085,6 +1133,12 @@ class ActionsMixin(ServerBase):
         feature = (
             next((f for f in sheet.features if f.id == msg.feature_id), None) if sheet else None
         )
+        spell = (
+            next((s for s in sheet.spells if s.id == msg.feature_id), None) if sheet else None
+        )
+        if option and user and target and sheet and option.get("slots") and (spell or feature):
+            await self._smite(player, msg, row, roll, card, rows, r, user, target, sheet, option)
+            return
         if user is None or target is None or sheet is None or feature is None or not feature.use:
             raise GameError("this feature can't be used here")
         if not permissions.controls(player, user):
@@ -1111,20 +1165,161 @@ class ActionsMixin(ServerBase):
                 raise GameError("this feature can't be used here")
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1
-        reaction = use.cost == "reaction"
-        r["options"] = [
-            o
-            for o in r.get("options") or []
-            if o["id"] != feature.id
-            and not (reaction and o["by"] == user.id and o.get("cost") == "reaction")
-        ]
-        if not r["options"]:
-            r.pop("options")
-        if not any(o["by"] == r.get("token_id") for o in r.get("options") or []):
-            r.pop("before", None)
+        self._used_option(r, feature.id, user.id, use.cost)
         r["notes"] = [*r.get("notes", []), note]
         card["notes"] = [*card.get("notes", []), *notes]
         await self._store_turned(row, roll, card, rows, seq)
+
+    @staticmethod
+    def _used_option(r: dict[str, Any], option_id: str, by: str, cost: str) -> None:
+        """Take an option off a card row once used, with the others of the same user that
+        need the reaction or bonus action it just spent."""
+        r["options"] = [
+            o
+            for o in r.get("options") or []
+            if o["id"] != option_id
+            and not (cost in ("reaction", "bonus") and o["by"] == by and o.get("cost") == cost)
+        ]
+        if not r["options"]:
+            r.pop("options")
+            r.pop("before", None)
+
+    async def _smite(
+        self,
+        player: Player,
+        msg: p.CombatOption,
+        row: ChatMessage,
+        roll: dict[str, Any],
+        card: dict[str, Any],
+        rows: list[dict[str, Any]],
+        r: dict[str, Any],
+        user: MapObject,
+        target: MapObject,
+        sheet: Sheet,
+        option: dict[str, Any],
+    ) -> None:
+        """A spell cast right after a hit (Divine Smite), with a slot or a feature's free
+        use (Paladin's Smite): its damage joins the hit's (dice doubled on a critical hit),
+        its effects go on the creature hit, after its saving throw if it has one."""
+        if not permissions.controls(player, user):
+            raise GameError(
+                "only who controls {name} can do that", name=user.props.get("name") or ""
+            )
+        character = self._represented(user)
+        feature = next((f for f in sheet.features if f.id == option["id"]), None)
+        spell = (
+            self._sheet_spell(sheet, feature.use.spell)
+            if feature and feature.use
+            else next((s for s in sheet.spells if s.id == option["id"]), None)
+        )
+        if spell is None or character is None:
+            raise GameError("this feature can't be used here")
+        slot = msg.slot or option["slots"][0]
+        if slot not in option["slots"]:
+            raise GameError("no level {slot} spell slots left", slot=slot)
+        name = user.props.get("name") or "Token"
+        summary = f"{name} casts {spell.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            held = self._cant(user, "cast")
+            if held and not player.is_gm:
+                raise GameError("{name} can't cast spells: {source}", name=name, source=held)
+            if feature is not None:
+                await self._spend_feature(user, feature, summary)
+            elif spell.level > 0:
+                await self._spend_slot(character, spell, slot)
+            sheet = self._sheet_for_token(user) or sheet
+            await self._spend(user, "bonus", sheet)
+            if spell.concentration:
+                await self._start_concentration(user, spell.name)
+            crit = r.get("outcome") == "critical hit"
+            tsheet = self._sheet_for_token(target)
+            kind = (tsheet.creature_type if tsheet else "").lower()
+            formulas = [(self._spell_damage(sheet, spell, slot), spell.damage_type)]
+            formulas += [
+                (x.formula, x.type)
+                for x in spell.extra_damage
+                if x.formula.strip() and (not x.vs or any(v.lower() in kind for v in x.vs))
+            ]
+            added = []
+            for formula, damage_type in formulas:
+                if not formula:
+                    continue
+                rule = self.option_or("crit_rule", "double")
+                f = rolls5e.critical(formula, rule) if crit else formula
+                result = _roll(f)
+                roll["inline"] = [*(roll.get("inline") or []), result]
+                added.append(
+                    {"roll": len(roll["inline"]) - 1, "formula": f, "type": damage_type or "",
+                     "total": max(0, int(result["total"]))}
+                )  # fmt: skip
+            r["damage"] = [*(r.get("damage") or []), *added]
+            if added:
+                await self._deal_again(target, r, summary)
+            dc = sheet5e.spell_dc(sheet) or 10
+            levels = self._levels(sheet, slot)
+            failed = True
+            note = L("{spell} (level {slot})", spell=spell.name, slot=slot)
+            if spell.save:
+                failed, text, result = self._roll_save(self.objects[target.id], spell.save, dc)
+                failed = not failed
+                if result is not None:
+                    roll["inline"] = [*(roll.get("inline") or []), result]
+                self._mark_did(user, "save")
+                note = L(
+                    "{spell} (level {slot}): save DC {dc}, {result}",
+                    spell=spell.name, slot=slot, dc=dc, result=text,
+                )  # fmt: skip
+            conc = spell.concentration
+            if failed:
+                for e in self._made(spell.effects, "targets", user, conc, dc, levels):
+                    effect = effects5e.Effect.model_validate(e)
+                    await self._add_effect(effect, [self.objects[target.id]], user)
+                    r["added"] = sorted(set(r.get("added") or []) | effects5e.conditions([effect]))
+            for e in self._made(spell.effects, "self", user, spell.concentration, dc, levels):
+                await self._add_effect(effects5e.Effect.model_validate(e), [user], user)
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        self._used_option(r, option["id"], user.id, "bonus")
+        # One smite per hit.
+        if "options" in r:
+            r["options"] = [o for o in r["options"] if not (o["by"] == user.id and o.get("slots"))]
+            if not r["options"]:
+                r.pop("options")
+                r.pop("before", None)
+        r["notes"] = [*r.get("notes", []), note]
+        card["notes"] = [*card.get("notes", []), *notes]
+        await self._store_turned(row, roll, card, rows, seq)
+
+    async def _deal_again(self, target: MapObject, r: dict[str, Any], summary: str) -> None:
+        """The damage of a card row dealt again from the hit points before the hit (its
+        parts changed after the hit), or the proposed damage changed if it waits."""
+        parts = [(int(d["total"]), str(d["type"])) for d in r.get("damage") or []]
+        crit = r.get("outcome") == "critical hit"
+        if "pending_apply" in r:
+            r["pending_apply"]["parts"] = [list(x) for x in parts]
+            health, defenses = self._health(target)
+            r["proposed"] = damage5e.apply_parts(health, parts, defenses, False, crit).taken
+            return
+        if "before" not in r:
+            return
+        before = r["before"]
+        await self._set_props(
+            {target.id: {"statuses": sorted(before["statuses"]) or None}}, "combat.option", summary
+        )
+        target = self.objects[target.id]
+        now, defenses = self._health(target)
+        current, maximum, temp = before["hp"]
+        successes, failures = before["saves"]
+        health = damage5e.Health(
+            current, maximum, temp, now.pc, successes, failures, frozenset(before["statuses"])
+        )
+        out = damage5e.apply_parts(health, parts, defenses, False, crit)
+        await self._write_health(target, out, summary)
+        r["taken"] = out.taken
+        r["added"] = sorted(out.added)
+        self._row_health(self.objects[target.id], r)
 
     async def _lessen_hit(
         self,
@@ -1149,34 +1344,15 @@ class ActionsMixin(ServerBase):
             cut = max(0, int(result["total"]))
         left = cut
         lessened = []
-        for amount, kind in parts:
-            off = min(amount, left)
+        for d in r.get("damage") or []:
+            off = min(int(d["total"]), left)
             left -= off
-            lessened.append((amount - off, kind))
-        crit = r.get("outcome") == "critical hit"
-        if "pending_apply" in r:
-            r["pending_apply"]["parts"] = [list(x) for x in lessened]
-            health, defenses = self._health(target)
-            r["proposed"] = damage5e.apply_parts(health, lessened, defenses, False, crit).taken
-        elif "before" in r:
-            before = r["before"]
-            await self._set_props(
-                {target.id: {"statuses": sorted(before["statuses"]) or None}},
-                "combat.option",
-                summary,
-            )
-            target = self.objects[target.id]
-            now, defenses = self._health(target)
-            current, maximum, temp = before["hp"]
-            successes, failures = before["saves"]
-            health = damage5e.Health(
-                current, maximum, temp, now.pc, successes, failures, frozenset(before["statuses"])
-            )
-            out = damage5e.apply_parts(health, lessened, defenses, False, crit)
-            await self._write_health(target, out, summary)
-            r["taken"] = out.taken
-            r["added"] = sorted(out.added)
-            self._row_health(self.objects[target.id], r)
+            lessened.append({**d, "total": int(d["total"]) - off})
+        # The damage shown stays as rolled; the hit is dealt again with what is left.
+        shown = r.get("damage")
+        r["damage"] = lessened
+        await self._deal_again(target, r, summary)
+        r["damage"] = shown
         if use.kind == "halve":
             return L("{feature}: damage halved", feature=feature.name)
         return L("{feature}: damage reduced by {amount}", feature=feature.name, amount=cut)
@@ -1288,9 +1464,11 @@ class ActionsMixin(ServerBase):
         ritual: bool,
         targets: list[MapObject],
         msg: p.CombatAct | None,
+        free: bool = False,
     ) -> None:
-        """Cast a spell: spend the slot, start concentration, then attack rolls, saving
-        throws, healing or an effect, applied at once; one card."""
+        """Cast a spell: spend the slot (not when `free`: a feature casts it), start
+        concentration, then attack rolls, saving throws, healing or an effect, applied at
+        once; one card."""
         assert self.capture is not None
         slot = spell.level if slot_level is None else slot_level
         name = caster.props.get("name") if caster else character.name
@@ -1298,19 +1476,10 @@ class ActionsMixin(ServerBase):
         if held and not player.is_gm:
             raise GameError("{name} can't cast spells: {source}", name=name, source=held)
         self.capture.summary = f"{name} casts {spell.name}"
-        if spell.level > 0 and not (ritual and spell.ritual):
-            if slot < spell.level:
-                raise GameError(
-                    "{name} needs a level {level} slot or higher",
-                    name=spell.name,
-                    level=spell.level,
-                )
-            data = _copy_sheet(character.sheet)
-            slots = data["spellcasting"]["slots"].get(str(slot))
-            if not slots or slots["used"] >= slots["max"]:
-                raise GameError("no level {slot} spell slots left", slot=slot)
-            slots["used"] += 1
-            await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
+        if spell.on == "hit":
+            raise GameError("{name} is cast from a combat card, on a hit", name=spell.name)
+        if spell.level > 0 and not (ritual and spell.ritual) and not free:
+            await self._spend_slot(character, spell, slot)
             sheet = Sheet.model_validate(character.sheet)
         if caster is not None:
             cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
@@ -1331,7 +1500,11 @@ class ActionsMixin(ServerBase):
         inline: list[dict[str, Any]] = []
         damage = self._spell_damage(sheet, spell, slot)
         parts = [(damage, spell.damage_type)] if damage else []
-        parts += [(p_.formula, p_.type) for p_ in spell.extra_damage if p_.formula.strip()]
+        parts += [
+            (p_.formula, p_.type)
+            for p_ in spell.extra_damage
+            if p_.formula.strip() and not p_.vs
+        ]
         dc = sheet5e.spell_dc(sheet) or 10
         levels = self._levels(sheet, slot)
         limit = spell.max_targets(slot, sheet.level if sheet.kind == "pc" else 0)
@@ -1398,6 +1571,71 @@ class ActionsMixin(ServerBase):
         speaker = caster.props.get("name") if caster else character.name
         await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
 
+    async def _spend_slot(self, character: Any, spell: Any, slot: int) -> None:
+        """Spend a spell slot of this level, or the Pact Magic slot if it is of this level
+        and there is no other."""
+        if slot < spell.level:
+            raise GameError(
+                "{name} needs a level {level} slot or higher", name=spell.name, level=spell.level
+            )
+        data = _copy_sheet(character.sheet)
+        casting = data["spellcasting"]
+        slots = casting["slots"].get(str(slot))
+        pact = casting.get("pact")
+        if slots and slots["used"] < slots["max"]:
+            slots["used"] += 1
+        elif pact and pact["level"] == slot and pact["used"] < pact["max"]:
+            pact["used"] += 1
+        else:
+            raise GameError("no level {slot} spell slots left", slot=slot)
+        await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
+
+    @staticmethod
+    def _free_slots(sheet: Sheet, level: int) -> list[int]:
+        """Slot levels it can cast a spell of this level with (Pact Magic included)."""
+        out = {
+            int(k)
+            for k, v in sheet.spellcasting.slots.items()
+            if int(k) >= level and v.used < v.max
+        }
+        pact = sheet.spellcasting.pact
+        if pact and pact.level >= level and pact.used < pact.max:
+            out.add(pact.level)
+        return sorted(out)
+
+    @staticmethod
+    def _sheet_spell(sheet: Sheet, ref: str) -> Spell | None:
+        """A spell of the sheet by reference, or the compendium's (Hunter's Mark)."""
+        found = next((s for s in sheet.spells if ref in (s.ref, s.id)), None)
+        if found is not None:
+            return found
+        entry = compendium.get("spell", ref)
+        if entry is None:
+            return None
+        return Spell.model_validate({**entry["spell"], "id": entry["key"][:36], "ref": ref})
+
+    async def _cure(self, target: MapObject, types: list[str], title: str) -> dict[str, Any]:
+        """End these conditions on a creature, and the effects that give them (Lay on
+        Hands: Poisoned). One card row."""
+        wanted = {t.lower() for t in types}
+        gone = [e.id for e in self._effects(target) if effects5e.conditions([e]) & wanted]
+        if gone:
+            await self._drop_effects({target.id: gone}, f"{title} on {target.props.get('name')}")
+        target = self.objects[target.id]
+        statuses = set(target.props.get("statuses") or [])
+        cured = sorted(statuses & wanted)
+        if cured:
+            await self._set_props(
+                {target.id: {"statuses": sorted(statuses - wanted) or None}},
+                "combat.act",
+                f"{title} on {target.props.get('name')}",
+            )
+        if not cured:
+            return _simple_row(self, target, "affected", effect=L("nothing to cure"))
+        names = ", ".join(status_name(c) for c in cured)
+        effect = L("cured: {conditions}", conditions=names)
+        return _simple_row(self, target, "affected", effect=effect)
+
     def _rolled_row(self, inline: list[dict[str, Any]], parts: list[tuple[str, str]]) -> dict:
         damage = []
         for formula, damage_type in parts:
@@ -1439,7 +1677,7 @@ class ActionsMixin(ServerBase):
             damage=damage,
             damage_type=spell.damage_type,
             add_modifier=False,
-            extra_damage=spell.extra_damage,
+            extra_damage=[p_ for p_ in spell.extra_damage if not p_.vs],
             reach=5 if feet is not None and feet <= 5 else None,
             range_normal=feet if feet and feet > 5 else None,
         )
