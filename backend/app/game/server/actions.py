@@ -168,7 +168,7 @@ class ActionsMixin(ServerBase):
             targets = [t for t, _ in self._targets(player, msg)]
             await self._cast(
                 player, actor, character, sheet, spell, msg.action.slot, False, targets, msg,
-                choice=msg.choice,
+                choice=msg.choice, metamagic=msg.metamagic, retype=msg.retype,
             )
         elif msg.action.kind in ("item", "feature"):
             await self._act_use(player, actor, sheet, msg)
@@ -186,6 +186,7 @@ class ActionsMixin(ServerBase):
             raise GameError("this token has no character sheet")
         data = _copy_sheet(character.sheet)
         name = actor.props.get("name") or character.name
+        feature: sheet5e.Feature | None = None
         if msg.action.kind == "item":
             item = next((i for i in sheet.inventory if i.id == msg.action.id), None)
             if item is None or item.use is None:
@@ -215,7 +216,7 @@ class ActionsMixin(ServerBase):
                     raise GameError("how many points of {name}?", name=feature.name)
                 spend = msg.amount
                 use = use.model_copy(update={"formula": str(spend)})
-            if feature.resource_id and use.consume:
+            if feature.resource_id and use.consume and use.kind != "convert":
                 res = next((r for r in data["resources"] if r["id"] == feature.resource_id), None)
                 if res is None or res["used"] + spend > res["max"]:
                     raise GameError("no uses of {name} left", name=feature.name)
@@ -226,6 +227,8 @@ class ActionsMixin(ServerBase):
         targets = [t for t, _ in self._targets(player, msg)]
         if use.target == "self" or not targets:
             targets = [actor]
+        if use.on == "cast":
+            raise GameError("{name} is picked when casting a spell", name=title)
         if use.on:
             raise GameError("{name} is used from a combat card", name=title)
         # Turn Undead: only creatures of these types.
@@ -251,6 +254,9 @@ class ActionsMixin(ServerBase):
             card["rows"].append(_simple_row(self, t, "affected", effect=L("not affected")))
         if use.kind == "recover":
             card["rows"].append(await self._recover(actor, character, use, sheet))
+        if use.kind == "convert" and feature is not None:
+            done = await self._convert(actor, character, use, feature, msg.amount)
+            card["rows"].append(_simple_row(self, actor, "affected", effect=done["effect"]))
         if use.kind == "attacks":
             attack = next((a for a in sheet.attacks if use.with_tag in a.tags), None)
             if attack is None:
@@ -482,6 +488,11 @@ class ActionsMixin(ServerBase):
                     row["options"] = options
                     # The hit can be dealt again from here (halved, or with a smite).
                     row["before"] = before
+            elif result.outcome == "miss":
+                options = self._miss_options(actor, row)
+                if options:
+                    row["options"] = options
+                    row["on_hit"] = [list(x) for x in result.hit_parts]
             rows.append(row)
         return rows, reasons, warnings
 
@@ -534,6 +545,7 @@ class ActionsMixin(ServerBase):
                 if u.types and not types & {t.lower() for t in u.types}:
                     continue
                 out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost})
+        out += self._near_hit_options(actor, target)
         asheet = self._sheet_for_token(actor)
         if asheet is None:
             return out
@@ -567,6 +579,36 @@ class ActionsMixin(ServerBase):
                 out.append(
                     {"id": sp.id, "name": sp.name, "by": actor.id, "cost": "bonus", "slots": slots}
                 )
+        return out
+
+    def _near_hit_options(self, actor: MapObject, target: MapObject) -> list[dict[str, Any]]:
+        """Reactions of other creatures to an enemy's hit within their range (Cutting
+        Words)."""
+        out: list[dict[str, Any]] = []
+        side: str | None = None
+        for o in self.objects.values():
+            if o.kind != "token" or o.id in (actor.id, target.id) or o.page_id != actor.page_id:
+                continue
+            character = self.characters.get(o.props.get("represents") or "")
+            raw = (character.sheet or {}) if character else {}
+            if not any(
+                (f.get("use") or {}).get("on") == "hit_near" for f in raw.get("features") or []
+            ):
+                continue
+            side = side or self.disposition(actor)
+            if self.disposition(o) == side or "dead" in (o.props.get("statuses") or []):
+                continue
+            if self._cant(o, "reactions") or self._reaction_used(o):
+                continue
+            sheet = self._sheet_for_token(o)
+            gap = geometry.distance_ft(self._box(o), self._box(actor), self._cell(actor))
+            for f in sheet.features if sheet else []:
+                u = f.use
+                if u is None or u.on != "hit_near" or not self._has_uses(sheet, f):  # type: ignore[arg-type]
+                    continue
+                if u.range_ft is not None and gap > u.range_ft:
+                    continue
+                out.append({"id": f.id, "name": f.name, "by": o.id, "cost": u.cost})
         return out
 
     # --- Standard actions ------------------------------------------------------------
@@ -859,13 +901,16 @@ class ActionsMixin(ServerBase):
         save: dict[str, Any],
         parts: list[tuple[str, str]],
         targets: list[MapObject],
+        meta: Any = None,
     ) -> None:
         """Roll the damage once, then each target's save: monsters (and players who don't
         roll their own) at once, the others as pending rows the player resolves."""
         assert self.capture is not None
         damage = []
-        for formula, damage_type in parts:
+        for i, (formula, damage_type) in enumerate(parts):
             result = _roll(formula)
+            if i == 0:
+                result = self._empower(result, meta)
             inline.append(result)
             damage.append(
                 {"roll": len(inline) - 1, "formula": formula, "type": damage_type,
@@ -884,7 +929,12 @@ class ActionsMixin(ServerBase):
                 "save": save["ability"],
                 "dc": save["dc"],
             }
-            if self._rolls_own_save(target):
+            if target.id in save.get("protected", []):
+                row["outcome"] = "saved"
+                row["notes"] = [
+                    L("{source}: succeeds, no damage", source=save.get("protected_by") or "")
+                ]
+            elif self._rolls_own_save(target):
                 row["outcome"] = "pending"
             else:
                 await self._resolve_save_row(card, inline, row, target, "normal")
@@ -908,9 +958,15 @@ class ActionsMixin(ServerBase):
         """Roll one target's save and apply the result: damage (half on a success, if the
         action says so) and the effect on a failure."""
         save = card["save"]
+        if target.id in save.get("disadvantage", []):
+            mode = "normal" if mode == "advantage" else "disadvantage"
+            row["notes"] = [
+                *row.get("notes", []),
+                L("disadvantage: {source}", source=save.get("disadvantage_by") or ""),
+            ]
         success, text, result = self._roll_save(target, save["ability"], save["dc"], mode)
         resist = self._legendary_resistance_left(target)
-        options = self._save_options(target) if not success else []
+        options = self._save_options(target, save["ability"]) if not success else []
         if not success and (resist or options):
             # The failure may still turn into a success: remember how things were.
             health, _ = self._health(target)
@@ -1063,9 +1119,9 @@ class ActionsMixin(ServerBase):
         r["notes"] = [*r.get("notes", []), L("Legendary Resistance: succeeds instead")]
         await self._store_turned(row, roll, card, rows, seq)
 
-    def _save_options(self, obj: MapObject) -> list[dict[str, Any]]:
+    def _save_options(self, obj: MapObject, ability: str | None = None) -> list[dict[str, Any]]:
         """Features the creature may use on a saving throw it failed (Indomitable), with
-        uses left."""
+        uses left, and its effects that add a die (Bardic Inspiration)."""
         sheet = self._sheet_for_token(obj)
         if sheet is None:
             return []
@@ -1073,7 +1129,7 @@ class ActionsMixin(ServerBase):
             {"id": f.id, "name": f.name}
             for f in sheet.features
             if f.use is not None and f.use.on == "save_failed" and self._has_uses(sheet, f)
-        ]
+        ] + self._boost_effects(obj, mods5e.Roll("save", ability))
 
     async def _spend_feature(self, obj: MapObject, feature: sheet5e.Feature, summary: str) -> None:
         """Spend the resource uses of a feature used from a card."""
@@ -1102,11 +1158,18 @@ class ActionsMixin(ServerBase):
         if first.get("outcome") in ("hit", "critical hit"):
             await self._hit_option(player, msg)
             return
+        if first.get("outcome") == "miss":
+            await self._miss_option(player, msg)
+            return
         row, roll, card, rows, r, target = await self._failed_save_row(msg.card_id, msg.target_id)
         if not permissions.controls(player, target):
             raise GameError("only who controls {name} can do that", name=r.get("name") or "")
-        if not any(o["id"] == msg.feature_id for o in r.get("options") or []):
+        option = next((o for o in r.get("options") or [] if o["id"] == msg.feature_id), None)
+        if option is None:
             raise GameError("this feature can't be used here")
+        if option.get("effect"):
+            await self._boost_save(row, roll, card, rows, r, target, option)
+            return
         sheet = self._sheet_for_token(target)
         character = self._represented(target)
         feature = (
@@ -1524,10 +1587,14 @@ class ActionsMixin(ServerBase):
         msg: p.CombatAct | None,
         free: bool = False,
         choice: str | None = None,
+        metamagic: list[str] | None = None,
+        retype: str | None = None,
     ) -> None:
         """Cast a spell: spend the slot (not when `free`: a feature casts it), start
         concentration, then attack rolls, saving throws, healing or an effect, applied at
-        once; one card. `choice`: what the caster picked for an effect that asks (Hex)."""
+        once; one card. `choice`: what the caster picked for an effect that asks (Hex);
+        `metamagic`: the caster's Metamagic options (feature ids), `retype` the damage type
+        Transmuted Spell changes to."""
         assert self.capture is not None
         slot = spell.level if slot_level is None else slot_level
         name = caster.props.get("name") if caster else character.name
@@ -1537,15 +1604,31 @@ class ActionsMixin(ServerBase):
         self.capture.summary = f"{name} casts {spell.name}"
         if spell.on == "hit":
             raise GameError("{name} is cast from a combat card, on a hit", name=spell.name)
+        meta = None
+        if metamagic:
+            meta = await self._metamagic(character, sheet, spell, metamagic, retype)
+            sheet = Sheet.model_validate(character.sheet)
+            if meta.retype:
+                spell = spell.model_copy(update={"damage_type": meta.retype})
         if spell.level > 0 and not (ritual and spell.ritual) and not free:
             await self._spend_slot(character, spell, slot)
             sheet = Sheet.model_validate(character.sheet)
         if caster is not None:
             cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
+            if meta and meta.cast_as:
+                cost = meta.cast_as
             if spell.casting_time != "long":
                 await self._spend(caster, "reaction" if msg and msg.reaction else cost, sheet)
             if spell.concentration:
                 await self._start_concentration(caster, spell.name)
+                if meta and meta.concentration_advantage:
+                    await self._add_effect(
+                        effects5e.instantiate(EXTENDED, caster.id, True, None).model_copy(
+                            update={"name": meta.sources["concentration"]}
+                        ),
+                        [caster],
+                        caster,
+                    )
         title = (
             L("{name} (cantrip)", name=spell.name)
             if spell.level == 0
@@ -1564,16 +1647,25 @@ class ActionsMixin(ServerBase):
             for p_ in spell.extra_damage
             if p_.formula.strip() and not p_.vs
         ]
+        info = self._spell_info(spell)
+        mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
         dc = sheet5e.spell_dc(sheet) or 10
+        raised, why = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
+        if raised and spell.save:
+            dc += raised
+            card["reasons"] = [L("+{n} spell save DC: {source}", n=raised, source=", ".join(why))]
+        if meta is not None:
+            card["notes"] = [L("Metamagic: {names}", names=", ".join(meta.names))]
         levels = self._levels(sheet, slot)
-        limit = spell.max_targets(slot, sheet.level if sheet.kind == "pc" else 0)
+        bonus = meta.level_bonus if meta else 0
+        limit = spell.max_targets(slot + bonus, sheet.level if sheet.kind == "pc" else 0)
         if limit and len(targets) > limit:
             card["warnings"] = [L("{name} targets up to {n} creatures", name=spell.name, n=limit)]
         made = self._made(
             spell.effects, "targets", caster, spell.concentration, dc, levels, choice
         )
-        info = self._spell_info(spell)
-        mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
+        if meta and meta.duration_mult > 1:
+            made = _longer(made, meta.duration_mult)
         potent = None
         if not spell.attack and not spell.heal and parts:
             # The caster's damage bonuses for this spell (Agonizing Blast, Empowered Evocation).
@@ -1584,7 +1676,7 @@ class ActionsMixin(ServerBase):
 
         if spell.attack:
             await self._spell_attacks(
-                card, inline, caster, sheet, spell, damage, targets, msg, made
+                card, inline, caster, sheet, spell, damage, targets, msg, made, meta
             )
         elif spell.save:
             if potent and not spell.half_on_save:
@@ -1600,7 +1692,19 @@ class ActionsMixin(ServerBase):
                 "source_id": caster.id if caster else None,
                 "name": spell.name,
             }
-            await self._save_rows(card, inline, save, parts if not spell.heal else [], targets)
+            if meta and meta.heighten and targets:
+                # Heightened Spell: the first target saves with Disadvantage.
+                save["disadvantage"] = [targets[0].id]
+                save["disadvantage_by"] = meta.sources["heighten"]
+            if meta and meta.protect and caster:
+                # Careful Spell: allies among the targets succeed.
+                side = self.disposition(caster)
+                allies = [t.id for t in targets if self.disposition(t) == side]
+                save["protected"] = allies[: meta.protect]
+                save["protected_by"] = meta.sources["protect"]
+            await self._save_rows(
+                card, inline, save, parts if not spell.heal else [], targets, meta
+            )
         elif spell.heal and damage:
             kind = "temp" if spell.heal == "temp" else "healing"
             heal_roll = mods5e.Roll(
@@ -1663,13 +1767,15 @@ class ActionsMixin(ServerBase):
                 self._row_health(caster, row)
                 card["rows"].append(row)
         elif damage:
-            card["rows"].append(self._rolled_row(inline, parts))
+            card["rows"].append(self._rolled_row(inline, parts, meta))
         if not spell.attack and not spell.save:
             await self._give_effects(card, made, targets, caster)
         if caster is not None:
             made = self._made(
                 spell.effects, "self", caster, spell.concentration, dc, levels, choice
             )
+            if meta and meta.duration_mult > 1:
+                made = _longer(made, meta.duration_mult)
             await self._give_effects(card, made, [caster], caster)
         if spell.duration:
             card["duration"] = (
@@ -1677,6 +1783,10 @@ class ActionsMixin(ServerBase):
                 if spell.concentration
                 else L(spell.duration)
             )
+            if meta and meta.duration_mult > 1:
+                card["duration"] = L("{duration}, doubled", duration=card["duration"])
+        if meta and meta.range_mult > 1:
+            card["notes"] = [*card.get("notes", []), L("range doubled")]
         if spell.description:
             card["text"] = spell.description
         if caster and msg:
@@ -1760,6 +1870,17 @@ class ActionsMixin(ServerBase):
         add up to the formula, highest first, none above `max_level` (Arcane Recovery)."""
         amount = int(_use_formula(use.formula, sheet, use.vars) or 0)
         data = _copy_sheet(character.sheet)
+        if use.resource:
+            # Sorcerous Restoration: uses of a resource back.
+            res = next((r for r in data["resources"] if r.get("source") == use.resource), None)
+            n = min(amount, res["used"]) if res else 0
+            if res and n:
+                res["used"] -= n
+                await self._set_sheet(character, data, f"{character.name} recovered {res['name']}")
+                effect = L("{n} {resource} back", n=n, resource=res["name"])
+            else:
+                effect = L("nothing to recover")
+            return _simple_row(self, actor, "affected", effect=effect)
         casting = data["spellcasting"]
         back: list[int] = []
         if use.slots == "pact":
@@ -1805,10 +1926,14 @@ class ActionsMixin(ServerBase):
         effect = L("cured: {conditions}", conditions=names)
         return _simple_row(self, target, "affected", effect=effect)
 
-    def _rolled_row(self, inline: list[dict[str, Any]], parts: list[tuple[str, str]]) -> dict:
+    def _rolled_row(
+        self, inline: list[dict[str, Any]], parts: list[tuple[str, str]], meta: Any = None
+    ) -> dict:
         damage = []
-        for formula, damage_type in parts:
+        for i, (formula, damage_type) in enumerate(parts):
             result = _roll(formula)
+            if i == 0:
+                result = self._empower(result, meta)
             inline.append(result)
             damage.append(
                 {"roll": len(inline) - 1, "formula": formula, "type": damage_type,
@@ -1833,6 +1958,7 @@ class ActionsMixin(ServerBase):
         targets: list[MapObject],
         msg: p.CombatAct | None,
         made: list[dict[str, Any]],
+        meta: Any = None,
     ) -> None:
         """One spell attack roll per target, as an attack: range, cover, conditions; the
         spell's effects on those it hits."""
@@ -1855,9 +1981,14 @@ class ActionsMixin(ServerBase):
         mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
         potent = mods5e.potent(mods, mods5e.Roll("attack", **info))
         allies, threatened = self._allies_and_threats(caster) if caster else ([], False)
+        empowered = [False]
 
         def roll(formula: str) -> dict[str, Any]:
             result = _roll(formula)
+            if meta is not None and meta.empower and not empowered[0] and "d20" not in formula:
+                # Empowered Spell: the first damage roll.
+                result = self._empower(result, meta)
+                empowered[0] = True
             inline.append(result)
             return result
 
@@ -1897,6 +2028,12 @@ class ActionsMixin(ServerBase):
                 if options:
                     row["options"] = options
                     row["before"] = before
+            elif result.outcome == "miss" and caster is not None and not potent:
+                options = self._miss_options(caster, row)
+                if options:
+                    row["options"] = options
+                    row["on_hit"] = [list(x) for x in result.hit_parts]
+                    row["on_hit_effects"] = made
             if potent and damage and result.outcome in ("miss", "critical miss"):
                 # Potent Cantrip: half the damage on a miss, nothing else.
                 missed = _roll(damage)
@@ -1917,7 +2054,7 @@ class ActionsMixin(ServerBase):
             card["rows"].append(row)
         card["reasons"] = reasons
         card["warnings"] = [*card.get("warnings", []), *warnings]
-        card["notes"] = self.capture.fold
+        card["notes"] = [*card.get("notes", []), *self.capture.fold]
         self.capture.fold = None
 
     @staticmethod
@@ -1928,7 +2065,13 @@ class ActionsMixin(ServerBase):
         school = spell.school
         if not school and ref:
             school = (compendium.get("spell", ref) or {}).get("school", "")
-        return {"spell": ref, "spell_level": spell.level, "school": school}
+        types = {spell.damage_type, *(x.type for x in spell.extra_damage)} - {""}
+        return {
+            "spell": ref,
+            "spell_level": spell.level,
+            "school": school,
+            "damage_types": frozenset(t.lower() for t in types),
+        }
 
     def _levels(self, sheet: Sheet | None, slot: int | None = None) -> dict[str, int]:
         """What effect variables are read from: class levels, character level, spell slot."""
@@ -2490,6 +2633,31 @@ STANDARD = {
     "shove": L("Shove"),
     "other": L("Other action"),
 }
+
+
+# Extended Spell: Advantage on saves to keep concentrating, while concentrating.
+EXTENDED = effects5e.EffectDef(
+    name="Extended Spell",
+    rounds=None,
+    concentration=True,
+    modifiers=[
+        mods5e.Modifier(
+            kind="advantage",
+            filter=mods5e.Filter(rolls=["save"], abilities=["con"], concentration=True),
+        )
+    ],
+)
+
+
+def _longer(made: list[dict[str, Any]], times: int) -> list[dict[str, Any]]:
+    """Effects that last `times` as long (Extended Spell)."""
+    out = []
+    for e in made:
+        ending = e.get("ending")
+        if ending and ending.get("rounds"):
+            e = {**e, "ending": {**ending, "rounds": min(1000, ending["rounds"] * times)}}
+        out.append(e)
+    return out
 
 
 def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> dict[str, Any]:

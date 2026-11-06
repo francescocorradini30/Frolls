@@ -47,6 +47,8 @@ import type {
   CombatPrompt,
   SheetAttack,
   SheetItem,
+  Metamagic,
+  Sheet,
   SheetSpell,
   SheetUse,
   EffectApply,
@@ -125,6 +127,9 @@ export interface Targeting {
   amount?: number
   /** Picked for an effect that asks (Hex: an ability). */
   choice?: string
+  /** Metamagic options picked for the spell (feature ids), the type Transmuted Spell picks. */
+  metamagic?: string[]
+  retype?: string
   /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
    * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
   area?: Area & { fromCaster: boolean }
@@ -998,6 +1003,8 @@ export class GameStore {
       dir?: number
       amount?: number
       choice?: string
+      metamagic?: string[]
+      retype?: string
     } = {},
   ): void {
     this.send({
@@ -1012,7 +1019,76 @@ export class GameStore {
       reaction: opts.reaction ?? false,
       amount: opts.amount,
       choice: opts.choice ?? null,
+      metamagic: opts.metamagic ?? [],
+      retype: opts.retype ?? null,
     })
+  }
+
+  /** Metamagic for a spell (Sorcerer): undefined when the caster has none that fits or no
+   *  points, null if the player cancels. */
+  async pickMetamagic(sheet: Sheet | null | undefined, sp: SheetSpell): Promise<{ ids: string[]; retype?: string } | null | undefined> {
+    if (!sheet) return undefined
+    const left = (id: string | null | undefined): number => {
+      const r = sheet.resources.find((x) => x.id === id)
+      return r ? r.max - r.used : Infinity
+    }
+    const fits = (m: Metamagic): boolean => {
+      const duration = (sp.duration ?? '').toLowerCase()
+      const ok: Record<string, boolean> = {
+        save: !!sp.save,
+        attack: !!sp.attack,
+        action: (sp.casting_time ?? 'action') === 'action',
+        damage: !!sp.damage || (sp.extra_damage ?? []).some((x) => x.formula),
+        duration: !!duration && !duration.includes('instant') && !duration.includes('round'),
+        more_targets: (sp.upcast_targets ?? 0) > 0,
+      }
+      return m.needs.every((n) => ok[n])
+    }
+    const options = sheet.features.filter((f) => f.use?.kind === 'metamagic' && f.use.metamagic && fits(f.use.metamagic) && f.use.amount <= left(f.resource_id))
+    if (!options.length) return undefined
+    const picked = await ui.choose(t('store.metamagicFor', { name: sp.name }), [
+      { value: '', label: t('store.noMetamagic') },
+      ...options.map((f) => ({ value: f.id, label: t('store.metamagicOption', { name: f.name, n: f.use?.amount ?? 1 }) })),
+    ])
+    if (picked === null) return null
+    if (!picked) return { ids: [] }
+    const retype = options.find((f) => f.id === picked)?.use?.metamagic?.retype ?? []
+    if (retype.length && retype.includes((sp.damage_type ?? '').toLowerCase())) {
+      const kind = await ui.choose(
+        t('store.pickDamageType', { name: sp.name }),
+        retype.map((k) => ({ value: k, label: damageType(k) })),
+      )
+      if (kind === null) return null
+      return { ids: [picked], retype: kind }
+    }
+    return { ids: [picked] }
+  }
+
+  /** A spell slot level for a feature that converts slots (Font of Magic): null if none. */
+  async pickSlot(sheet: Sheet | null | undefined, use: SheetUse, label: string): Promise<number | null> {
+    if (!sheet) return null
+    const slots = sheet.spellcasting.slots
+    const res = sheet.resources
+    let levels: { n: number; left: number }[]
+    if (use.into === 'slot') {
+      // Sorcery Points into a slot: a spent slot whose cost the points still cover.
+      const points = sheet.features.find((f) => f.use === use)?.resource_id
+      const pool = res.find((r) => r.id === points)
+      const free = pool ? pool.max - pool.used : 0
+      levels = Object.entries(use.costs ?? {})
+        .filter(([lv, cost]) => cost <= free && (slots[lv]?.used ?? 0) > 0)
+        .map(([lv]) => ({ n: Number(lv), left: (slots[lv]?.max ?? 0) - (slots[lv]?.used ?? 0) }))
+    } else {
+      levels = Object.entries(slots)
+        .filter(([, sl]) => sl.max - sl.used > 0)
+        .map(([lv, sl]) => ({ n: Number(lv), left: sl.max - sl.used }))
+    }
+    if (!levels.length) {
+      this.toast(t('store.noSlotFor', { name: label }), 'error')
+      return null
+    }
+    const v = await ui.choose(t('store.pickSlot', { name: label }), levels.map((l) => ({ value: String(l.n), label: t('store.slotLevel', l) })))
+    return v ? Number(v) : null
   }
 
   /** What to pick for effects that ask (Hex: an ability): undefined when none asks, null if
@@ -1079,7 +1155,7 @@ export class GameStore {
     this.targeting = null
     this.emit('targeting')
     if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
-    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount, choice: tg.choice })
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount, choice: tg.choice, metamagic: tg.metamagic, retype: tg.retype })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
@@ -1196,11 +1272,18 @@ export class GameStore {
   }
 
   /** Cast a spell from a sheet; targets: the sheet target, else the selected tokens. */
-  cast(characterId: string, spellId: string, slot: number | null, ritual = false, chosen?: string[], choice?: string): void {
-    const spell = this.character(characterId)?.sheet?.spells?.find((x) => x.id === spellId)
+  cast(characterId: string, spellId: string, slot: number | null, ritual = false, chosen?: string[], choice?: string, meta?: { ids: string[]; retype?: string }): void {
+    const sheet = this.character(characterId)?.sheet
+    const spell = sheet?.spells?.find((x) => x.id === spellId)
     if (spell && choice === undefined) {
       void this.pickChoice(spell.effects, spell.name).then((c) => {
         if (c !== null) this.cast(characterId, spellId, slot, ritual, chosen, c ?? '')
+      })
+      return
+    }
+    if (spell && meta === undefined) {
+      void this.pickMetamagic(sheet, spell).then((m) => {
+        if (m !== null) this.cast(characterId, spellId, slot, ritual, chosen, choice, m ?? { ids: [] })
       })
       return
     }
@@ -1210,7 +1293,7 @@ export class GameStore {
       : this.sheetTarget && this.objects.has(this.sheetTarget)
         ? [this.sheetTarget]
         : this.selection.filter((id) => id !== caster && this.objects.get(id)?.kind === 'token')
-    this.send({ type: 'sheet.cast', character_id: characterId, spell_id: spellId, slot, ritual, token_id: caster, target_ids: targets, choice: choice || null })
+    this.send({ type: 'sheet.cast', character_id: characterId, spell_id: spellId, slot, ritual, token_id: caster, target_ids: targets, choice: choice || null, metamagic: meta?.ids ?? [], retype: meta?.retype ?? null })
   }
 
   applyEffect(tokenIds: string[], preset: string, sourceId: string | null, dc: number | null, concentrate = true): void {
@@ -1322,15 +1405,21 @@ export class GameStore {
   }
 
   /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
-  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string): void {
+  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string, meta?: { ids: string[]; retype?: string }): void {
+    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
     if (choice === undefined) {
       void this.pickChoice(sp.effects, sp.name).then((c) => {
         if (c !== null) this.startSpell(actorId, sp, slot, c ?? '')
       })
       return
     }
+    if (meta === undefined) {
+      void this.pickMetamagic(sheet, sp).then((m) => {
+        if (m !== null) this.startSpell(actorId, sp, slot, choice, m ?? { ids: [] })
+      })
+      return
+    }
     const feet = sp.range_ft ?? null
-    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
     const max = maxTargets(sp, slot ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
     this.startTargeting({
       actorId,
@@ -1342,6 +1431,8 @@ export class GameStore {
       allowNone: !sp.attack,
       area: sp.area ? { ...sp.area, fromCaster: feet == null || feet <= 5 } : undefined,
       choice: choice || undefined,
+      metamagic: meta.ids.length ? meta.ids : undefined,
+      retype: meta.retype,
     })
   }
 
@@ -1362,7 +1453,15 @@ export class GameStore {
       })
       return
     }
-    const self = use.target === 'self' || ['standard', 'recover', 'grant'].includes(use.kind)
+    if (use.kind === 'convert' && amount === undefined) {
+      // Font of Magic: the spell slot level first.
+      const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+      void this.pickSlot(sheet, use, label).then((lv) => {
+        if (lv !== null) this.startUse(actorId, kind, id, use, label, lv, choice)
+      })
+      return
+    }
+    const self = use.target === 'self' || ['standard', 'recover', 'grant', 'convert'].includes(use.kind)
     if (self) return this.act(actorId, { kind, id }, [], { amount, choice: choice || undefined })
     this.startTargeting({
       actorId,

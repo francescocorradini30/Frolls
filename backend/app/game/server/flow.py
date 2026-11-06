@@ -143,6 +143,7 @@ class FlowMixin(ServerBase):
                     entry["value"] = str(shared[key])
                 else:
                     result = self._initiative_roll(t, surprised=bool(entry.get("surprised")))
+                    await self._on_initiative(t)
                     rolls.append(result)
                     rows.append([entry["name"], f"[[#{len(rolls) - 1}]]"])
                     entry["value"] = str(int(result["total"]))
@@ -183,6 +184,7 @@ class FlowMixin(ServerBase):
         if not self._controls_entry(player, entry):
             raise GameError("roll for a token you control")
         result = self._initiative_roll(obj, msg.mode, bool(entry.get("surprised")))
+        await self._on_initiative(obj)
         entry["value"], entry["awaiting"] = str(int(result["total"])), False
         round_ = self.game.settings.get("round", 0)
         await self._save_turns(

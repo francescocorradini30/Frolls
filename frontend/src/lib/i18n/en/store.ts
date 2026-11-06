@@ -9,4 +9,10 @@ export const store = {
   'store.pickAbility': (p: { name: string }) => `${p.name}: choose an ability`,
   'store.pickDamageType': (p: { name: string }) => `${p.name}: choose a damage type`,
   'store.newHandout': 'New handout',
+  'store.metamagicFor': (p: { name: string }) => `${p.name}: use Metamagic?`,
+  'store.noMetamagic': 'No Metamagic',
+  'store.metamagicOption': (p: { name: string; n: number }) => `${p.name} (${p.n} Sorcery Points)`,
+  'store.pickSlot': (p: { name: string }) => `${p.name}: which spell slot level?`,
+  'store.slotLevel': (p: { n: number; left: number }) => `Level ${p.n} (${p.left} left)`,
+  'store.noSlotFor': (p: { name: string }) => `${p.name}: no spell slot it can use`,
 }

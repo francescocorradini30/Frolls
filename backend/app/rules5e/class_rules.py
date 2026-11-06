@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.rules5e.data import SKILLS
+
 Reset = Literal["short", "long", "none"]
 
 
@@ -184,6 +186,12 @@ RESOURCES: dict[str, ResourceRule] = {
         lambda c: 2,
         feature="sorcerer_innate-sorcery",
     ),
+    "sorcerous_restoration": ResourceRule(
+        "Sorcerous Restoration",
+        lambda c: c.lv("sorcerer") >= 5,
+        lambda c: 1,
+        feature="sorcerer_sorcerous-restoration",
+    ),
     "second_wind": ResourceRule(
         "Second Wind",
         lambda c: c.lv("fighter") >= 1,
@@ -344,6 +352,11 @@ def speed_bonus(ctx: Ctx, armor: str | None, shield: bool) -> int:
     if ctx.lv("barbarian") >= 5 and armor != "heavy":
         bonus += 10
     return bonus
+
+
+def half_proficiency(ctx: Ctx) -> bool:
+    """Jack of All Trades: half the Proficiency Bonus on checks with unproficient skills."""
+    return ctx.lv("bard") >= 2
 
 
 def hp_bonus(ctx: Ctx) -> int:
@@ -725,6 +738,121 @@ FEATURE_PASSIVES: dict[str, dict] = {
 }
 
 
+# Sorcerer, Bard (stage 5c).
+_BARDIC_DIE = {"of": "bard", "steps": {1: 6, 5: 8, 10: 10, 15: 12}}
+# Innate Sorcery: 1 minute of +1 to the spell save DC and Advantage on spell attack rolls.
+_INNATE_SORCERY = {
+    "name": "Innate Sorcery", "duration": "1 minute", "rounds": 10,
+    "modifiers": [{"kind": "dc_bonus", "value": 1},
+                  {"kind": "advantage", "filter": {"rolls": ["attack"], "attacks": ["spell"]}}],
+}  # fmt: skip
+FEATURE_USES |= {
+    "sorcerer_innate-sorcery": (
+        {"kind": "effect", "cost": "bonus", "target": "self",
+         "effects": [{"to": "self", "effect": _INNATE_SORCERY}]},
+        "innate_sorcery",
+    ),
+    # Sorcery Incarnate: Innate Sorcery again for 2 Sorcery Points.
+    "sorcerer_sorcery-incarnate": (
+        {"kind": "effect", "cost": "bonus", "target": "self", "amount": 2,
+         "effects": [{"to": "self", "effect": _INNATE_SORCERY}]},
+        "sorcery_points",
+    ),
+    # Font of Magic: a spell slot into Sorcery Points equal to its level (no action).
+    "sorcerer_font-of-magic": (
+        {"kind": "convert", "into": "resource", "resource": "sorcery_points",
+         "formula": "{slot}", "cost": "other", "target": "self"},
+        "",
+    ),
+    # Sorcerous Restoration: up to half the Sorcerer level of Sorcery Points back.
+    "sorcerer_sorcerous-restoration": (
+        {"kind": "recover", "resource": "sorcery_points", "formula": "{n}", "cost": "other",
+         "target": "self",
+         "vars": {"n": {"of": "sorcerer", "steps": {5: 2, 6: 3, 8: 4, 10: 5, 12: 6, 14: 7,
+                                                     16: 8, 18: 9, 20: 10}}}},
+        "sorcerous_restoration",
+    ),
+    # Bard: Font of Inspiration turns a spell slot into a use of Bardic Inspiration.
+    "bard_font-of-inspiration": (
+        {"kind": "convert", "into": "resource", "resource": "bardic_inspiration",
+         "formula": "1", "cost": "other", "target": "self"},
+        "",
+    ),
+    # Cutting Words: a reaction when an enemy within 60 feet hits: the Bardic Inspiration
+    # die off the damage.
+    "college-of-lore_cutting-words": (
+        {"kind": "reduce", "formula": "1d{die}", "vars": {"die": _BARDIC_DIE},
+         "cost": "reaction", "on": "hit_near", "range_ft": 60},
+        "bardic_inspiration",
+    ),
+    # Peerless Skill: the Bardic Inspiration die added to a missed attack roll.
+    "college-of-lore_peerless-skill": (
+        {"kind": "boost", "formula": "1d{die}", "vars": {"die": _BARDIC_DIE}, "on": "miss",
+         "cost": "other"},
+        "bardic_inspiration",
+    ),
+}  # fmt: skip
+
+# Metamagic options (option key without prefix -> Sorcery Points, what it does).
+METAMAGIC: dict[str, tuple[int, dict]] = {
+    "sorcerer_careful-spell": (1, {"needs": ["save"], "protect": True}),
+    "sorcerer_distant-spell": (1, {"range_mult": 2}),
+    "sorcerer_empowered-spell": (1, {"needs": ["damage"], "reroll_damage": True,
+                                     "combines": True}),
+    "sorcerer_extended-spell": (1, {"needs": ["duration"], "duration_mult": 2,
+                                    "concentration_advantage": True}),
+    "sorcerer_heightened-spell": (2, {"needs": ["save"], "save_disadvantage": True}),
+    "sorcerer_quickened-spell": (2, {"needs": ["action"], "cast_as": "bonus"}),
+    "sorcerer_subtle-spell": (1, {}),
+    "sorcerer_transmuted-spell": (1, {"needs": ["damage"], "retype": [
+        "acid", "cold", "fire", "lightning", "poison", "thunder"]}),
+    "sorcerer_twinned-spell": (1, {"needs": ["more_targets"], "level_bonus": 1}),
+}  # fmt: skip
+FEATURE_USES |= {
+    key: ({"kind": "metamagic", "on": "cast", "cost": "other", "amount": points,
+           "metamagic": meta}, "sorcery_points")
+    for key, (points, meta) in METAMAGIC.items()
+} | {
+    # Seeking Spell: a missed spell attack roll rolled again, from the card.
+    "sorcerer_seeking-spell": (
+        {"kind": "reroll", "on": "miss", "cost": "other", "attack": {"attacks": ["spell"]}},
+        "sorcery_points",
+    ),
+}  # fmt: skip
+
+FEATURE_EXTRAS |= {
+    # Font of Magic: Sorcery Points into a spell slot (level 5 at most), a Bonus Action.
+    "sorcerer_font-of-magic": [
+        ("Create spell slot",
+         {"kind": "convert", "into": "slot", "costs": {"1": 2, "2": 3, "3": 5, "4": 6, "5": 7},
+          "cost": "bonus", "target": "self"},
+         "sorcery_points"),
+    ],
+}  # fmt: skip
+
+# Draconic Sorcery: Elemental Affinity, one option per damage type.
+ELEMENTAL_AFFINITY = ("acid", "cold", "fire", "lightning", "poison")
+FEATURE_PASSIVES |= {
+    f"sorcerer_elemental-affinity-{t}": {
+        "name": f"Elemental Affinity ({t.title()})",
+        "rounds": None,
+        "modifiers": [{"kind": "resist", "types": [t]},
+                      {"kind": "damage_bonus", "value": 1, "scale": "cha",
+                       "filter": {"damage_types": [t],
+                                  "spell_levels": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}}],
+        "vars": {"cha": {"of": "cha"}},
+    }
+    for t in ELEMENTAL_AFFINITY
+}  # fmt: skip
+FEATURE_PASSIVES |= {
+    # Superior Inspiration: rolling Initiative brings Bardic Inspiration back up to two uses.
+    "bard_superior-inspiration": {
+        "name": "Superior Inspiration",
+        "rounds": None,
+        "triggers": [{"on": "initiative", "regain": "bardic_inspiration", "up_to": 2}],
+    },
+}
+
 # --- Class choices beyond the SRD table (options that give features) ---------------------------
 @dataclass(frozen=True)
 class OptionRule:
@@ -750,7 +878,14 @@ class ChoiceRule:
     from_list: str = ""
     count: int = 1
     count_column: str = ""
+    # Count by class level (Metamagic: 2, 4 at 10, 6 at 17).
+    counts: dict[int, int] = field(default_factory=dict)
     skills: tuple[str, ...] = ()
+    # `skills` give proficiency (id "<class>:<id>", which ends with ":skills"), not
+    # Expertise.
+    proficiency: bool = False
+    # Only with this subclass (key without prefix).
+    subclass: str = ""
     # Picked first by the quick build.
     recommended: tuple[str, ...] = ()
 
@@ -791,6 +926,29 @@ CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
                                 "srd-2024_warlock_fiendish-vigor",
                                 "srd-2024_warlock_repelling-blast")),
     ],
+    "sorcerer": [
+        ChoiceRule("metamagic", "Metamagic", 2, from_list="metamagic-options",
+                   counts={2: 2, 10: 4, 17: 6},
+                   recommended=("srd-2024_sorcerer_quickened-spell",
+                                "srd-2024_sorcerer_twinned-spell",
+                                "srd-2024_sorcerer_heightened-spell",
+                                "srd-2024_sorcerer_careful-spell",
+                                "srd-2024_sorcerer_empowered-spell",
+                                "srd-2024_sorcerer_extended-spell")),
+        ChoiceRule("affinity", "Elemental Affinity", 6, tuple(
+            OptionRule(f"srd-2024_sorcerer_elemental-affinity-{t}",
+                       f"Elemental Affinity ({t.title()})",
+                       f"Resistance to {t.title()}, + Charisma to {t.title()} spell damage",
+                       f"You have Resistance to {t.title()} damage, and when you cast a spell "
+                       f"that deals {t.title()} damage, you can add your Charisma modifier to "
+                       "one damage roll of that spell.")
+            for t in ELEMENTAL_AFFINITY
+        ), subclass="draconic-sorcery", recommended=("srd-2024_sorcerer_elemental-affinity-fire",)),
+    ],
+    "bard": [
+        ChoiceRule("lore:skills", "Bonus Proficiencies (College of Lore)", 3,
+                   skills=tuple(SKILLS), count=3, proficiency=True, subclass="college-of-lore"),
+    ],
     "wizard": [
         ChoiceRule("scholar", "Scholar (Expertise)", 2,
                    skills=("arcana", "history", "investigation", "medicine", "nature",
@@ -807,6 +965,7 @@ EXTRA_CANTRIP_OPTIONS = {"srd-2024_cleric_thaumaturge"}
 ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
     "paladin": ("paladin", {2: ["Divine Smite"]}),
     "ranger": ("ranger", {1: ["Hunter's Mark"]}),
+    "bard": ("bard", {20: ["Power Word Heal", "Power Word Kill"]}),
     "oath-of-devotion": ("paladin", {
         3: ["Protection from Evil and Good", "Shield of Faith"],
         5: ["Aid", "Zone of Truth"],

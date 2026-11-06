@@ -71,6 +71,11 @@ ModKind = Literal[
     # A cantrip that misses, or whose save succeeds, still deals half its damage and nothing
     # else (Potent Cantrip).
     "potent",
+    # The bearer's spell save DC + value (Innate Sorcery); the filter sees the spell.
+    "dc_bonus",
+    # A die the bearer may add to a d20 test of the filter it failed, from the combat card
+    # (Bardic Inspiration); using it ends the effect.
+    "boost",
 ]
 CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
@@ -96,6 +101,8 @@ class Roll:
     school: str = ""
     # A Constitution save to keep concentrating.
     concentration: bool = False
+    # Damage types the spell or attack deals.
+    damage_types: frozenset[str] = frozenset()
 
 
 class Filter(BaseModel):
@@ -122,6 +129,8 @@ class Filter(BaseModel):
     schools: Annotated[list[Name], Field(max_length=8)] = []
     # Only Constitution saves to keep concentrating (Eldritch Mind).
     concentration: bool = False
+    # Only spells or attacks that deal one of these damage types (Elemental Affinity).
+    damage_types: Annotated[list[Name], Field(max_length=13)] = []
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -138,6 +147,10 @@ class Filter(BaseModel):
             and (not self.spell_levels or roll.spell_level in self.spell_levels)
             and (not self.schools or roll.school.lower() in {x.lower() for x in self.schools})
             and (not self.concentration or roll.concentration)
+            and (
+                not self.damage_types
+                or bool({t.lower() for t in self.damage_types} & roll.damage_types)
+            )
         )
 
 
@@ -178,9 +191,11 @@ class TriggerSave(BaseModel):
 class Trigger(BaseModel):
     """Something that happens to the bearer at the start or end of its own turn: an optional
     saving throw, then damage or healing, and possibly the end of the effect. "kill": the
-    bearer reduces an enemy to 0 hit points (Dark One's Blessing: `temp`)."""
+    bearer reduces an enemy to 0 hit points (Dark One's Blessing: `temp`). "initiative":
+    the bearer rolls Initiative (Superior Inspiration: `regain` a resource up to `up_to`
+    uses)."""
 
-    on: Literal["turn_start", "turn_end", "kill"]
+    on: Literal["turn_start", "turn_end", "kill", "initiative"]
     save: TriggerSave | None = None
     # Dealt on a failed save, or every time without a save.
     damage: Annotated[str, Field(max_length=30)] = ""
@@ -197,6 +212,9 @@ class Trigger(BaseModel):
     # Fires only if the bearer did none of these since its last turn (Rage: it ends unless
     # you attacked or forced a saving throw); never on the turn the effect began.
     unless_did: Annotated[list[Literal["attack", "save"]], Field(max_length=2)] = []
+    # Resource key (class rules: "bardic_inspiration") given back, up to `up_to` uses left.
+    regain: Annotated[str, Field(max_length=40)] = ""
+    up_to: Annotated[int, Field(ge=0, le=20)] = 0
 
 
 Sourced = list[tuple[str, Modifier]]
@@ -420,6 +438,25 @@ def potent(mods: Sourced, roll: Roll) -> str | None:
         if m.kind == "potent" and not m.against and m.filter.matches(roll):
             return name
     return None
+
+
+def dc_bonus(mods: Sourced, roll: Roll) -> tuple[int, list[str]]:
+    """How much the bearer's spell save DC goes up for this spell, and from what."""
+    total, names = 0, []
+    for name, m in mods:
+        if m.kind == "dc_bonus" and not m.against and m.filter.matches(roll):
+            total += m.value
+            names.append(name)
+    return total, names
+
+
+def boosts(mods: Sourced, roll: Roll) -> list[tuple[str, str]]:
+    """(source name, dice) the bearer may add to this failed d20 test."""
+    return [
+        (name, m.dice)
+        for name, m in mods
+        if m.kind == "boost" and m.dice and not m.against and m.filter.matches(roll)
+    ]
 
 
 def crit_range(base: int, mods: Sourced, roll: Roll) -> int:

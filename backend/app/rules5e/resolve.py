@@ -84,6 +84,9 @@ class AttackResult:
     once: list[str] = field(default_factory=list)
     # The attack's tags (melee, finesse, unarmed…), for features used on a hit.
     tags: list[str] = field(default_factory=list)
+    # On a miss: the damage parts a hit would have rolled, for a miss turned into a hit
+    # (Bardic Inspiration).
+    hit_parts: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def hit(self) -> bool:
@@ -199,7 +202,8 @@ def attack(
 
     damage: list[DamageRoll] = []
     once: list[str] = []
-    if roll_damage and outcome in ("hit", "critical hit", "rolled"):
+    hit_parts: list[tuple[str, str]] = []
+    if roll_damage and outcome in ("hit", "critical hit", "rolled", "miss"):
         parts = sheet5e.damage_parts(sheet, attack_)
         # What the d20 turned out to be, for damage that needs Advantage or an ally next to
         # the target (Sneak Attack).
@@ -215,12 +219,16 @@ def attack(
         extra += mods5e.damage_extra(toward, rolled, attack_.damage_type, ctx.spent, True)
         if parts:
             parts = [*parts, *((formula, type_) for formula, type_, _, _ in extra)]
-            reasons += [why for _, _, why, _ in extra]
+            if outcome != "miss":
+                reasons += [why for _, _, why, _ in extra]
             once = [name for _, _, _, name in extra if name]
-        damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
+        if outcome == "miss":
+            hit_parts, once = parts, []
+        else:
+            damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance, once,
-        sorted(roll_.attack),
+        sorted(roll_.attack), hit_parts,
     )  # fmt: skip
 
 

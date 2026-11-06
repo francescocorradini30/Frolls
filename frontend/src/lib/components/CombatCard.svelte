@@ -206,6 +206,14 @@
           {/if}
         {/each}
       {/if}
+      {#if !undone && r.outcome === 'miss' && r.options?.length}
+        {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
+          <button class="lr" title={t('card.missOptionTitle', { name: o.name })}
+            onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
+            >↻ {o.name}</button
+          >
+        {/each}
+      {/if}
       {#if store.isGm && !undone && r.outcome === 'failed' && r.lr}
         <button class="lr" title={t('card.lrTitle')}
           onclick={() => r.token_id && store.send({ type: 'combat.legendary_resistance', card_id: msg.id, target_id: r.token_id })}

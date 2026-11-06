@@ -280,6 +280,39 @@ class Spellcasting(BaseModel):
     pact: PactSlots | None = None
 
 
+class Metamagic(BaseModel):
+    """What a Metamagic option does to a spell cast with it; its Sorcery Points are the
+    feature's `amount`."""
+
+    # The spell must: force a saving throw, make an attack roll, have a casting time of an
+    # action, deal damage, last 1 minute or longer, gain targets when cast higher.
+    needs: Annotated[
+        list[Literal["save", "attack", "action", "damage", "duration", "more_targets"]],
+        Field(max_length=4),
+    ] = []
+    # Quickened Spell: cast with a Bonus Action.
+    cast_as: Literal["", "bonus"] = ""
+    # Twinned Spell: the spell counts as this many levels higher for its targets.
+    level_bonus: Annotated[int, Field(ge=0, le=3)] = 0
+    # Heightened Spell: the first target has Disadvantage on its save.
+    save_disadvantage: bool = False
+    # Careful Spell: allies among the targets (up to the Charisma modifier, minimum 1)
+    # succeed on the save and take no damage from it if a success halves the damage.
+    protect: bool = False
+    # Empowered Spell: up to the Charisma modifier (minimum 1) damage dice rolled again,
+    # the lowest ones.
+    reroll_damage: bool = False
+    # Extended Spell: the duration × this; Advantage on saves to keep concentrating on it.
+    duration_mult: Annotated[int, Field(ge=1, le=4)] = 1
+    concentration_advantage: bool = False
+    # Distant Spell: the range × this (Touch becomes 30 feet).
+    range_mult: Annotated[int, Field(ge=1, le=4)] = 1
+    # Transmuted Spell: damage of one of these types can become another of them.
+    retype: Annotated[list[Text], Field(max_length=13)] = []
+    # Can join another option on the same spell (Empowered, Seeking).
+    combines: bool = False
+
+
 class Use(BaseModel):
     """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
     feature's definition. With `on`, it is offered on a combat card instead of the action
@@ -294,10 +327,15 @@ class Use(BaseModel):
     # cure: end the `types` conditions of the target (Lay on Hands); recover: spell slots
     # back (`slots`: Pact Magic slots, `formula` of them; or spell slots of up to
     # `max_level` whose levels add up to `formula`: Arcane Recovery); boost: + `formula` to
-    # a failed save (Dark One's Own Luck).
+    # a failed save or attack roll (Dark One's Own Luck, Peerless Skill); recover with
+    # `resource`: that resource back, `formula` uses (Sorcerous Restoration). convert: a
+    # spell slot of the level the user picks into `formula` uses of `resource` (`{slot}`:
+    # its level; Font of Magic, Font of Inspiration), or (`into` "slot") uses of the
+    # feature's resource into a spell slot, `costs` by slot level (Creating Spell Slots).
+    # metamagic: picked when casting a spell (`on` "cast"), see `Metamagic`.
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
-        "halve", "reduce", "spell", "cure", "recover", "boost",
+        "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -314,7 +352,11 @@ class Use(BaseModel):
     # Item: quantity −1. Feature: its resource − `amount`.
     consume: bool = True
     amount: Annotated[int, Field(ge=1, le=20)] = 1
-    on: Literal["", "save_failed", "hit_by", "hit"] = ""
+    # save_failed: a save the bearer failed; miss: an attack roll of the bearer that missed;
+    # hit_by: an attack that hits the bearer; hit: the bearer's own hit; hit_near: an
+    # enemy within `range_ft` of the bearer hits (Cutting Words); cast: casting a spell.
+    on: Literal["", "save_failed", "miss", "hit_by", "hit", "hit_near", "cast"] = ""
+    range_ft: Feet | None = None
     grants: dict[
         Literal["action", "bonus_action", "reaction"], Annotated[int, Field(ge=1, le=3)]
     ] = {}
@@ -339,6 +381,14 @@ class Use(BaseModel):
     # (Preserve Life).
     split: bool = False
     up_to_half: bool = False
+    into: Literal["resource", "slot"] = "resource"
+    # Resource key (as in the class rules: "sorcery_points") for convert and recover.
+    resource: Annotated[str, Field(max_length=40)] = ""
+    # Slot level -> uses of the resource it costs (convert into "slot").
+    costs: dict[
+        Literal["1", "2", "3", "4", "5", "6", "7", "8", "9"], Annotated[int, Field(ge=1, le=20)]
+    ] = {}
+    metamagic: Metamagic | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -487,6 +537,9 @@ class Sheet(BaseModel):
     save_proficiencies: Annotated[list[Ability], Field(max_length=6)] = []
     # Skill -> 1 proficient, 2 expertise.
     skills: dict[Literal[tuple(SKILLS)], Literal[1, 2]] = {}  # type: ignore[valid-type]
+    # Half the proficiency bonus (round down) on skill checks without proficiency (Jack of
+    # All Trades).
+    half_proficiency: bool = False
     ac: Annotated[int, Field(ge=0, le=40)] = 10
     # Feet, as in the rules; the interface converts to metres.
     speed: Annotated[int, Field(ge=0, le=500)] = 30
@@ -589,7 +642,11 @@ def save_bonus(sheet: Sheet, ability: str) -> int:
 
 
 def skill_bonus(sheet: Sheet, skill: str) -> int:
-    return ability_mod(sheet, SKILLS[skill]) + proficiency(sheet) * sheet.skills.get(skill, 0)
+    rank = sheet.skills.get(skill, 0)
+    prof = proficiency(sheet) * rank if rank else (
+        proficiency(sheet) // 2 if sheet.half_proficiency else 0
+    )
+    return ability_mod(sheet, SKILLS[skill]) + prof
 
 
 def attack_bonus(sheet: Sheet, attack: Attack) -> int:

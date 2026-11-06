@@ -530,6 +530,8 @@ export interface Modifier {
     | 'heal_max'
     | 'heal_self'
     | 'potent'
+    | 'dc_bonus'
+    | 'boost'
   /** Empty lists match any roll; every attack tag must match. */
   filter: {
     rolls: ('attack' | 'check' | 'save' | 'initiative' | 'damage' | 'heal')[]
@@ -546,6 +548,8 @@ export interface Modifier {
     schools?: string[]
     /** Only saves to keep concentrating (Eldritch Mind). */
     concentration?: boolean
+    /** Only spells or attacks dealing one of these damage types (Elemental Affinity). */
+    damage_types?: string[]
   }
   value: number
   dice: string
@@ -572,7 +576,7 @@ export interface ConditionDef {
 
 /** Mirror of Trigger in backend/app/rules5e/modifiers.py. */
 export interface Trigger {
-  on: 'turn_start' | 'turn_end' | 'kill'
+  on: 'turn_start' | 'turn_end' | 'kill' | 'initiative'
   save: { ability: AbilityKey; dc: number | null } | null
   damage: string
   damage_type: string
@@ -583,6 +587,9 @@ export interface Trigger {
   end: boolean
   /** Fires only if the bearer did none of these since its last turn (Rage). */
   unless_did?: ('attack' | 'save')[]
+  /** "initiative": a resource given back up to `up_to` uses left (Superior Inspiration). */
+  regain?: string
+  up_to?: number
 }
 
 /** Mirror of EffectDef in backend/app/rules5e/effects.py: what an effect will be once applied. */
@@ -633,6 +640,8 @@ export interface SheetResource {
   max: number
   used: number
   reset: 'short' | 'long' | 'none'
+  /** Key of the class rule it comes from ("sorcery_points"); "" for hand-made ones. */
+  source?: string
 }
 
 export interface Sheet {
@@ -648,6 +657,8 @@ export interface Sheet {
   save_proficiencies: AbilityKey[]
   /** Skill -> 1 proficient, 2 expertise. */
   skills: Record<string, 1 | 2>
+  /** Half the proficiency bonus on skill checks without proficiency (Jack of All Trades). */
+  half_proficiency?: boolean
   ac: number
   /** Feet. */
   speed: number
@@ -698,7 +709,9 @@ export interface SheetUse {
    *  attacks: `formula` attacks with the attack tagged `with_tag` (Flurry of Blows); standard:
    *  standard `actions` at once (Patient Defense); halve / reduce: the damage of a hit;
    *  spell: the sheet's `spell` without a slot (Favored Enemy); cure: end `types` conditions;
-   *  recover: spell slots back (Arcane Recovery); boost: + `formula` to a failed save. */
+   *  recover: spell slots back (Arcane Recovery) or uses of `resource`; boost: + `formula` to a
+   *  failed save or attack roll; convert: a spell slot into uses of `resource`, or (`into`
+   *  "slot") uses into a spell slot (Font of Magic); metamagic: picked when casting a spell. */
   kind:
     | 'heal'
     | 'temp'
@@ -715,6 +728,8 @@ export interface SheetUse {
     | 'cure'
     | 'recover'
     | 'boost'
+    | 'convert'
+    | 'metamagic'
   formula: string
   /** Numbers by level for `{name}` in the formula. */
   vars?: Record<string, LevelTable>
@@ -727,9 +742,11 @@ export interface SheetUse {
   consume: boolean
   /** Uses of its resource spent. */
   amount: number
-  /** Offered on a combat card instead of the action bar: save_failed (Indomitable), hit_by
-   *  (Uncanny Dodge), hit (Stunning Strike). */
-  on?: '' | 'save_failed' | 'hit_by' | 'hit'
+  /** Offered on a combat card instead of the action bar: save_failed (Indomitable), miss
+   *  (Peerless Skill), hit_by (Uncanny Dodge), hit (Stunning Strike), hit_near (Cutting
+   *  Words); cast: picked when casting a spell (Metamagic). */
+  on?: '' | 'save_failed' | 'miss' | 'hit_by' | 'hit' | 'hit_near' | 'cast'
+  range_ft?: number | null
   grants?: Partial<Record<'action' | 'bonus_action' | 'reaction', number>>
   dc_ability?: AbilityKey | null
   with_tag?: string
@@ -747,6 +764,28 @@ export interface SheetUse {
   /** Healing shared among the targets, up to half their maximum (Preserve Life). */
   split?: boolean
   up_to_half?: boolean
+  into?: 'resource' | 'slot'
+  /** Resource key of the class rules ("sorcery_points"). */
+  resource?: string
+  /** Slot level -> uses it costs (into "slot"). */
+  costs?: Record<string, number>
+  metamagic?: Metamagic | null
+}
+
+/** Mirror of Metamagic in backend/app/rules5e/sheet.py. */
+export interface Metamagic {
+  needs: ('save' | 'attack' | 'action' | 'damage' | 'duration' | 'more_targets')[]
+  cast_as: '' | 'bonus'
+  level_bonus: number
+  save_disadvantage: boolean
+  protect: boolean
+  reroll_damage: boolean
+  duration_mult: number
+  concentration_advantage: boolean
+  range_mult: number
+  /** Damage of one of these types can become another of them (Transmuted Spell). */
+  retype: string[]
+  combines: boolean
 }
 
 export interface SheetItem {
@@ -1050,6 +1089,9 @@ export type ClientMessage = { rid?: string } & (
       amount?: number
       /** Picked for an effect that asks (Hex: an ability). */
       choice?: string | null
+      /** Spell: Metamagic options (feature ids), the damage type Transmuted Spell picks. */
+      metamagic?: string[]
+      retype?: string | null
     }
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
@@ -1208,6 +1250,8 @@ export type ClientMessage = { rid?: string } & (
       token_id?: string | null
       target_ids?: string[]
       choice?: string | null
+      metamagic?: string[]
+      retype?: string | null
     }
   | { type: 'fog.set'; page_id: string; enabled: boolean }
   | ({ type: 'fog.op'; page_id: string } & FogArea)

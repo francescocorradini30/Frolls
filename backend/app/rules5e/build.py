@@ -180,7 +180,13 @@ def choices(build: Build) -> list[Choice]:
                            _skill_opts(list(SKILLS)))
                 )  # fmt: skip
         for rule in rules.CLASS_CHOICES.get(key, []):
-            if cl.level < rule.level:
+            if cl.level < rule.level or (rule.subclass and short(cl.subclass) != rule.subclass):
+                continue
+            if rule.proficiency:
+                out.append(
+                    Choice(f"{key}:{rule.id}", "pick", rule.label, rule.level, rule.count,
+                           _skill_opts(list(rule.skills)))
+                )  # fmt: skip
                 continue
             if rule.skills:
                 out.append(
@@ -188,7 +194,11 @@ def choices(build: Build) -> list[Choice]:
                            _skill_opts(list(rule.skills)))
                 )  # fmt: skip
                 continue
-            count = _count(data["table"], rule.count_column, cl.level) or rule.count
+            count = (
+                rules.step(cl.level, rule.counts)
+                if rule.counts
+                else _count(data["table"], rule.count_column, cl.level) or rule.count
+            )
             opts = [
                 _opt(o["key"], o["name"], o["hint"]) for o in _class_options(data, rule, cl.level)
             ]
@@ -396,6 +406,8 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
         for rule in rules.CLASS_CHOICES.get(short(cl.key), []):
             if rule.skills or cl.level < rule.level:
                 continue
+            if rule.subclass and short(cl.subclass) != rule.subclass:
+                continue
             names = {o["key"]: o["name"] for o in _class_options(data, rule, 20)}
             for k in build.choices.get(f"{short(cl.key)}:{rule.id}", []):
                 if k in names:
@@ -573,6 +585,7 @@ def _built(sheet: Sheet) -> Sheet:
     data["spells"] = spells[:200]
 
     data["extra_attack"] = rules.extra_attack(c)
+    data["half_proficiency"] = rules.half_proficiency(c)
     data["crit_range"] = rules.crit_range(c)
     return Sheet.model_validate(data)
 
@@ -630,50 +643,57 @@ def quick_build(
         bg_increase=increase,  # type: ignore[arg-type]
     )
     picks: dict[str, list[str]] = {}
-    for c in choices(build):
-        keys = [o["key"] for o in c.options]
-        if c.id.endswith(":skills"):
-            taken = set(bg.get("skills") or [])
-            want = [s for s in skills if s in keys and s not in taken]
-            want += [k for k in keys if k not in want and k not in taken]
-            picks[c.id] = want[: c.count]
-        elif c.id.endswith(":subclass"):
-            build.classes[0].subclass = keys[0]
-        elif c.id.endswith(":style"):
-            style = "srd-2024_archery" if priority[0] == "dex" else "srd-2024_defense"
-            picks[c.id] = [style if style in keys else keys[0]]
-        elif ":expertise:" in c.id:
-            mine = [s for s in skills if s not in sum((v for v in picks.values()), [])]
-            picks[c.id] = (mine + [s for s in skills])[: c.count]
-        elif c.kind == "asi_or_feat":
-            picks[c.id] = [priority[0], priority[0]]
-        elif c.id.endswith(":boon"):
-            picks[c.id] = keys[:1]
-        elif any(c.id == f"{key}:{r.id}" for r in rules.CLASS_CHOICES.get(key, [])):
-            rule = next(r for r in rules.CLASS_CHOICES[key] if c.id == f"{key}:{r.id}")
-            want = [k for k in rule.recommended if k in keys]
-            picks[c.id] = (want + [k for k in keys if k not in want])[: c.count]
-        elif c.id.endswith(":cantrips") or c.id.endswith(":spells"):
-            names = cantrips if c.id.endswith(":cantrips") else spells
-            by_name = {o["name"]: o["key"] for o in c.options}
-            want = [by_name[n] for n in names if n in by_name]
-            want += [k for k in keys if k not in want]
-            picks[c.id] = want[: c.count]
-        elif c.id == "species:lineage":
-            build.lineage = keys[0]
-        elif c.id == "human:skill":
-            used = set(sum((v for k, v in picks.items() if k.endswith(":skills")), [])) | set(
-                bg.get("skills") or []
-            )
-            picks[c.id] = [next(k for k in ["perception", *keys] if k not in used)]
-        elif c.id == "human:feat":
-            picks[c.id] = ["srd-2024_skilled" if "srd-2024_skilled" in keys else keys[0]]
+    seen: set[str] = set()
+    # Twice: the subclass's own choices appear once the subclass is picked.
+    for _ in range(2):
+        for c in [c for c in choices(build) if c.id not in seen]:
+            seen.add(c.id)
+            keys = [o["key"] for o in c.options]
+            if c.id.endswith(":skills"):
+                taken = set(bg.get("skills") or []) | {
+                    k for cid, v in picks.items() if cid.endswith(":skills") for k in v
+                }
+                want = [s for s in skills if s in keys and s not in taken]
+                want += [k for k in keys if k not in want and k not in taken]
+                picks[c.id] = want[: c.count]
+            elif c.id.endswith(":subclass"):
+                build.classes[0].subclass = keys[0]
+            elif c.id.endswith(":style"):
+                style = "srd-2024_archery" if priority[0] == "dex" else "srd-2024_defense"
+                picks[c.id] = [style if style in keys else keys[0]]
+            elif ":expertise:" in c.id:
+                mine = [s for s in skills if s not in sum((v for v in picks.values()), [])]
+                picks[c.id] = (mine + [s for s in skills])[: c.count]
+            elif c.kind == "asi_or_feat":
+                picks[c.id] = [priority[0], priority[0]]
+            elif c.id.endswith(":boon"):
+                picks[c.id] = keys[:1]
+            elif any(c.id == f"{key}:{r.id}" for r in rules.CLASS_CHOICES.get(key, [])):
+                rule = next(r for r in rules.CLASS_CHOICES[key] if c.id == f"{key}:{r.id}")
+                want = [k for k in rule.recommended if k in keys]
+                picks[c.id] = (want + [k for k in keys if k not in want])[: c.count]
+            elif c.id.endswith(":cantrips") or c.id.endswith(":spells"):
+                names = cantrips if c.id.endswith(":cantrips") else spells
+                by_name = {o["name"]: o["key"] for o in c.options}
+                want = [by_name[n] for n in names if n in by_name]
+                want += [k for k in keys if k not in want]
+                picks[c.id] = want[: c.count]
+            elif c.id == "species:lineage":
+                build.lineage = keys[0]
+            elif c.id == "human:skill":
+                used = set(sum((v for k, v in picks.items() if k.endswith(":skills")), [])) | set(
+                    bg.get("skills") or []
+                )
+                picks[c.id] = [next(k for k in ["perception", *keys] if k not in used)]
+            elif c.id == "human:feat":
+                picks[c.id] = ["srd-2024_skilled" if "srd-2024_skilled" in keys else keys[0]]
     build.choices = picks
     # Expertise must be in proficient skills: fix after the skills are known.
     proficient = set(_skills(build))
     for cid in [k for k in picks if ":expertise:" in k]:
         others = {s for k, v in picks.items() if ":expertise:" in k and k != cid for s in v}
-        options = [s for s in sorted(proficient) if s not in others]
+        ranked = list(dict.fromkeys([*skills, *sorted(proficient)]))
+        options = [s for s in ranked if s in proficient and s not in others]
         choice = next(c for c in choices(build) if c.id == cid)
         allowed = {o["key"] for o in choice.options}
         picks[cid] = [s for s in options if s in allowed][: choice.count]

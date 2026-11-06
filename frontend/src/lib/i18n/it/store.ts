@@ -10,5 +10,11 @@ export const store: typeof en = {
   'store.howMany': (p) => `${p.name}: quanti punti?`,
   'store.pickAbility': (p) => `${p.name}: scegli una caratteristica`,
   'store.pickDamageType': (p) => `${p.name}: scegli un tipo di danno`,
+  'store.metamagicFor': (p) => `${p.name}: usare la Metamagia?`,
+  'store.noMetamagic': 'Nessuna Metamagia',
+  'store.metamagicOption': (p) => `${p.name} (${p.n} punti stregoneria)`,
+  'store.pickSlot': (p) => `${p.name}: slot di quale livello?`,
+  'store.slotLevel': (p) => `Livello ${p.n} (${p.left} rimasti)`,
+  'store.noSlotFor': (p) => `${p.name}: nessuno slot utilizzabile`,
   'store.newHandout': 'Nuova dispensa',
 }

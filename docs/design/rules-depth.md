@@ -177,6 +177,36 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   temporary hit points, Thaumaturge's Arcana, Protector's Heavy armor (armor training isn't
   enforced).
 
+- **Stage 5c (v0.7.3)**: Sorcerer and Bard (Druid moved to 5d). Modifier kinds `dc_bonus`
+  (Innate Sorcery: +1 spell save DC, with Advantage on spell attacks) and `boost` (a die the
+  bearer adds to a failed d20 test from the card; using it ends the effect: Bardic
+  Inspiration); `Filter.damage_types` / `Roll.damage_types` (Elemental Affinity: Resistance
+  and + Charisma to spells of the chosen type, a class choice of the Draconic subclass).
+  `Use.kind` "convert" (a spell slot into `formula` uses of `resource`, `{slot}` = its level:
+  Font of Magic, Font of Inspiration; or `into` "slot" by `costs`: Creating Spell Slots, only
+  a spent slot comes back) and "metamagic" (`on` "cast", `Metamagic` block: `needs`,
+  `cast_as`, `level_bonus`, `save_disadvantage`, `protect`, `reroll_damage`,
+  `duration_mult`, `concentration_advantage`, `range_mult`, `retype`, `combines`); recover
+  with `resource` (Sorcerous Restoration). `combat.act` / `sheet.cast` carry `metamagic`
+  (feature ids) and `retype`; the client asks with `ui.choose` before aiming (only options
+  that fit the spell and that the points cover). Quickened (bonus action), Twinned (one more
+  target), Heightened (Disadvantage for the first target), Careful (allies succeed, no
+  damage), Empowered (lowest dice rolled again, `rolls.empower`), Extended (durations × 2,
+  Advantage on concentration saves while concentrating), Transmuted, Distant and Subtle
+  (notes). Card options on a missed attack (`on` "miss": Seeking Spell rolls the d20 again,
+  Peerless Skill adds the die; effects with `boost`): a hit then rolls the damage the attack
+  would have dealt (`AttackResult.hit_parts`, `row.on_hit`, spell effects). `on` "hit_near"
+  + `range_ft`: reactions of an enemy of the attacker within range (Cutting Words reduces the
+  damage). `Trigger.on` "initiative" + `regain` / `up_to` (Superior Inspiration). Jack of
+  All Trades: `Sheet.half_proficiency` from the class rules. Class choices with `counts` by
+  level (Metamagic 2/4/6), `subclass`, `proficiency` (College of Lore: three skills).
+  Quick build in two passes (subclass choices). Words of Creation spells always prepared.
+  Importer: Subtle Spell lost its heading in the source (split off the option before).
+  Not yet: Sorcery Incarnate's two options, Arcane Apotheosis, Careful/Heightened target
+  choice (first target / allies), Distant's range in targeting, Countercharm, Magical
+  Discoveries, Peerless Skill kept on a failure, Bardic Inspiration on ability checks from
+  check cards, Font of Magic's created slots beyond the maximum.
+
 ## Stages
 
 | # | Stage | Content |
@@ -186,7 +216,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
-| 5 | Class features II (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 5 | Class features II (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |

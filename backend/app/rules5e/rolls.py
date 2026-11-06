@@ -6,10 +6,12 @@ one of each, they cancel out and the roll is normal. Exhaustion takes 2 per leve
 d20 test.
 """
 
+import copy
 import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.dice import engine
 from app.i18n import L
 from app.rules5e import conditions as cond5e
 from app.rules5e import modifiers as mods5e
@@ -138,3 +140,33 @@ def attack_outcome(nat: int | None, total: int, ac: int | None, crit: bool) -> s
     if total >= ac:
         return "critical hit" if crit else "hit"
     return "miss"
+
+
+def empower(result: dict, count: int) -> tuple[dict, int]:
+    """Empowered Spell: up to `count` of the lowest kept dice below their average rolled
+    again (the new rolls stand). Returns the roll dict updated and how many were rolled."""
+    out = copy.deepcopy(result)
+    dice = [
+        (term, d)
+        for term in out.get("terms", [])
+        if term.get("sides")
+        for d in term["dice"]
+        if d.get("kept") and d["value"] * 2 < term["sides"] + 1
+    ]
+    dice.sort(key=lambda x: x[1]["value"])
+    rolled = 0
+    for term, d in dice[:count]:
+        new = engine._rng.randint(1, term["sides"])
+        term["total"] += new - d["value"]
+        out["total"] += new - d["value"]
+        d["value"], d["rerolled"] = new, True
+        rolled += 1
+    if rolled:
+        groups = iter(
+            "(" + "+".join(str(d["value"]) for d in t["dice"] if d.get("kept")) + ")"
+            for t in out.get("terms", [])
+            if t.get("sides")
+        )
+        out["breakdown"] = re.sub(r"\([^()]*\)", lambda _m: next(groups, _m.group(0)),
+                                  out.get("breakdown") or "")  # fmt: skip
+    return out, rolled

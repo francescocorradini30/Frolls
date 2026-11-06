@@ -219,6 +219,7 @@ def features(raw: list[dict]) -> list[dict]:
 
 OPTION_RE = re.compile(r"^###\s*\**(.+?)\**\s*$", re.M)
 PREREQ_RE = re.compile(r"^\*Prerequisite:\s*(.+?)\*\s*$", re.M)
+LOST_HEADING_RE = re.compile(r"\n\n ([A-Z][\w' ]+)\n\n(?=\*Cost:)")
 
 
 def options(c: dict) -> dict[str, list[dict]]:
@@ -239,15 +240,21 @@ def options(c: dict) -> dict[str, list[dict]]:
             body = PREREQ_RE.sub("", body)
             level = re.search(r"Level (\d+)\+", prereq)
             name = m.group(1).strip()
-            entries.append(
-                {
-                    "key": f"{c['key']}_{slug(name)}",
-                    "name": name,
-                    "level": int(level.group(1)) if level else 1,
-                    "prerequisite": prereq,
-                    "text": clean(body),
-                }
-            )
+            # An option whose heading lost its "###" in the source (Subtle Spell) sits at
+            # the end of the one before: split it off.
+            lost = LOST_HEADING_RE.search(body)
+            rest = body[lost.end() :] if lost else ""
+            body = body[: lost.start()] if lost else body
+            for n, text in [(name, body), *([(lost.group(1).strip(), rest)] if lost else [])]:
+                entries.append(
+                    {
+                        "key": f"{c['key']}_{slug(n)}",
+                        "name": n,
+                        "level": int(level.group(1)) if level and n == name else 1,
+                        "prerequisite": prereq if n == name else "",
+                        "text": clean(text),
+                    }
+                )
         out[list_key] = entries
     return out
 

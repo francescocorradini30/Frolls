@@ -328,4 +328,17 @@ IT_GAME: dict[str, str] = {
     "played {cards} face down from {deck}": "ha giocato a faccia in giù {cards} da {deck}",
     "discarded 1 card from {deck}": "ha scartato 1 carta da {deck}",
     "discarded {n} cards from {deck}": "ha scartato {n} carte da {deck}",
+    # Stage 5c: Metamagic, slots, dice on a miss
+    "+{n} spell save DC: {source}": "+{n} alla CD degli incantesimi: {source}",
+    "Metamagic: {names}": "Metamagia: {names}",
+    "{duration}, doubled": "{duration}, raddoppiata",
+    "range doubled": "gittata raddoppiata",
+    "{n} {resource} back": "{n} {resource} recuperati",
+    "nothing to recover": "niente da recuperare",
+    "{source}: succeeds, no damage": "{source}: riesce, nessun danno",
+    "level {level} slot into {n} {resource}": "slot di livello {level} in {n} {resource}",
+    "a level {level} spell slot for {n} points": "uno slot di livello {level} per {n} punti",
+    "{feature}: {result}: hits": "{feature}: {result}: colpisce",
+    "{feature}: {result}: still misses": "{feature}: {result}: manca ancora",
+    "{total} (d20 again: {die})": "{total} (d20 di nuovo: {die})",
 }

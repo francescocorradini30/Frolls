@@ -1231,6 +1231,30 @@ await gm.evaluate(() => {
   s.updateCharacter('ab-hero', { sheet })
 })
 await gm.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.temp === 0, null, { timeout: 3000 }).catch(() => {})
+// Metamagic: casting asks for an option in a dialog; Quickened Spell spends 2 points.
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.spells.push({ id: 'bolt', name: 'Spark Bolt', level: 0, attack: true, damage: '1d10', damage_type: 'fire', range_ft: 120, casting_time: 'action' })
+  sheet.resources.push({ id: 'r-sp', name: 'Sorcery Points', max: 4, used: 0, reset: 'long' })
+  sheet.features.push({ id: 'qk', name: 'Quickened Spell', cost: 'other', resource_id: 'r-sp',
+    use: { kind: 'metamagic', on: 'cast', amount: 2, cost: 'other', target: 'self', metamagic: { needs: ['action'], cast_as: 'bonus' } } })
+  s.updateCharacter('ab-hero', { sheet })
+})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.features.some((x) => x.id === 'qk'), null, { timeout: 3000 })
+await pl.evaluate(() => {
+  const s = window.__store
+  s.startSpell('ab-h', s.character('ab-hero').sheet.spells.find((x) => x.id === 'bolt'))
+})
+await pl.getByTestId('choice-qk').click({ timeout: 3000 }).catch(() => {})
+await pl.waitForFunction(() => window.__store.targeting?.label === 'Spark Bolt', null, { timeout: 3000 }).catch(() => {})
+await pl.mouse.click(gobAt.x, gobAt.y)
+const quickened = await gm.waitForFunction(() => {
+  const m = window.__store.chat.findLast((x) => String(x.roll?.card?.action ?? '').startsWith('Spark Bolt'))
+  return (m?.roll.card.notes ?? []).includes('Metamagic: Quickened Spell')
+}, null, { timeout: 4000 }).then(() => true, () => false)
+const pointsUsed = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.resources.find((r) => r.id === 'r-sp')?.used)
+check('Metamagic picked in the dialog: on the card, Sorcery Points spent', quickened && pointsUsed === 2, String(pointsUsed))
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 

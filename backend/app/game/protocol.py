@@ -835,6 +835,9 @@ class SheetCast(_Msg):
     target_ids: Annotated[list[Id], Field(max_length=50)] = []
     # What the caster picked for an effect that asks (Hex: an ability).
     choice: Annotated[str, Field(max_length=20)] | None = None
+    # Metamagic options (feature ids) and the damage type Transmuted Spell changes to.
+    metamagic: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=2)] = []
+    retype: Annotated[str, Field(max_length=20)] | None = None
 
 
 class SpellSaves(_Msg):
@@ -1035,6 +1038,9 @@ class CombatAct(_Msg):
     # What the user picked for an effect that asks (Hex: an ability; Fiendish Resilience: a
     # damage type).
     choice: Annotated[str, Field(max_length=20)] | None = None
+    # Spell: Metamagic options (feature ids) and the damage type Transmuted Spell changes to.
+    metamagic: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=2)] = []
+    retype: Annotated[str, Field(max_length=20)] | None = None
 
 
 class CombatRoll(_Msg):

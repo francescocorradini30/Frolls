@@ -201,4 +201,17 @@ IT: dict[str, str] = {
     "{name} is cast from a combat card, on a hit": (
         "{name} si lancia da una carta di combattimento, dopo un colpo"
     ),
+    "{name} is picked when casting a spell": "{name} si sceglie quando lanci un incantesimo",
+    "only one Metamagic option per spell": "una sola opzione di Metamagia per incantesimo",
+    "which spell slot level?": "di che livello è lo slot?",
+    "{name} has nothing to fill": "{name} non ha niente da ricaricare",
+    "{name} is already full": "{name} è già al massimo",
+    "this Metamagic option can't change {name}": (
+        "questa opzione di Metamagia non può modificare {name}"
+    ),
+    "{name} can't make a level {level} slot": "{name} non può creare uno slot di livello {level}",
+    "no spent level {level} spell slot to make again": (
+        "nessuno slot di livello {level} speso da ricreare"
+    ),
+    "not enough Sorcery Points for {name}": "punti stregoneria insufficienti per {name}",
 }

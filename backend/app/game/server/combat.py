@@ -76,6 +76,7 @@ class CombatMixin(ServerBase):
             names = ", ".join(t.props.get("name") or "Token" for t in members)
             rows.append([names, f"[[#{len(rolls) - 1}]]"])
             for t in members:
+                await self._on_initiative(t)
                 entry = next((e for e in order if e.get("object_id") == t.id), None)
                 if entry is None:
                     entry = {
@@ -716,7 +717,7 @@ class CombatMixin(ServerBase):
             self.capture.dealer = caster.id
         await self._cast(
             player, caster, character, sheet, spell, msg.slot, msg.ritual, targets, None,
-            choice=msg.choice,
+            choice=msg.choice, metamagic=msg.metamagic, retype=msg.retype,
         )
 
     @captured("spell.saves", "spell saving throws", undoable=True)

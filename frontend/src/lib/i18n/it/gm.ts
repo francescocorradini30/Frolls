@@ -39,6 +39,7 @@ export const gm: typeof en = {
   'card.save': (p) => `TS ${p.ability}`,
   'card.optionTitle': (p) => `${p.name}: ritira il tiro salvezza`,
   'card.hitOptionTitle': (p) => `${p.name}: usalo su questo colpo`,
+  'card.missOptionTitle': (p) => `${p.name}: usalo su questo mancato`,
   'card.castOnHit': (p) => `${p.name} ${p.slot}`,
   'card.castOnHitTitle': (p) => `${p.name}: lancialo su questo colpo con uno slot di livello ${p.slot} (azione bonus)`,
   'card.lrTitle': 'Resistenza leggendaria: la creatura invece riesce',

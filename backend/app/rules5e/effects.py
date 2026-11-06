@@ -343,8 +343,11 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
                         "filter": {"rolls": ["attack"], "abilities": ["str"],
                                    "attacks": ["melee"]}},
                        _mode("advantage", ["attack"], against=True)]),
+    # Bardic Inspiration: once, the die added to a failed d20 test (from the combat card).
     _preset("bardic_inspiration", "Bardic Inspiration (d{die})",
             "1 hour: add the die to one d20 test", 600,
+            modifiers=[{"kind": "boost", "dice": "1d{die}",
+                        "filter": {"rolls": ["attack", "check", "save"]}}],
             vars={"die": {"of": "bard", "steps": {1: 6, 5: 8, 10: 10, 15: 12}}}),
     _preset("grappled", "Grappled", "until it escapes or is released", 1000,
             modifiers=[_cond("grappled")]),
