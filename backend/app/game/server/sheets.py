@@ -170,7 +170,9 @@ class SheetsMixin(ServerBase):
                 label = attack.name
                 near = self._within_5ft(actor, target) if actor and target else True
                 ability = attack.ability if attack.ability in ABILITIES else None
-                roll_ = mods5e.attack_roll(ability, attack.melee, attack.ability == "spell", near)
+                roll_ = mods5e.attack_roll(
+                    ability, attack.melee, attack.ability == "spell", near, attack.tags
+                )
                 own = effects5e.roll_mods(self._modded(actor, sheet), roll_)
                 against = mods5e.against_mods(effects5e.sourced(self._modded(target)), roll_)
                 test = rolls5e.d20_test(

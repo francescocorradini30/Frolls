@@ -252,8 +252,11 @@ export interface CardRow {
   pending_apply?: unknown
   /** Legendary Resistance uses left (GM only, on a failed save). */
   lr?: number
-  /** Features the target may use on its failed save (Indomitable). */
-  options?: { id: string; name: string }[]
+  /** Features usable on the row: on a failed save (Indomitable), on a hit by the target
+   *  (`by`, Uncanny Dodge) or by the attacker (Stunning Strike). */
+  options?: { id: string; name: string; by?: string; cost?: string }[]
+  /** Attack rows: the attack's tags (melee, finesse, unarmed…). */
+  tags?: string[]
   /** Multiattack: which attack this row is. */
   attack?: string
   /** Healing rows. */
@@ -440,6 +443,8 @@ export interface SheetAttack {
   uses?: { max: number; reset: 'day' | 'short' | 'long' } | null
   area?: Area | null
   mastery?: string | null
+  /** Weapon properties, "unarmed", "monk" (Martial Arts applies). */
+  tags?: string[]
 }
 
 export type ActionCost = 'action' | 'bonus' | 'reaction' | 'legendary'
@@ -657,8 +662,10 @@ export interface Sheet {
 
 /** What using a consumable or a feature does. */
 export interface SheetUse {
-  /** grant: more actions this turn (Action Surge); reroll: a failed save again (Indomitable). */
-  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll'
+  /** grant: more actions this turn (Action Surge); reroll: a failed save again (Indomitable);
+   *  attacks: `formula` attacks with the attack tagged `with_tag` (Flurry of Blows); standard:
+   *  standard `actions` at once (Patient Defense); halve / reduce: the damage of a hit. */
+  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll' | 'attacks' | 'standard' | 'halve' | 'reduce'
   formula: string
   damage_type: string
   save: AbilityKey | null
@@ -669,9 +676,15 @@ export interface SheetUse {
   consume: boolean
   /** Uses of its resource spent. */
   amount: number
-  /** Offered on a combat card instead of the action bar (save_failed: Indomitable). */
-  on?: '' | 'save_failed'
+  /** Offered on a combat card instead of the action bar: save_failed (Indomitable), hit_by
+   *  (Uncanny Dodge), hit (Stunning Strike). */
+  on?: '' | 'save_failed' | 'hit_by' | 'hit'
   grants?: Partial<Record<'action' | 'bonus_action' | 'reaction', number>>
+  dc_ability?: AbilityKey | null
+  with_tag?: string
+  actions?: ('dash' | 'disengage' | 'dodge')[]
+  types?: string[]
+  once?: '' | 'turn'
 }
 
 export interface SheetItem {
@@ -1007,7 +1020,7 @@ export type ClientMessage = { rid?: string } & (
       passive?: boolean
     }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
-  | { type: 'combat.option'; card_id: number; target_id: string; feature_id: string }
+  | { type: 'combat.option'; card_id: number; target_id: string; feature_id: string; row?: number }
   | { type: 'combat.start'; token_ids: string[] }
   | { type: 'combat.apply_row'; card_id: number; target_id: string | null }
   | { type: 'combat.override'; card_id: number; target_id: string; damage?: number | null; flip?: boolean }

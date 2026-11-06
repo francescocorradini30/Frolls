@@ -94,6 +94,12 @@
     if (r.token_id) store.send({ type: 'combat.override', card_id: msg.id, target_id: r.token_id, flip: true })
   }
 
+  /** Can use a feature of the token `by` (the target or the attacker of a hit). */
+  function canUse(by: string | undefined): boolean {
+    const o = by ? store.objects.get(by) : undefined
+    return !!o && (store.isGm || store.controls(o))
+  }
+
   function canRoll(r: CardRow): boolean {
     const o = r.token_id ? store.objects.get(r.token_id) : undefined
     return !!o && (store.isGm || store.controls(o))
@@ -180,6 +186,14 @@
           <button class="lr" title={t('card.optionTitle', { name: o.name })}
             onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id })}
             >↻ {o.name}</button
+          >
+        {/each}
+      {/if}
+      {#if !undone && (r.outcome === 'hit' || r.outcome === 'critical hit') && r.options?.length}
+        {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
+          <button class="lr" title={t('card.hitOptionTitle', { name: o.name })}
+            onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
+            >✦ {o.name}</button
           >
         {/each}
       {/if}

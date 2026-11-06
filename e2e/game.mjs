@@ -1092,8 +1092,10 @@ await gm.evaluate((ariaId) => {
   const sheet = (kind, extra) => ({ kind, abilities: { str: 16, dex: 14, con: 12, int: 10, wis: 10, cha: 10 }, hp: { current: 30, max: 30, temp: 0 }, ...extra })
   s.send({ type: 'char.create', id: 'ab-hero', character: { name: 'Bree', player_id: ariaId, sheet: sheet('pc', { attacks: [{ id: 'axe', name: 'Battleaxe', damage: '1d8', damage_type: 'slashing' }],
     resources: [{ id: 'r-surge', name: 'Action Surge', max: 1, used: 0, reset: 'short' }],
-    features: [{ id: 'surge', name: 'Action Surge', cost: 'other', resource_id: 'r-surge', use: { kind: 'grant', grants: { action: 1 }, cost: 'other', target: 'self' } }] }) } })
-  s.send({ type: 'char.create', id: 'ab-gob', character: { name: 'Bar Goblin', sheet: sheet('npc', { ac: 5, hp: { current: 40, max: 40, temp: 0 } }) } })
+    features: [{ id: 'surge', name: 'Action Surge', cost: 'other', resource_id: 'r-surge', use: { kind: 'grant', grants: { action: 1 }, cost: 'other', target: 'self' } },
+      { id: 'dodge', name: 'Uncanny Dodge', cost: 'reaction', use: { kind: 'halve', cost: 'reaction', on: 'hit_by' } }] }) } })
+  s.send({ type: 'char.create', id: 'ab-gob', character: { name: 'Bar Goblin', sheet: sheet('npc', { ac: 5, hp: { current: 40, max: 40, temp: 0 },
+    attacks: [{ id: 'claw', name: 'Claw', ability: 'none', to_hit: 30, damage: '4', damage_type: 'slashing', add_modifier: false }] }) } })
 }, ariaId)
 await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'ab-gob'), null, { timeout: 3000 })
 await gm.evaluate((ariaId) => {
@@ -1153,6 +1155,15 @@ await pl.locator('.pop .spell', { hasText: 'Action Surge' }).click()
 const surged = await gm.waitForFunction(() => window.__store.chat.some((m) => m.roll?.card?.action === 'Action Surge'), null, { timeout: 4000 }).then(() => true, () => false)
 const surgeUsed = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.resources.find((r) => r.id === 'r-surge')?.used)
 check('a feature from the ⚑ menu is used: card and one use spent', surged && surgeUsed === 1, String(surgeUsed))
+// A feature on a combat card: the goblin hits Bree, her player halves it with Uncanny Dodge.
+const breeHp = () => gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.hp.current)
+const hpBefore = await breeHp()
+await gm.evaluate(() => window.__store.act('ab-g', { kind: 'attack', id: 'claw' }, ['ab-h']))
+await pl.locator('.card', { hasText: 'Claw' }).last().getByRole('button', { name: /Uncanny Dodge/ }).click({ timeout: 4000 }).catch(() => {})
+await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.current === hp - 2, hpBefore, { timeout: 4000 }).catch(() => {})
+check('Uncanny Dodge on the card halves the hit', (await breeHp()) === hpBefore - 2, `${hpBefore} → ${await breeHp()}`)
+await gm.evaluate((hp) => window.__store.applyHp(['ab-h'], 'healing', hp - window.__store.character('ab-hero').sheet.hp.current), hpBefore)
+await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.current === hp, hpBefore, { timeout: 3000 }).catch(() => {})
 // Conditions are data from the server: Grappled sets the speed to 0 on the player's side too.
 const freeSpeed = await pl.evaluate(() => window.__store.speedOf(window.__store.objects.get('ab-h')))
 await gm.evaluate(() => window.__store.updateObjects([{ id: 'ab-h', props: { statuses: ['grappled'] } }]))

@@ -333,6 +333,21 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
                 cost=use[0].get("cost", "action") if use else "passive",
             )
         )
+        # More uses of the same feature (Monk's Focus: Flurry of Blows…), one feature each.
+        for extra, use_, resource in rules.FEATURE_EXTRAS.get(short(key), []):
+            feats.append(
+                Feature(
+                    id=stable_id("f", f"{key}:{extra}"),
+                    ref=key,
+                    name=extra,
+                    source=source,  # type: ignore[arg-type]
+                    level=level,
+                    auto=True,
+                    use=Use.model_validate(use_),
+                    resource_id=stable_id("r", resource) if resource else None,
+                    cost=use_.get("cost", "action"),
+                )
+            )
 
     for cl in build.classes:
         data = compendium.get("class", cl.key)
@@ -516,11 +531,16 @@ def normalize(sheet: Sheet) -> Sheet:
     if sheet.kind != "pc":
         return sheet
     unarmored = None
+    martial = ""
     if sheet.build.classes:
         sheet = _built(sheet)
-        _, shield = inventory.worn_armor(sheet)
-        unarmored = rules.unarmored_ac(ctx(sheet), shield is not None)
-    return inventory.materialize(sheet, weapon_training(sheet), unarmored)
+        armor, shield = inventory.worn_armor(sheet)
+        c = ctx(sheet)
+        unarmored = rules.unarmored_ac(c, shield is not None)
+        # Martial Arts: only without armor and shield.
+        if c.lv("monk") and armor is None and shield is None:
+            martial = rules.martial_arts_die(c)
+    return inventory.materialize(sheet, weapon_training(sheet), unarmored, martial)
 
 
 # --- Building -----------------------------------------------------------------------------------

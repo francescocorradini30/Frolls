@@ -550,6 +550,39 @@ class CombatMixin(ServerBase):
         self._touch_turns()
         self.game.turn_order = order
 
+    def _current_turn(self) -> str | None:
+        """The turn going on ("round:entry"), or None out of combat."""
+        assert self.game is not None
+        order = self.game.turn_order
+        if self.game.settings.get("round", 0) < 1 or not order:
+            return None
+        return f"{self.game.settings['round']}:{order[0]['id']}"
+
+    def _spent_once(self, obj: MapObject) -> frozenset[str]:
+        """Once-per-turn things the combatant already used this turn (Sneak Attack, Stunning
+        Strike), whoever's turn it is."""
+        assert self.game is not None
+        key = self._current_turn()
+        entry = next((e for e in self.game.turn_order if e.get("object_id") == obj.id), None)
+        if key is None or entry is None:
+            return frozenset()
+        return frozenset(n for n, k in (entry.get("once") or {}).items() if k == key)
+
+    def _mark_once(self, obj: MapObject, names: list[str]) -> None:
+        assert self.game is not None
+        key = self._current_turn()
+        if key is None or not names:
+            return
+        order = [dict(e) for e in self.game.turn_order]
+        entry = next((e for e in order if e.get("object_id") == obj.id), None)
+        if entry is None:
+            return
+        # Only this turn's marks are worth keeping.
+        once = {n: k for n, k in (entry.get("once") or {}).items() if k == key}
+        entry["once"] = {**once, **dict.fromkeys(names, key)}
+        self._touch_turns()
+        self.game.turn_order = order
+
     async def _fire_triggers(self, obj: MapObject, on: str) -> list[list[str]]:
         """Fire the triggers `on` of the effects on a token; chat lines of what happened."""
         notes: list[list[str]] = []

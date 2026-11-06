@@ -6,6 +6,7 @@ Pure functions over a Sheet. `materialize()` writes the results into the stored 
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -89,16 +90,33 @@ def weapon_trained(sheet: Sheet, item: Item, training: str | None) -> bool:
     return False
 
 
+def _die_size(formula: str) -> int:
+    m = re.fullmatch(r"\s*1d(\d+)\s*", formula)
+    return int(m.group(1)) if m else 0
+
+
+def monk_weapon(item: Item) -> bool:
+    """Martial Arts: Simple Melee weapons and Martial Melee weapons with the Light property."""
+    w = item.weapon
+    return w is not None and w.melee and (w.category == "simple" or "light" in w.properties)
+
+
 def weapon_attack(
-    sheet: Sheet, item: Item, training: str | None, versatile: bool = False
+    sheet: Sheet,
+    item: Item,
+    training: str | None,
+    versatile: bool = False,
+    martial_arts: str = "",
 ) -> Attack:
-    """The attack an equipped weapon gives (`versatile`: wielded with two hands)."""
+    """The attack an equipped weapon gives (`versatile`: wielded with two hands). With a
+    Martial Arts die, a Monk weapon may use Dexterity and that die."""
     w = item.weapon
     assert w is not None
     str_mod, dex_mod = modifier(sheet.abilities.str), modifier(sheet.abilities.dex)
+    monk = bool(martial_arts) and monk_weapon(item)
     if not w.melee:
         ability = "dex"
-    elif "finesse" in w.properties:
+    elif "finesse" in w.properties or monk:
         ability = "dex" if dex_mod > str_mod else "str"
     else:
         ability = "str"
@@ -108,7 +126,10 @@ def weapon_attack(
     if not w.melee and has_feature(sheet, ARCHERY):
         bonus_hit += 2
     die = w.versatile if versatile else w.damage
+    if monk and _die_size(martial_arts) > _die_size(die):
+        die = martial_arts
     ranged = "thrown" in w.properties or not w.melee
+    tags = [t for t in ("finesse", "light", "thrown") if t in w.properties]
     return Attack(
         id=f"{item.id[:33]}:2h" if versatile else item.id,
         name=f"{item.name} (two-handed)" if versatile else item.name,
@@ -122,18 +143,43 @@ def weapon_attack(
         range_long=w.range_long if ranged else None,
         mastery=w.mastery or None,
         source=item.id,
+        tags=[*tags, "monk"] if monk else tags,  # type: ignore[list-item]
     )
 
 
-def weapon_attacks(sheet: Sheet, training: str | None = None) -> list[Attack]:
+def weapon_attacks(
+    sheet: Sheet, training: str | None = None, martial_arts: str = ""
+) -> list[Attack]:
     """One attack per equipped weapon (two for Versatile weapons), ids from the item id."""
     out = []
     for item in sheet.inventory:
         if item.equipped and item.weapon is not None:
-            out.append(weapon_attack(sheet, item, training))
+            out.append(weapon_attack(sheet, item, training, martial_arts=martial_arts))
             if item.weapon.versatile:
-                out.append(weapon_attack(sheet, item, training, versatile=True))
+                out.append(
+                    weapon_attack(sheet, item, training, versatile=True, martial_arts=martial_arts)
+                )
     return out
+
+
+UNARMED = "unarmed"
+
+
+def unarmed_strike(sheet: Sheet, martial_arts: str = "") -> Attack:
+    """Unarmed Strike (2024): Strength, proficient, 1 + Strength modifier bludgeoning. With
+    Martial Arts: Dexterity if better and the Martial Arts die."""
+    str_mod, dex_mod = modifier(sheet.abilities.str), modifier(sheet.abilities.dex)
+    ability = "dex" if martial_arts and dex_mod > str_mod else "str"
+    return Attack(
+        id=UNARMED,
+        name="Unarmed Strike",
+        ability=ability,  # type: ignore[arg-type]
+        damage=martial_arts or "1",
+        damage_type="bludgeoning",
+        reach=5,
+        source=UNARMED,
+        tags=["unarmed", "monk"] if martial_arts else ["unarmed"],
+    )
 
 
 ITEM_FIELDS = (
@@ -209,11 +255,17 @@ def uses_inventory(sheet: Sheet) -> bool:
 
 
 def materialize(
-    sheet: Sheet, training: str | None = None, unarmored: list[tuple[str, int]] | None = None
+    sheet: Sheet,
+    training: str | None = None,
+    unarmored: list[tuple[str, int]] | None = None,
+    martial_arts: str = "",
 ) -> Sheet:
-    """Write inventory-driven values into the sheet: AC and weapon attacks."""
+    """Write inventory-driven values into the sheet: AC and weapon attacks (and the Unarmed
+    Strike of a built character)."""
     attacks = [a for a in sheet.attacks if not a.source]
-    attacks = weapon_attacks(sheet, training) + attacks
+    attacks = weapon_attacks(sheet, training, martial_arts) + attacks
+    if sheet.build.classes:
+        attacks.append(unarmed_strike(sheet, martial_arts))
     update: dict = {"attacks": attacks[:50]}
     if uses_inventory(sheet) or sheet.overrides.ac is not None:
         update["ac"] = max(0, min(40, armor_class(sheet, unarmored).value))

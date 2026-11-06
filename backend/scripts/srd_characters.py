@@ -160,6 +160,43 @@ def table_column(rows: list[dict]) -> list[str]:
     return col
 
 
+# Mistakes of the Open5e rows: levels to correct, features missing from the source.
+FEATURE_LEVELS = {"srd-2024_monk_stunning-strike": [5]}
+MISSING_FEATURES = {
+    "srd-2024_monk": [
+        {
+            "key": "srd-2024_monk_deflect-attacks",
+            "name": "Deflect Attacks",
+            "level": 3,
+            "levels": [3],
+            "text": (
+                "When an attack roll hits you and its damage includes Bludgeoning, Piercing, "
+                "or Slashing damage, you can take a Reaction to reduce the attack's total "
+                "damage against you. The reduction equals 1d10 plus your Dexterity modifier "
+                "and Monk level.\n\nIf you reduce the damage to 0, you can expend 1 Focus "
+                "Point to redirect some of the attack's force. If you do so, choose a creature "
+                "you can see within 5 feet of yourself if the attack was a melee attack or a "
+                "creature you can see within 60 feet of yourself that isn't behind Total Cover "
+                "if the attack was a ranged attack. That creature must succeed on a Dexterity "
+                "saving throw or take damage equal to two rolls of your Martial Arts die plus "
+                "your Dexterity modifier. The damage is the same type dealt by the attack."
+            ),
+        }
+    ],
+}
+
+
+def fix_features(class_key: str, feats: list[dict]) -> list[dict]:
+    """The class features with the source's mistakes corrected."""
+    out = []
+    for f in feats:
+        levels = FEATURE_LEVELS.get(f["key"])
+        out.append({**f, "level": levels[0], "levels": levels} if levels else f)
+    have = {f["key"] for f in out}
+    out += [f for f in MISSING_FEATURES.get(class_key, []) if f["key"] not in have]
+    return sorted(out, key=lambda f: (f["level"], f["name"]))
+
+
 def features(raw: list[dict]) -> list[dict]:
     out = []
     for f in raw:
@@ -204,7 +241,7 @@ def parse_class(c: dict, subclasses: list[dict], index: dict[str, str]) -> dict:
         "tools": core.get("Tool Proficiencies", ""),
         "equipment": equipment(core.get("Starting Equipment", ""), index),
         "table": table,
-        "features": features(c["features"]),
+        "features": fix_features(c["key"], features(c["features"])),
         "subclasses": [
             {"key": s["key"], "name": s["name"], "features": features(s["features"])}
             for s in sorted(subclasses, key=lambda s: s["name"])

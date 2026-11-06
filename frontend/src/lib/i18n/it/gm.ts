@@ -38,6 +38,7 @@ export const gm: typeof en = {
   'card.waiting': 'in attesa',
   'card.save': (p) => `TS ${p.ability}`,
   'card.optionTitle': (p) => `${p.name}: ritira il tiro salvezza`,
+  'card.hitOptionTitle': (p) => `${p.name}: usalo su questo colpo`,
   'card.lrTitle': 'Resistenza leggendaria: la creatura invece riesce',
   'card.lr': (p) => `Resisti (ne restano ${p.n})`,
   'card.apply': 'Applica',

@@ -12,7 +12,7 @@ parts (doubled dice on a critical, or the "max + roll" house rule).
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.i18n import L, status_name
@@ -50,6 +50,8 @@ class Context:
     allies: list[geometry.Box] = field(default_factory=list)
     # A hostile, not incapacitated creature is next to the attacker (ranged disadvantage).
     threatened: bool = False
+    # Once-per-turn damage already dealt this turn (Sneak Attack), by source name.
+    spent: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -76,6 +78,10 @@ class AttackResult:
     warnings: list[str]
     damage: list[DamageRoll]
     distance_ft: int
+    # Once-per-turn damage this attack dealt (Sneak Attack), by source name.
+    once: list[str] = field(default_factory=list)
+    # The attack's tags (melee, finesse, unarmed…), for features used on a hit.
+    tags: list[str] = field(default_factory=list)
 
     @property
     def hit(self) -> bool:
@@ -131,7 +137,7 @@ def attack(
                 flank_bonus = 2
 
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
-    roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near)
+    roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
     own = effects5e.roll_mods(actor.effects, roll_)
     against = mods5e.against_mods(effects5e.sourced(target.effects), roll_)
     me = rolls5e.Side(actor.id, cond5e.sources_of(actor.effects))
@@ -186,16 +192,28 @@ def attack(
         outcome = "miss"
 
     damage: list[DamageRoll] = []
+    once: list[str] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled"):
         parts = sheet5e.damage_parts(sheet, attack_)
-        extra = mods5e.damage_extra(effects5e.sourced(actor.effects), roll_, attack_.damage_type)
+        # What the d20 turned out to be, for damage that needs Advantage or an ally next to
+        # the target (Sneak Attack).
+        rolled = replace(
+            roll_,
+            edge=test.mode,
+            ally_near=any(geometry.gap(a, target.box, ctx.cell) == 0 for a in ctx.allies),
+        )
+        extra = mods5e.damage_extra(
+            effects5e.sourced(actor.effects), rolled, attack_.damage_type, ctx.spent
+        )
         if parts:
-            parts = [*parts, *((formula, type_) for formula, type_, _ in extra)]
-            reasons += [why for _, _, why in extra]
+            parts = [*parts, *((formula, type_) for formula, type_, _, _ in extra)]
+            reasons += [why for _, _, why, _ in extra]
+            once = [name for _, _, _, name in extra if name]
         damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
     return AttackResult(
-        target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance
-    )
+        target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance, once,
+        sorted(roll_.attack),
+    )  # fmt: skip
 
 
 def crit_reason(source: str) -> str:

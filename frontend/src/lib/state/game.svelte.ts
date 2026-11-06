@@ -1309,12 +1309,12 @@ export class GameStore {
 
   /** Use an item or a feature: on yourself at once, otherwise pick the creature (Enter = yourself). */
   startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string): void {
-    if (use.target === 'self') return this.act(actorId, { kind, id }, [])
+    if (use.target === 'self' || use.kind === 'standard') return this.act(actorId, { kind, id }, [])
     this.startTargeting({
       actorId,
       action: { kind, id },
       label: t('store.useOn', { name: label }),
-      multi: use.kind === 'save',
+      multi: use.kind === 'save' || (use.kind === 'attacks' && Number(use.formula) > 1),
       range: { reach: 5, normal: null, long: null },
       allowNone: true,
     })

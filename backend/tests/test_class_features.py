@@ -189,3 +189,171 @@ def test_indomitable_rerolls_a_failed_save(client: TestClient, dice: FixedDice) 
         fighter = Sheet.model_validate(server.characters["pc"].sheet)
         assert fighter.hp.current == hp - 6
         assert next(r for r in fighter.resources if r.source == "indomitable").used == 1
+
+
+# --- Rogue and Monk (stage 4b) ---------------------------------------------------------------
+
+
+def built_with(cls: str, level: int, *items: dict) -> dict:
+    sheet = Sheet(inventory=list(items))
+    return build5e.apply_build(sheet, build5e.quick_build(cls, level)).model_dump()
+
+
+def setup_with(gm, sheet: dict, goblin_sheet: dict | None = None, ally: bool = False) -> None:
+    page = join(gm, "gm", "Master", gm=True)["page_id"]
+    create_character(gm, "pc", name="Hero", sheet=sheet)
+    create_character(gm, "gob", name="Goblin", sheet=goblin_sheet or goblin())
+    objects = [
+        {**token(page, "b", represents="pc", name="Hero"), "x": 35},
+        {**token(page, "g", represents="gob", name="Goblin 1"), "x": 105},
+    ]
+    if ally:
+        objects.append({**token(page, "a", name="Ally", disposition="party"), "x": 175})
+    gm.send_json({"type": "obj.create", "objects": objects})
+    recv(gm, "obj.upsert")
+
+
+def tough() -> dict:
+    """A goblin that survives a few hits and hits often."""
+    sheet = goblin()
+    sheet["hp"] = {**sheet["hp"], "current": 60, "max": 60}
+    sheet["attacks"][0]["to_hit"] = 10
+    return sheet
+
+
+def attack_with(gm, attack_id: str, mode: str = "normal", actor: str = "b", target: str = "g"):
+    gm.send_json(
+        {"type": "combat.act", "actor_id": actor, "action": {"kind": "attack", "id": attack_id},
+         "targets": [{"id": target}], "mode": mode}
+    )  # fmt: skip
+    return next_card(gm)
+
+
+def hp_of(character_id: str = "pc") -> int:
+    return Sheet.model_validate(server.characters[character_id].sheet).hp.current
+
+
+def resource_used(source: str) -> int:
+    sheet = Sheet.model_validate(server.characters["pc"].sheet)
+    return next(r for r in sheet.resources if r.source == source).used
+
+
+def option_on(gm, msg: dict, target: str, name: str) -> dict:
+    """Use the option `name` of the card's first row; the updated row."""
+    row = msg["roll"]["card"]["rows"][0]
+    option = next(o for o in row["options"] if o["name"] == name)
+    gm.send_json(
+        {"type": "combat.option", "card_id": msg["id"], "target_id": target,
+         "feature_id": option["id"], "row": 0}
+    )  # fmt: skip
+    return recv(gm, "chat.update")["message"]["roll"]["card"]["rows"][0]
+
+
+def test_sneak_attack_once_per_turn_with_an_ally_near(client: TestClient, dice: FixedDice) -> None:
+    rogue = built_with("rogue", 5, item("srd-2024_rapier", "rap", equipped=True))
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, rogue, ally=True)
+        fight(gm)
+        card = attack_with(gm, "rap")["roll"]["card"]
+        # An ally next to the goblin: 3d6 more (6 each with the dice fixed).
+        assert "+3d6 damage: Sneak Attack" in card["reasons"]
+        assert card["rows"][0]["damage"][-1]["total"] == 18
+        card = attack_with(gm, "rap")["roll"]["card"]
+        assert not any("Sneak Attack" in r for r in card["reasons"])  # once per turn
+
+
+def test_sneak_attack_needs_advantage_without_an_ally(
+    client: TestClient, dice: FixedDice
+) -> None:
+    rogue = built_with("rogue", 1, item("srd-2024_rapier", "rap", equipped=True))
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, rogue)
+        card = attack_with(gm, "rap")["roll"]["card"]
+        assert not any("Sneak Attack" in r for r in card["reasons"])
+        card = attack_with(gm, "rap", "advantage")["roll"]["card"]
+        assert "+1d6 damage: Sneak Attack" in card["reasons"]
+        # An Unarmed Strike is not a Finesse weapon.
+        card = attack_with(gm, "unarmed", "advantage")["roll"]["card"]
+        assert not any("Sneak Attack" in r for r in card["reasons"])
+
+
+def test_uncanny_dodge_halves_a_hit(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built_with("rogue", 5))
+        hp = hp_of()
+        msg = attack_with(gm, "scim", actor="g", target="b")
+        assert msg["roll"]["card"]["rows"][0]["outcome"] == "hit" and hp_of() == hp - 8
+        updated = option_on(gm, msg, "b", "Uncanny Dodge")
+        assert hp_of() == hp - 4 and updated["taken"] == 4
+        assert "options" not in updated
+
+
+def test_evasion_on_dexterity_saves(client: TestClient, dice: FixedDice) -> None:
+    breath = goblin()
+    breath["attacks"] += [
+        {"id": "hard", "name": "Hard", "kind": "save", "save": "dex", "dc": 25,
+         "damage": "2d6", "damage_type": "fire", "half_on_save": True},
+        {"id": "easy", "name": "Easy", "kind": "save", "save": "dex", "dc": 5,
+         "damage": "2d6", "damage_type": "fire", "half_on_save": True},
+    ]  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built_with("rogue", 7), breath)
+        hp = hp_of()
+        attack_with(gm, "hard", actor="g", target="b")
+        assert hp_of() == hp - 6  # failed: half of 12
+        attack_with(gm, "easy", actor="g", target="b")
+        assert hp_of() == hp - 6  # succeeded: nothing
+
+
+def test_flurry_of_blows_two_unarmed_strikes(client: TestClient, dice: FixedDice) -> None:
+    monk = built_with("monk", 2)
+    unarmed = next(a for a in Sheet.model_validate(monk).attacks if "unarmed" in a.tags)
+    assert unarmed.damage == "1d6" and "monk" in unarmed.tags
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, monk)
+        fight(gm)
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "feature", "id": feature(monk, "Flurry of Blows").id},
+             "targets": [{"id": "g"}]}
+        )  # fmt: skip
+        card = next_card(gm)["roll"]["card"]
+        assert len(card["rows"]) == 2 and card["rows"][0]["attack"] == "Unarmed Strike"
+        assert resource_used("focus_points") == 1
+        assert server.game.turn_order[0]["used"]["bonus_action"] is True
+
+
+def test_patient_defense_disengage_and_dodge(client: TestClient, dice: FixedDice) -> None:
+    monk = built_with("monk", 2)
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, monk)
+        use(gm, "b", feature(monk, "Patient Defense").id)
+        assert sorted(effect_names("b")) == ["Disengage", "Dodge"]
+        assert resource_used("focus_points") == 1
+
+
+def test_stunning_strike_on_a_hit(client: TestClient, dice: FixedDice) -> None:
+    monk = built_with("monk", 5)
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, monk, tough())
+        fight(gm)
+        msg = attack_with(gm, "unarmed")
+        option = next(
+            o for o in msg["roll"]["card"]["rows"][0]["options"] if o["name"] == "Stunning Strike"
+        )
+        assert option["by"] == "b"
+        updated = option_on(gm, msg, "g", "Stunning Strike")
+        assert "stunned" in updated["added"] and effect_names("g") == ["Stunned"]
+        assert resource_used("focus_points") == 1
+        # Once per turn: the next hit doesn't offer it.
+        row = attack_with(gm, "unarmed")["roll"]["card"]["rows"][0]
+        assert not any(o["name"] == "Stunning Strike" for o in row.get("options") or [])
+
+
+def test_deflect_attacks_reduces_slashing(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built_with("monk", 3), tough())
+        hp = hp_of()
+        msg = attack_with(gm, "scim", actor="g", target="b")
+        option_on(gm, msg, "b", "Deflect Attacks")
+        assert hp_of() == hp  # 1d10 (10) + Dex + 3 > 8

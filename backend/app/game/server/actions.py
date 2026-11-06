@@ -25,6 +25,7 @@ from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry, resolve
+from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Area, Attack, Sheet
@@ -217,8 +218,38 @@ class ActionsMixin(ServerBase):
         if use.on:
             raise GameError("{name} is used from a combat card", name=title)
         await self._spend(actor, "reaction" if msg.reaction else cost, sheet)
-        card = self._new_card(player, actor, "use", title, [], msg.hidden)
+        card = self._new_card(
+            player, actor, "attack" if use.kind == "attacks" else "use", title, [], msg.hidden
+        )
         inline: list[dict[str, Any]] = []
+        if use.kind == "attacks":
+            attack = next((a for a in sheet.attacks if use.with_tag in a.tags), None)
+            if attack is None:
+                raise GameError("{name} needs an attack it can make", name=title)
+            count = max(1, min(10, int(_use_formula(use.formula, sheet) or 1)))
+            picked = self._targets(player, msg)
+            plan = [
+                (attack, *(picked[i % len(picked)] if picked else (None, 0))) for i in range(count)
+            ]
+            self.capture.fold = []
+            rows, reasons, warnings = await self._resolve_attacks(
+                actor, sheet, plan, msg.mode, inline
+            )
+            for row in rows:
+                row["attack"] = attack.name
+            card["rows"] += rows
+            card["reasons"], card["warnings"] = reasons, warnings
+            card["notes"] = self.capture.fold
+            self.capture.fold = None
+        elif use.kind == "standard":
+            for what in use.actions:
+                if what == "dash":
+                    self._bump_entry(actor, "dash")
+                else:
+                    await self._add_effect(
+                        effects5e.from_preset(what, actor.id, False, None), [actor], actor
+                    )
+                card["rows"].append(_simple_row(self, actor, "affected", effect=STANDARD[what]))
         if use.kind == "grant":
             self._grant(actor, use.grants)
             card["rows"].append(
@@ -249,11 +280,12 @@ class ActionsMixin(ServerBase):
                 self._row_health(t, row)
                 card["rows"].append(row)
         elif use.kind in ("save", "damage") and use.save:
+            dc = _use_dc(use, sheet)
             save = {
                 "ability": use.save,
-                "dc": use.dc or 10,
+                "dc": dc,
                 "half": True,
-                "effects": self._made(use.effects, "targets", actor, False, use.dc, levels),
+                "effects": self._made(use.effects, "targets", actor, False, dc, levels),
                 "source_id": actor.id,
                 "name": title,
             }
@@ -282,7 +314,7 @@ class ActionsMixin(ServerBase):
         made = self._made(use.effects, "self", actor, False, use.dc, levels)
         await self._give_effects(card, made, [actor], actor)
         if cost == "bonus":
-            card["notes"] = [L("with the bonus action")]
+            card["notes"] = [*card.get("notes", []), L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _act_attack(
@@ -360,6 +392,7 @@ class ActionsMixin(ServerBase):
         rows: list[dict[str, Any]] = []
         reasons: list[str] = []
         warnings: list[str] = []
+        spent = set(self._spent_once(actor))
         if plan:
             self._mark_did(actor, "attack")
         for attack, target, cover in plan:
@@ -376,18 +409,87 @@ class ActionsMixin(ServerBase):
                 self.option_or("flanking", "off"),
                 allies,
                 threatened,
+                frozenset(spent),
             )
             target = self.objects[target.id]
             result = resolve.attack(self._combatant(actor), attack, self._combatant(target), ctx)
             reasons += [r for r in result.reasons if r not in reasons]
             warnings += [w for w in result.warnings if w not in warnings]
+            if result.once:
+                spent |= set(result.once)
+                self._mark_once(actor, result.once)
             row = self._attack_row(target, result, inline)
+            row["tags"] = result.tags
+            before = self._before(target)
             if result.damage and result.outcome != "rolled":
                 await self._hurt(
                     target, row, [(d.total, d.type) for d in result.damage], False, result.critical
                 )
+            if result.hit:
+                options = self._hit_options(actor, self.objects[target.id], row)
+                if options:
+                    row["options"] = options
+                if any(o["by"] == target.id for o in options):
+                    row["before"] = before
             rows.append(row)
         return rows, reasons, warnings
+
+    def _before(self, target: MapObject) -> dict[str, Any]:
+        """How a target is before damage, for a card row that may still change it (a failed
+        save turned around, a hit halved)."""
+        health, _ = self._health(target)
+        return {
+            "hp": [health.current, health.max, health.temp],
+            "saves": [health.successes, health.failures],
+            "statuses": list(target.props.get("statuses") or []),
+            "effects": [e["id"] for e in target.props.get("effects") or []],
+        }
+
+    def _has_uses(self, sheet: Sheet, feature: sheet5e.Feature) -> bool:
+        res = next((x for x in sheet.resources if x.id == feature.resource_id), None)
+        return res is None or res.max - res.used >= (feature.use.amount if feature.use else 1)
+
+    def _reaction_used(self, obj: MapObject) -> bool:
+        assert self.game is not None
+        if self.game.settings.get("round", 0) < 1:
+            return False
+        entry = next((e for e in self.game.turn_order if e.get("object_id") == obj.id), None)
+        return bool(entry and (entry.get("used") or {}).get("reaction"))
+
+    def _hit_options(
+        self, actor: MapObject, target: MapObject, row: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Features that can be used on a hit: the target's reactions to being hit (Uncanny
+        Dodge, Deflect Attacks) and the attacker's features on its hits (Stunning Strike)."""
+        out: list[dict[str, Any]] = []
+        if "dead" in (target.props.get("statuses") or []):
+            return out
+        types = {str(d.get("type") or "").lower() for d in row.get("damage") or []}
+        tsheet = self._sheet_for_token(target)
+        if (
+            tsheet is not None
+            and target.id != actor.id
+            and not self._cant(target, "reactions")
+            and not self._reaction_used(target)
+        ):
+            for f in tsheet.features:
+                u = f.use
+                if u is None or u.on != "hit_by" or not self._has_uses(tsheet, f):
+                    continue
+                if u.types and not types & {t.lower() for t in u.types}:
+                    continue
+                out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost})
+        asheet = self._sheet_for_token(actor)
+        spent = self._spent_once(actor)
+        roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
+        for f in asheet.features if asheet else []:
+            u = f.use
+            if u is None or u.on != "hit" or not self._has_uses(asheet, f):  # type: ignore[arg-type]
+                continue
+            if (u.once and f.name in spent) or (u.attack and not u.attack.matches(roll)):
+                continue
+            out.append({"id": f.id, "name": f.name, "by": actor.id, "cost": u.cost})
+        return out
 
     # --- Standard actions ------------------------------------------------------------
 
@@ -754,9 +856,16 @@ class ActionsMixin(ServerBase):
         parts = [
             (d["total"], d["type"]) for d in save.get("damage", []) if not success or save["half"]
         ]
+        evasion = self._evasion(target, save) if parts else None
+        if evasion:
+            row["notes"] = [
+                *row.get("notes", []),
+                L("{source}: no damage on a success, half on a failure", source=evasion),
+            ]
         if parts:
             row["damage"] = save["damage"]
-            await self._hurt(target, row, parts, success, False)
+            if not (evasion and success):
+                await self._hurt(target, row, parts, success or bool(evasion), False)
         if success:
             return
         source = self.objects.get(save.get("source_id") or "")
@@ -772,6 +881,13 @@ class ActionsMixin(ServerBase):
             await self._add_effect(effect, [self.objects[target.id]], source)
             row["added"] = sorted(set(row.get("added", [])) | effects5e.conditions([effect]))
             row["effect"] = effect.name
+
+    def _evasion(self, target: MapObject, save: dict[str, Any]) -> str | None:
+        """Name of what gives the target Evasion against this save, if it halves damage."""
+        if not save.get("half"):
+            return None
+        roll = mods5e.Roll("save", save.get("ability"))
+        return mods5e.evasion(effects5e.sourced(self._modded(target)), roll)
 
     def _legendary_resistance_left(self, obj: MapObject) -> int:
         sheet = self._sheet_for_token(obj)
@@ -820,6 +936,8 @@ class ActionsMixin(ServerBase):
         parts = (
             [(d["total"], d["type"]) for d in save.get("damage", [])] if save.get("half") else []
         )
+        if self._evasion(target, save):
+            parts = []
         out = damage5e.apply_parts(health, parts, defenses, True, False)
         await self._write_health(target, out, summary)
         r["outcome"] = "saved"
@@ -873,21 +991,39 @@ class ActionsMixin(ServerBase):
         sheet = self._sheet_for_token(obj)
         if sheet is None:
             return []
-        out = []
-        for f in sheet.features:
-            if f.use is None or f.use.on != "save_failed":
-                continue
-            res = next((x for x in sheet.resources if x.id == f.resource_id), None)
-            if res is not None and res.max - res.used < f.use.amount:
-                continue
-            out.append({"id": f.id, "name": f.name})
-        return out
+        return [
+            {"id": f.id, "name": f.name}
+            for f in sheet.features
+            if f.use is not None and f.use.on == "save_failed" and self._has_uses(sheet, f)
+        ]
+
+    async def _spend_feature(self, obj: MapObject, feature: sheet5e.Feature, summary: str) -> None:
+        """Spend the resource uses of a feature used from a card."""
+        use = feature.use
+        character = self._represented(obj)
+        if not feature.resource_id or use is None or not use.consume or character is None:
+            return
+        data = _copy_sheet(character.sheet)
+        res = next((x for x in data["resources"] if x["id"] == feature.resource_id), None)
+        if res is None or res["used"] + use.amount > res["max"]:
+            raise GameError("no uses of {name} left", name=feature.name)
+        res["used"] += use.amount
+        await self._set_sheet(character, data, summary)
 
     async def on_combat_option(self, conn: Connection, msg: p.CombatOption) -> None:
-        """A feature used on a card row (Indomitable on a failed save): its resource is
-        spent and the save rolled again with its bonus; a success turns the row around."""
+        """A feature used on a card row: on a failed save (Indomitable: its resource is
+        spent and the save rolled again with its bonus; a success turns the row around), or
+        on a hit (Uncanny Dodge, Stunning Strike)."""
         player = conn.player
         assert player is not None
+        card_rows = (await self._load_card(msg.card_id)).roll["card"]["rows"]
+        if msg.row is not None and msg.row < len(card_rows):
+            first = card_rows[msg.row]
+        else:
+            first = next((x for x in card_rows if x.get("token_id") == msg.target_id), {})
+        if first.get("outcome") in ("hit", "critical hit"):
+            await self._hit_option(player, msg)
+            return
         row, roll, card, rows, r, target = await self._failed_save_row(msg.card_id, msg.target_id)
         if not permissions.controls(player, target):
             raise GameError("only who controls {name} can do that", name=r.get("name") or "")
@@ -905,13 +1041,7 @@ class ActionsMixin(ServerBase):
         summary = f"{name} uses {feature.name}"
         async with self._action("combat.option", summary, True) as cap:
             cap.card_ids.append(row.id)
-            if feature.resource_id and feature.use.consume:
-                data = _copy_sheet(character.sheet)
-                res = next((x for x in data["resources"] if x["id"] == feature.resource_id), None)
-                if res is None or res["used"] + feature.use.amount > res["max"]:
-                    raise GameError("no uses of {name} left", name=feature.name)
-                res["used"] += feature.use.amount
-                await self._set_sheet(character, data, summary)
+            await self._spend_feature(target, feature, summary)
             bonus = int(_use_formula(feature.use.formula, sheet) or 0)
             success, text, result = self._roll_save(
                 target, save["ability"], save["dc"], "normal", bonus
@@ -933,6 +1063,157 @@ class ActionsMixin(ServerBase):
             seq = self.seq + 1
         r["notes"] = [*r.get("notes", []), note]
         await self._store_turned(row, roll, card, rows, seq)
+
+    async def _hit_option(self, player: Player, msg: p.CombatOption) -> None:
+        """A feature used on a hit: the target halves or reduces the damage with its
+        reaction (Uncanny Dodge, Deflect Attacks), or the attacker forces a save (Stunning
+        Strike). One more step of the card."""
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        if card.get("undone_by"):
+            raise GameError("this action was undone")
+        if msg.row is not None and msg.row < len(rows):
+            r = rows[msg.row]
+        else:
+            r = next((x for x in rows if x.get("token_id") == msg.target_id), {})
+        option = next((o for o in r.get("options") or [] if o["id"] == msg.feature_id), None)
+        user = self.objects.get(option["by"]) if option else None
+        target = self.objects.get(r.get("token_id") or "")
+        sheet = self._sheet_for_token(user) if user else None
+        feature = (
+            next((f for f in sheet.features if f.id == msg.feature_id), None) if sheet else None
+        )
+        if user is None or target is None or sheet is None or feature is None or not feature.use:
+            raise GameError("this feature can't be used here")
+        if not permissions.controls(player, user):
+            raise GameError(
+                "only who controls {name} can do that", name=user.props.get("name") or ""
+            )
+        use = feature.use
+        name = user.props.get("name") or "Token"
+        summary = f"{name} uses {feature.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            await self._spend_feature(user, feature, summary)
+            sheet = self._sheet_for_token(user) or sheet
+            if use.cost == "reaction":
+                await self._spend(user, "reaction", sheet)
+            if use.once:
+                self._mark_once(user, [feature.name])
+            if use.kind in ("halve", "reduce"):
+                note = await self._lessen_hit(target, r, feature, sheet, roll, summary)
+            elif use.kind == "save" and use.save:
+                note = await self._option_save(user, target, r, feature, sheet, roll)
+            else:
+                raise GameError("this feature can't be used here")
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        reaction = use.cost == "reaction"
+        r["options"] = [
+            o
+            for o in r.get("options") or []
+            if o["id"] != feature.id
+            and not (reaction and o["by"] == user.id and o.get("cost") == "reaction")
+        ]
+        if not r["options"]:
+            r.pop("options")
+        if not any(o["by"] == r.get("token_id") for o in r.get("options") or []):
+            r.pop("before", None)
+        r["notes"] = [*r.get("notes", []), note]
+        card["notes"] = [*card.get("notes", []), *notes]
+        await self._store_turned(row, roll, card, rows, seq)
+
+    async def _lessen_hit(
+        self,
+        target: MapObject,
+        r: dict[str, Any],
+        feature: sheet5e.Feature,
+        sheet: Sheet,
+        roll: dict[str, Any],
+        summary: str,
+    ) -> str:
+        """The damage of a hit halved or reduced by a rolled amount, as if it had been dealt
+        that way (hit points from before the hit)."""
+        use = feature.use
+        assert use is not None
+        parts = [(int(d["total"]), str(d["type"])) for d in r.get("damage") or []]
+        total = sum(a for a, _ in parts)
+        if use.kind == "halve":
+            cut = total - total // 2
+        else:
+            result = _roll(_use_formula(use.formula, sheet) or "0")
+            roll["inline"] = [*(roll.get("inline") or []), result]
+            cut = max(0, int(result["total"]))
+        left = cut
+        lessened = []
+        for amount, kind in parts:
+            off = min(amount, left)
+            left -= off
+            lessened.append((amount - off, kind))
+        crit = r.get("outcome") == "critical hit"
+        if "pending_apply" in r:
+            r["pending_apply"]["parts"] = [list(x) for x in lessened]
+            health, defenses = self._health(target)
+            r["proposed"] = damage5e.apply_parts(health, lessened, defenses, False, crit).taken
+        elif "before" in r:
+            before = r["before"]
+            await self._set_props(
+                {target.id: {"statuses": sorted(before["statuses"]) or None}},
+                "combat.option",
+                summary,
+            )
+            target = self.objects[target.id]
+            now, defenses = self._health(target)
+            current, maximum, temp = before["hp"]
+            successes, failures = before["saves"]
+            health = damage5e.Health(
+                current, maximum, temp, now.pc, successes, failures, frozenset(before["statuses"])
+            )
+            out = damage5e.apply_parts(health, lessened, defenses, False, crit)
+            await self._write_health(target, out, summary)
+            r["taken"] = out.taken
+            r["added"] = sorted(out.added)
+            self._row_health(self.objects[target.id], r)
+        if use.kind == "halve":
+            return L("{feature}: damage halved", feature=feature.name)
+        return L("{feature}: damage reduced by {amount}", feature=feature.name, amount=cut)
+
+    async def _option_save(
+        self,
+        user: MapObject,
+        target: MapObject,
+        r: dict[str, Any],
+        feature: sheet5e.Feature,
+        sheet: Sheet,
+        roll: dict[str, Any],
+    ) -> str:
+        """A save forced by a feature used on a hit (Stunning Strike): effects on a failure,
+        or the lesser ones on a success."""
+        use = feature.use
+        assert use is not None and use.save is not None
+        dc = _use_dc(use, sheet)
+        success, text, result = self._roll_save(target, use.save, dc)
+        if result is not None:
+            roll["inline"] = [*(roll.get("inline") or []), result]
+        self._mark_did(user, "save")
+        made = self._made(
+            use.effects, "saved" if success else "targets", user, False, dc, self._levels(sheet)
+        )
+        for e in made:
+            effect = effects5e.Effect.model_validate(e)
+            await self._add_effect(effect, [self.objects[target.id]], user)
+            r["added"] = sorted(set(r.get("added") or []) | effects5e.conditions([effect]))
+        if success:
+            return L(
+                "{feature}: save DC {dc}, {result}: succeeds", feature=feature.name, dc=dc,
+                result=text,
+            )  # fmt: skip
+        return L(
+            "{feature}: save DC {dc}, {result}: fails", feature=feature.name, dc=dc, result=text
+        )
 
     async def on_combat_roll(self, conn: Connection, msg: p.CombatRoll) -> None:
         """A player rolls the pending save of their token on a card."""
@@ -1405,7 +1686,11 @@ class ActionsMixin(ServerBase):
                 else:
                     sheet = self._sheet_for_token(self.objects.get(card.get("actor_id") or ""))
                     attack = next(
-                        (a for a in (sheet.attacks if sheet else []) if a.name == card["action"]),
+                        (
+                            a
+                            for a in (sheet.attacks if sheet else [])
+                            if a.name == (r.get("attack") or card["action"])
+                        ),
                         None,
                     )
                     if attack is None:
@@ -1752,14 +2037,26 @@ def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> d
 
 
 def _use_formula(formula: str, sheet: Sheet) -> str:
-    """Fill "@level" and "@fighter" (class levels) in a Use formula ("1d10+@fighter")."""
+    """Fill "@level", "@fighter" (class levels) and "@dex" (ability modifiers) in a Use
+    formula ("1d10+@fighter", "1d10+@dex+@monk")."""
     levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
 
     def value(m: re.Match[str]) -> str:
         word = m.group(1)
+        if word in sheet5e.ABILITIES:
+            return f"({sheet5e.ability_mod(sheet, word)})"
         return str(sheet.level if word == "level" else levels.get(word, 0))
 
     return re.sub(r"@([a-z]+)", value, formula)
+
+
+def _use_dc(use: sheet5e.Use, sheet: Sheet) -> int:
+    """The save DC of a feature: written, or 8 + proficiency + its ability's modifier."""
+    if use.dc is not None:
+        return use.dc
+    if use.dc_ability is not None:
+        return 8 + sheet5e.proficiency(sheet) + sheet5e.ability_mod(sheet, use.dc_ability)
+    return 10
 
 
 def _copy_sheet(sheet: dict[str, Any] | None) -> dict[str, Any]:

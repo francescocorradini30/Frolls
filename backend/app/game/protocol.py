@@ -1070,12 +1070,14 @@ class CombatLegendaryResistance(_Msg):
 
 
 class CombatOption(_Msg):
-    """A feature used on a card row: Indomitable on a failed saving throw."""
+    """A feature used on a card row: Indomitable on a failed saving throw, Uncanny Dodge or
+    Stunning Strike on a hit. `row`: which row (a card may hit the same target twice)."""
 
     type: Literal["combat.option"]
     card_id: Annotated[int, Field(ge=1)]
     target_id: Id
     feature_id: Annotated[str, Field(min_length=1, max_length=36)]
+    row: Annotated[int, Field(ge=0, le=200)] | None = None
 
 
 class CombatApplyRow(_Msg):

@@ -107,6 +107,26 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Reckless Attack is an effect preset. Features with a use are in the action bar's ⚑ menu.
   Data in `class_rules.FEATURE_USES` / `FEATURE_PASSIVES`.
 
+- **Stage 4b (v0.7.0)**: Rogue and Monk; stage 4 closed. Attacks carry `tags` (finesse,
+  light, thrown, `unarmed`, `monk`); every built character has an Unarmed Strike (not a
+  weapon attack), Martial Arts gives Monk weapons and Unarmed Strikes Dexterity and its die
+  (no armor, no shield). Filter `any_attacks` (at least one tag) and `needs` (Advantage, or an
+  ally next to the target and no Disadvantage: known once the d20 is rolled, `Roll.edge` /
+  `ally_near`); `Modifier.once` "turn" (tracker entry `once`, by source name, any creature's
+  turn). Sneak Attack is a passive with `{dice}d6` by Rogue level. Modifier kind `evasion`
+  (Rogue, Monk; off while Incapacitated), also when a failed save is turned around. `Use.kind`
+  `attacks` (`formula` attacks with the attack tagged `with_tag`: Martial Arts' bonus strike,
+  Flurry of Blows), `standard` (`actions` at once: Patient Defense, Step of the Wind),
+  `halve`/`reduce` with `on: hit_by` (Uncanny Dodge, Deflect Attacks with damage `types`),
+  `save` with `on: hit` (Stunning Strike: `dc_ability`, `once`, `attack` filter, effects on
+  `targets` or `saved`). Card options on hit rows name who uses them (`by`); the target's
+  reaction is spent, the hit is dealt again from the hit points before it (or the proposed
+  damage changes in GM-approval mode). `FEATURE_EXTRAS`: one feature, several uses (Monk's
+  Focus). `@dex` in formulas. Importer fix: Stunning Strike at level 5 and the missing Deflect
+  Attacks (Open5e rows). Not yet: Cunning Strike, Steady Aim, Reliable Talent, Deflect's
+  redirect, Uncanny Metabolism, Heightened Focus (three strikes), Stunning Strike's half Speed,
+  bonus Dash/Disengage only with Cunning Action (anyone can pick "as bonus action").
+
 ## Stages
 
 | # | Stage | Content |
@@ -115,7 +135,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
-| 4 | Class features I (4a ✅ Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
+| 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |

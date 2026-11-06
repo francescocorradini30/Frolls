@@ -84,11 +84,11 @@ def test_extra_damage_follows_the_attack_filter() -> None:
     ]
     javelin = attack_roll("str", melee=False, spell=False)
     assert damage_extra(mods, javelin, "piercing") == [
-        ("3", "piercing", "+3 damage: Rage"),
-        ("1d6", "necrotic", "+1d6 damage: Hex"),
+        ("3", "piercing", "+3 damage: Rage", ""),
+        ("1d6", "necrotic", "+1d6 damage: Hex", ""),
     ]
     bow = attack_roll("dex", melee=False, spell=False)
-    assert damage_extra(mods, bow, "piercing") == [("1d6", "necrotic", "+1d6 damage: Hex")]
+    assert damage_extra(mods, bow, "piercing") == [("1d6", "necrotic", "+1d6 damage: Hex", "")]
 
 
 def test_crit_range_takes_the_lowest() -> None:

@@ -19,7 +19,13 @@ from app.i18n import L, status_name
 # Initiative is a Dexterity check: a filter on checks matches it too.
 RollKind = Literal["attack", "check", "save", "initiative"]
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
-AttackTag = Literal["melee", "ranged", "weapon", "spell"]
+# What the attack is: melee or ranged, weapon or spell (an Unarmed Strike is neither), and
+# the weapon's properties; "monk": a Monk weapon or an Unarmed Strike of a Monk.
+AttackTag = Literal[
+    "melee", "ranged", "weapon", "spell", "finesse", "light", "thrown", "unarmed", "monk"
+]
+# Conditions a roll must meet, known once its d20 is rolled (Sneak Attack).
+Need = Literal["advantage", "ally_near_target"]
 Name = Annotated[str, Field(max_length=30)]
 
 ModKind = Literal[
@@ -52,6 +58,9 @@ ModKind = Literal[
     # Things the bearer can't do (`types`, words of `CANT`); with a roll filter, only for
     # matching rolls (Charmed: attack the charmer).
     "cant",
+    # Saves (filter) against effects that deal half damage on a success: none on a success,
+    # half on a failure (Evasion).
+    "evasion",
 ]
 CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
@@ -67,16 +76,25 @@ class Roll:
     attack: frozenset[str] = frozenset()
     # The other creature of an attack is within 5 feet (None: no other creature).
     near: bool | None = None
+    # After the d20: "advantage", "disadvantage" or "normal" (None: not rolled yet), and
+    # whether an ally of the attacker that can act is within 5 feet of the target.
+    edge: str | None = None
+    ally_near: bool | None = None
 
 
 class Filter(BaseModel):
     """Which rolls a modifier touches. An empty list means any; `attacks` must all match
-    ("melee", "weapon" = melee weapon attacks only)."""
+    ("melee", "weapon" = melee weapon attacks only), `any_attacks` at least one ("finesse",
+    "ranged": Sneak Attack)."""
 
     rolls: list[RollKind] = []
     abilities: list[Ability] = []
     skills: Annotated[list[Name], Field(max_length=18)] = []
     attacks: list[AttackTag] = []
+    any_attacks: list[AttackTag] = []
+    # At least one must hold: the roll has Advantage, or an ally is within 5 feet of the
+    # target and the roll doesn't have Disadvantage. Unknown before the d20: no match.
+    needs: list[Need] = []
     # The other creature of the roll is within 5 feet ("near") or farther ("far").
     range: Literal["", "near", "far"] = ""
     # The other creature is (or isn't) whoever gave the bearer this modifier: the grappler,
@@ -90,9 +108,19 @@ class Filter(BaseModel):
             and (not self.abilities or roll.ability in self.abilities)
             and (not self.skills or roll.skill in self.skills)
             and set(self.attacks) <= roll.attack
+            and (not self.any_attacks or bool(set(self.any_attacks) & roll.attack))
             and (not self.range or (roll.near is not None and roll.near == (self.range == "near")))
+            and (not self.needs or any(_holds(n, roll) for n in self.needs))
             and not self.other
         )
+
+
+def _holds(need: str, roll: Roll) -> bool:
+    if roll.edge is None:
+        return False
+    if need == "advantage":
+        return roll.edge == "advantage"
+    return bool(roll.ally_near) and roll.edge != "disadvantage"
 
 
 class Modifier(BaseModel):
@@ -106,6 +134,8 @@ class Modifier(BaseModel):
     against: bool = False
     # In a definition: the value comes from the variable of that name (Rage damage by level).
     scale: Name = ""
+    # Damage parts: only once per turn (Sneak Attack), counted by the source's name.
+    once: Literal["", "turn"] = ""
 
 
 class TriggerSave(BaseModel):
@@ -284,19 +314,39 @@ def conditions(mods: Sourced) -> set[str]:
     return types_of(mods, "condition") - types_of(mods, "condition_immunity")
 
 
-def damage_extra(mods: Sourced, roll: Roll, damage_type: str) -> list[tuple[str, str, str]]:
-    """Extra damage parts of an attack: (formula, type, reason). Without `types` the part
-    has the attack's own damage type."""
+def damage_extra(
+    mods: Sourced, roll: Roll, damage_type: str, spent: frozenset[str] = frozenset()
+) -> list[tuple[str, str, str, str]]:
+    """Extra damage parts of an attack: (formula, type, reason, once). Without `types` the
+    part has the attack's own damage type. `once` is the source's name for a part that
+    comes once per turn (skipped if its name is in `spent`), else ""."""
     out = []
+    used: set[str] = set()
     for name, m in mods:
         if m.against or not m.filter.matches(roll):
             continue
+        once = name if m.once else ""
+        if once and (once in spent or once in used):
+            continue
         kind = (m.types or [damage_type])[0]
         if m.kind == "damage_bonus" and m.value:
-            out.append((str(m.value), kind, f"{m.value:+d} damage: {name}"))
+            out.append((str(m.value), kind, f"{m.value:+d} damage: {name}", once))
         elif m.kind == "damage_dice" and m.dice:
-            out.append((m.dice, kind, f"+{m.dice} damage: {name}"))
+            out.append((m.dice, kind, f"+{m.dice} damage: {name}", once))
+        else:
+            continue
+        if once:
+            used.add(once)
     return out
+
+
+def evasion(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what gives the bearer Evasion on this save, if anything: no damage on a
+    success and half on a failure, for effects that deal half damage on a success."""
+    for name, m in mods:
+        if m.kind == "evasion" and not m.against and m.filter.matches(roll):
+            return name
+    return None
 
 
 def crit_range(base: int, mods: Sourced, roll: Roll) -> int:
@@ -304,10 +354,18 @@ def crit_range(base: int, mods: Sourced, roll: Roll) -> int:
     return min([base, *[v for v in lows if 2 <= v <= 20]])
 
 
-def attack_roll(ability: str | None, melee: bool, spell: bool, near: bool | None = None) -> Roll:
-    """The `Roll` of an attack: its ability, tags and whether the target is within 5 ft."""
-    tags = {"melee" if melee else "ranged", "spell" if spell else "weapon"}
-    return Roll("attack", ability, None, frozenset(tags), near)
+def attack_roll(
+    ability: str | None,
+    melee: bool,
+    spell: bool,
+    near: bool | None = None,
+    tags: list[str] | tuple[str, ...] = (),
+) -> Roll:
+    """The `Roll` of an attack: its ability, tags and whether the target is within 5 ft.
+    An Unarmed Strike is not a weapon attack."""
+    kind = "spell" if spell else None if "unarmed" in tags else "weapon"
+    out = {"melee" if melee else "ranged", *tags} | ({kind} if kind else set())
+    return Roll("attack", ability, None, frozenset(out), near)
 
 
 @dataclass

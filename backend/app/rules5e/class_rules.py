@@ -357,6 +357,57 @@ FEATURE_USES: dict[str, tuple[dict, str]] = {
         {"kind": "reroll", "formula": "@fighter", "cost": "other", "on": "save_failed"},
         "indomitable",
     ),
+    # Uncanny Dodge: reaction when an attack hits you, halve its damage.
+    "rogue_uncanny-dodge": ({"kind": "halve", "cost": "reaction", "on": "hit_by"}, ""),
+    # Martial Arts: an Unarmed Strike as a Bonus Action.
+    "monk_martial-arts": (
+        {"kind": "attacks", "formula": "1", "with_tag": "unarmed", "cost": "bonus"},
+        "",
+    ),
+    # Deflect Attacks: reaction when hit by bludgeoning, piercing or slashing damage, reduce
+    # the total by 1d10 + Dexterity + Monk level.
+    "monk_deflect-attacks": (
+        {"kind": "reduce", "formula": "1d10+@dex+@monk", "cost": "reaction", "on": "hit_by",
+         "types": ["bludgeoning", "piercing", "slashing"]},
+        "",
+    ),
+    # Stunning Strike: once per turn on a hit with a Monk weapon or an Unarmed Strike, 1 Focus
+    # Point: Constitution save or Stunned until the start of your next turn; on a success,
+    # half Speed and Advantage on the next attack against it.
+    "monk_stunning-strike": (
+        {"kind": "save", "save": "con", "dc_ability": "wis", "cost": "other", "on": "hit",
+         "once": "turn", "attack": {"any_attacks": ["monk", "unarmed"]},
+         "effects": [
+             {"to": "targets", "effect": {
+                 "name": "Stunned", "duration": "until the start of your next turn",
+                 "rounds": 1, "when": "start",
+                 "modifiers": [{"kind": "condition", "types": ["stunned"]}]}},
+             {"to": "saved", "effect": {
+                 "name": "Stunning Strike", "duration": "until the start of your next turn",
+                 "rounds": 1, "when": "start",
+                 "modifiers": [{"kind": "advantage", "filter": {"rolls": ["attack"]},
+                                "against": True}]}},
+         ]},
+        "focus_points",
+    ),
+}
+
+# Feature key without prefix -> more uses it gives, each one more feature on the sheet:
+# (name, Use dict, resource).
+FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
+    "monk_monks-focus": [
+        ("Flurry of Blows",
+         {"kind": "attacks", "formula": "2", "with_tag": "unarmed", "cost": "bonus"},
+         "focus_points"),
+        ("Patient Defense",
+         {"kind": "standard", "actions": ["disengage", "dodge"], "cost": "bonus",
+          "target": "self"},
+         "focus_points"),
+        ("Step of the Wind",
+         {"kind": "standard", "actions": ["disengage", "dash"], "cost": "bonus",
+          "target": "self"},
+         "focus_points"),
+    ],
 }
 
 # Feature key without prefix -> what it always does (rules5e.effects.EffectDef).
@@ -365,6 +416,31 @@ FEATURE_PASSIVES: dict[str, dict] = {
         "name": "Danger Sense",
         "rounds": None,
         "modifiers": [{"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
+        "unless": ["incapacitated"],
+    },
+    # Sneak Attack: once per turn, extra damage on a hit with a Finesse or Ranged weapon if
+    # the attack has Advantage, or an ally is next to the target and it has no Disadvantage.
+    "rogue_sneak-attack": {
+        "name": "Sneak Attack",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "{dice}d6", "once": "turn",
+                       "filter": {"rolls": ["attack"], "attacks": ["weapon"],
+                                  "any_attacks": ["finesse", "ranged"],
+                                  "needs": ["advantage", "ally_near_target"]}}],
+        "vars": {"dice": {"of": "rogue", "steps": {1: 1, 3: 2, 5: 3, 7: 4, 9: 5, 11: 6,
+                                                    13: 7, 15: 8, 17: 9, 19: 10}}},
+    },
+    # Evasion: Dexterity saves for half damage: none on a success, half on a failure.
+    "rogue_evasion": {
+        "name": "Evasion",
+        "rounds": None,
+        "modifiers": [{"kind": "evasion", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
+        "unless": ["incapacitated"],
+    },
+    "monk_evasion": {
+        "name": "Evasion",
+        "rounds": None,
+        "modifiers": [{"kind": "evasion", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
         "unless": ["incapacitated"],
     },
 }

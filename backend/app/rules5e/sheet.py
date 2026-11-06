@@ -18,6 +18,7 @@ from app.rules5e.data import (
     proficiency_for_level,
 )
 from app.rules5e.effects import PRESETS, Effect, EffectDef, instantiate, values_of
+from app.rules5e.modifiers import AttackTag, Filter
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 Score = Annotated[int, Field(ge=1, le=30)]
@@ -125,6 +126,9 @@ class Attack(BaseModel):
     area: Area | None = None
     # Weapon mastery property (stored for later automation).
     mastery: Annotated[str, Field(max_length=20)] | None = None
+    # What modifiers and features read: weapon properties (finesse, light, thrown),
+    # "unarmed" (an Unarmed Strike, not a weapon attack), "monk" (Martial Arts applies).
+    tags: Annotated[list[AttackTag], Field(max_length=8)] = []
     # Inventory item this attack comes from (made by normalize(), not edited by hand).
     source: Key = ""
 
@@ -160,7 +164,8 @@ class Apply(BaseModel):
     """An effect a spell or a feature puts on its targets (those it hits, or who fail the
     save) or on whoever uses it."""
 
-    to: Literal["targets", "self"] = "targets"
+    # saved: the targets that succeed on the save (Stunning Strike's lesser effect).
+    to: Literal["targets", "self", "saved"] = "targets"
     effect: EffectDef
 
 
@@ -271,15 +276,23 @@ class Spellcasting(BaseModel):
 class Use(BaseModel):
     """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
     feature's definition. With `on`, it is offered on a combat card instead of the action
-    bar (Indomitable: on a saving throw the bearer failed)."""
+    bar: on a saving throw the bearer failed (Indomitable), on an attack that hits the
+    bearer (Uncanny Dodge) or on the bearer's own hit (Stunning Strike)."""
 
     # grant: more actions this turn (`grants`, Action Surge); reroll: the failed save again,
-    # + `formula` (Indomitable).
-    kind: Literal["heal", "temp", "damage", "save", "effect", "grant", "reroll"]
+    # + `formula` (Indomitable); attacks: `formula` attacks with the bearer's attack tagged
+    # `with_tag` (Flurry of Blows); standard: the standard `actions` at once (Patient
+    # Defense); halve / reduce: the damage of the hit, halved or minus `formula`.
+    kind: Literal[
+        "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
+        "halve", "reduce",
+    ]  # fmt: skip
     formula: Formula = ""
     damage_type: Text = ""
     save: Ability | None = None
     dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    # Without `dc`: 8 + proficiency + this ability's modifier (Stunning Strike: Wisdom).
+    dc_ability: Ability | None = None
     # Effects on the targets (those who fail the save, if there is one) or on the user.
     effects: Annotated[list[Apply], Field(max_length=4)] = []
     cost: Cost = "action"
@@ -287,10 +300,17 @@ class Use(BaseModel):
     # Item: quantity −1. Feature: its resource − `amount`.
     consume: bool = True
     amount: Annotated[int, Field(ge=1, le=20)] = 1
-    on: Literal["", "save_failed"] = ""
+    on: Literal["", "save_failed", "hit_by", "hit"] = ""
     grants: dict[
         Literal["action", "bonus_action", "reaction"], Annotated[int, Field(ge=1, le=3)]
     ] = {}
+    with_tag: AttackTag | Literal[""] = ""
+    actions: Annotated[list[Literal["dash", "disengage", "dodge"]], Field(max_length=3)] = []
+    # On a hit: only for damage of these types (Deflect Attacks), only for attacks that
+    # match `attack` (Stunning Strike: Monk weapon or Unarmed Strike).
+    types: Annotated[list[Text], Field(max_length=13)] = []
+    attack: Filter | None = None
+    once: Literal["", "turn"] = ""
 
     @model_validator(mode="before")
     @classmethod
