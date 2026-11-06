@@ -6,5 +6,7 @@ export const store = {
   'store.catalogFailed': 'Could not load the classes and species',
   'store.useOn': (p: { name: string }) => `${p.name}: click the creature (Enter = yourself)`,
   'store.howMany': (p: { name: string }) => `${p.name}: how many points?`,
+  'store.pickAbility': (p: { name: string }) => `${p.name}: choose an ability`,
+  'store.pickDamageType': (p: { name: string }) => `${p.name}: choose a damage type`,
   'store.newHandout': 'New handout',
 }

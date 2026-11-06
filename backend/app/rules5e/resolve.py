@@ -52,6 +52,8 @@ class Context:
     threatened: bool = False
     # Once-per-turn damage already dealt this turn (Sneak Attack), by source name.
     spent: frozenset[str] = frozenset()
+    # The spell the attack is part of (`Roll` fields: spell, spell_level, school).
+    spell: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -138,6 +140,8 @@ def attack(
 
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
     roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
+    if ctx.spell:
+        roll_ = replace(roll_, **ctx.spell)
     own = effects5e.roll_mods(actor.effects, roll_)
     # The target's effects on attacks against it; those of a mark only for its source.
     toward = effects5e.toward(target.effects, actor.id)

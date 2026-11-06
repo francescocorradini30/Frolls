@@ -54,6 +54,8 @@ class Capture:
     fold: list[str] | None = None
     # Existing cards this action adds to (extra damage): their Undo includes it.
     card_ids: list[int] = field(default_factory=list)
+    # Token whose action deals the damage (for "kill" triggers).
+    dealer: str | None = None
 
 
 Handler = Callable[[Any, Connection, Any], Awaitable[None]]

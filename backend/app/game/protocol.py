@@ -833,6 +833,8 @@ class SheetCast(_Msg):
     ritual: bool = False
     token_id: Id | None = None
     target_ids: Annotated[list[Id], Field(max_length=50)] = []
+    # What the caster picked for an effect that asks (Hex: an ability).
+    choice: Annotated[str, Field(max_length=20)] | None = None
 
 
 class SpellSaves(_Msg):
@@ -1030,6 +1032,9 @@ class CombatAct(_Msg):
     reaction: bool = False
     # Points spent from a feature's pool (Lay on Hands).
     amount: Annotated[int, Field(ge=1, le=999)] | None = None
+    # What the user picked for an effect that asks (Hex: an ability; Fiendish Resilience: a
+    # damage type).
+    choice: Annotated[str, Field(max_length=20)] | None = None
 
 
 class CombatRoll(_Msg):

@@ -148,6 +148,35 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Hex's chosen ability, moving a mark, Relentless Hunter, Precise Hunter, Restoring Touch,
   Sacred Weapon, Hunter's Prey, one Aura of Protection at a time (two paladins add up).
 
+- **Stage 5b (v0.7.2)**: Warlock, Cleric, Wizard. Spell context in rolls: `Roll.spell`,
+  `spell_level`, `school` (`SpellDef.school`, filled from the compendium for old sheets) and
+  `Filter.spells` / `spell_levels` / `schools`; roll kinds "damage" (a spell's damage without
+  an attack roll: the caster's damage modifiers now reach save and automatic spells) and
+  "heal". Spell attacks are tagged "spell" (they no longer count as weapon attacks) and offer
+  hit options too. Modifier kinds `heal_bonus` / `heal_self` (+ `per_slot`, Disciple of Life,
+  Blessed Healer), `heal_max` (Supreme Healing), `potent` (Potent Cantrip: half damage on a
+  miss or a save); `Filter.concentration` (Eldritch Mind). Choices: `EffectDef.choose`
+  (ability or damage type, `Modifier.chosen`), `combat.act.choice` / `sheet.cast.choice`, the
+  client asks with `ui.choose` (Hex, Fiendish Resilience); the same effect from the same
+  creature replaces the old one. `Use.vars` (+ `LevelTable.gate`: Sear Undead from Cleric 5),
+  `Use.kind` "recover" (Magical Cunning, Arcane Recovery: highest slots first) and "boost"
+  (Dark One's Own Luck: + 1d10 to a failed save), `creature_types` (Turn Undead),
+  `half_on_save`, `split` + `up_to_half` (Preserve Life); saves forced on a hit deal damage
+  (Hurl Through Hell). `Trigger.on` "kill" + `temp` (Dark One's Blessing; `Capture.dealer`).
+  Class choices as data (`class_rules.CLASS_CHOICES`): Divine Order (Protector: Martial
+  weapons; Thaumaturge: one more cantrip, + Wisdom to Arcana/Religion), Blessed Strikes
+  (Divine Strike, Potent Spellcasting), Eldritch Invocations from the class's option list
+  (importer `options()`: invocations and Metamagic in classes.json), Scholar. Invocations
+  automated: Agonizing Blast, Eldritch Mind, the free-casting ones (Armor of Shadows, Fiendish
+  Vigor, Mask of Many Faces…); the others are text. Empowered Evocation, Divine Spark, Life
+  Domain and Fiend spells always prepared. Client bug fixed: `act()` never sent `amount` (Lay
+  on Hands from the bar). Not yet: Divine Intervention, Sculpt Spells, Overchannel, Spell
+  Mastery, Signature Spells, Mystic Arcanum, Eldritch Smite, Lifedrinker, Pact of the Blade
+  weapon, Eldritch Spear's range, Repelling Blast's push, Divine Strike's Necrotic choice,
+  Dark One's Own Luck on checks, Hurl Through Hell against Fiends, Improved Blessed Strikes'
+  temporary hit points, Thaumaturge's Arcana, Protector's Heavy armor (armor training isn't
+  enforced).
+
 ## Stages
 
 | # | Stage | Content |
@@ -157,7 +186,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
-| 5 | Class features II (5a Paladin, Ranger ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 5 | Class features II (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |

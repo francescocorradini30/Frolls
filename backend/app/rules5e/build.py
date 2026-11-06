@@ -71,6 +71,10 @@ def weapon_training(sheet: Sheet) -> str | None:
     if not sheet.build.classes:
         return None
     data = compendium.get("class", sheet.build.classes[0].key)
+    picked = {k for keys in sheet.build.choices.values() for k in keys}
+    for key, training in rules.WEAPON_TRAINING_OPTIONS.items():
+        if key in picked:
+            return training
     return data["weapons"] if data else None
 
 
@@ -123,6 +127,18 @@ def _spell_opts(class_name: str, level: int) -> list[dict[str, str]]:
     ]
 
 
+def _class_options(data: dict[str, Any], rule: rules.ChoiceRule, level: int) -> list[dict]:
+    """Options of a class choice: fixed, or the class's option list up to its level."""
+    if rule.options:
+        return [{"key": o.key, "name": o.name, "hint": o.hint} for o in rule.options]
+    entries = (data.get("options") or {}).get(rule.from_list) or []
+    return [
+        {"key": e["key"], "name": e["name"], "hint": e.get("prerequisite", "")}
+        for e in entries
+        if e.get("level", 1) <= level
+    ]
+
+
 def _count(table: dict[str, list[str]], column: str, level: int) -> int:
     values = table.get(column) or []
     try:
@@ -163,6 +179,20 @@ def choices(build: Build) -> list[Choice]:
                     Choice(f"{key}:expertise:{lv}", "pick", "Expertise", lv, 2,
                            _skill_opts(list(SKILLS)))
                 )  # fmt: skip
+        for rule in rules.CLASS_CHOICES.get(key, []):
+            if cl.level < rule.level:
+                continue
+            if rule.skills:
+                out.append(
+                    Choice(f"{key}:expertise:{rule.level}", "pick", rule.label, rule.level, 1,
+                           _skill_opts(list(rule.skills)))
+                )  # fmt: skip
+                continue
+            count = _count(data["table"], rule.count_column, cl.level) or rule.count
+            opts = [
+                _opt(o["key"], o["name"], o["hint"]) for o in _class_options(data, rule, cl.level)
+            ]
+            out.append(Choice(f"{key}:{rule.id}", "pick", rule.label, rule.level, count, opts))
         for lv in rules.asi_levels(key):
             if cl.level >= lv:
                 out.append(
@@ -172,6 +202,8 @@ def choices(build: Build) -> list[Choice]:
         if cl.level >= 19:
             out.append(Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon")))
         cantrips = _count(data["table"], "Cantrips", cl.level)
+        everything = {k for keys in picked.values() for k in keys}
+        cantrips += len(everything & rules.EXTRA_CANTRIP_OPTIONS) if cantrips else 0
         if cantrips:
             out.append(
                 Choice(f"{key}:cantrips", "pick", f"{data['name']} cantrips", 1, cantrips,
@@ -360,6 +392,14 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
         for f in sub["features"] if sub else []:
             if f["level"] <= cl.level:
                 add(f["key"], f["name"], "subclass", f["level"])
+        # Options picked in the class's own choices (Divine Order, invocations).
+        for rule in rules.CLASS_CHOICES.get(short(cl.key), []):
+            if rule.skills or cl.level < rule.level:
+                continue
+            names = {o["key"]: o["name"] for o in _class_options(data, rule, 20)}
+            for k in build.choices.get(f"{short(cl.key)}:{rule.id}", []):
+                if k in names:
+                    add(k, names[k], "class", rule.level)
     species = compendium.get("species", build.species) if build.species else None
     for t in species["traits"] if species else []:
         add(t["key"], t["name"], "species", 0)
@@ -609,6 +649,10 @@ def quick_build(
             picks[c.id] = [priority[0], priority[0]]
         elif c.id.endswith(":boon"):
             picks[c.id] = keys[:1]
+        elif any(c.id == f"{key}:{r.id}" for r in rules.CLASS_CHOICES.get(key, [])):
+            rule = next(r for r in rules.CLASS_CHOICES[key] if c.id == f"{key}:{r.id}")
+            want = [k for k in rule.recommended if k in keys]
+            picks[c.id] = (want + [k for k in keys if k not in want])[: c.count]
         elif c.id.endswith(":cantrips") or c.id.endswith(":spells"):
             names = cantrips if c.id.endswith(":cantrips") else spells
             by_name = {o["name"]: o["key"] for o in c.options}
@@ -630,7 +674,9 @@ def quick_build(
     for cid in [k for k in picks if ":expertise:" in k]:
         others = {s for k, v in picks.items() if ":expertise:" in k and k != cid for s in v}
         options = [s for s in sorted(proficient) if s not in others]
-        picks[cid] = options[:2]
+        choice = next(c for c in choices(build) if c.id == cid)
+        allowed = {o["key"] for o in choice.options}
+        picks[cid] = [s for s in options if s in allowed][: choice.count]
     build.choices = picks
     return build
 

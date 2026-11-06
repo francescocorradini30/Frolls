@@ -8,5 +8,7 @@ export const store: typeof en = {
   'store.catalogFailed': 'Impossibile caricare classi e razze',
   'store.useOn': (p) => `${p.name}: clicca la creatura (Invio = te stesso)`,
   'store.howMany': (p) => `${p.name}: quanti punti?`,
+  'store.pickAbility': (p) => `${p.name}: scegli una caratteristica`,
+  'store.pickDamageType': (p) => `${p.name}: scegli un tipo di danno`,
   'store.newHandout': 'Nuova dispensa',
 }

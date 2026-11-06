@@ -1191,6 +1191,46 @@ const freeSpeed = await pl.evaluate(() => window.__store.speedOf(window.__store.
 await gm.evaluate(() => window.__store.updateObjects([{ id: 'ab-h', props: { statuses: ['grappled'] } }]))
 const heldSpeed = await pl.waitForFunction(() => window.__store.speedOf(window.__store.objects.get('ab-h')) === 0, null, { timeout: 3000 }).then(() => 0, () => -1)
 check('a grappled token has speed 0 (conditions from the server)', freeSpeed > 0 && heldSpeed === 0, `${freeSpeed} -> ${heldSpeed}`)
+// An effect that asks: Hex wants an ability, picked in a dialog before aiming.
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.spells.push({ id: 'hex', name: 'Hex', level: 1, concentration: true, casting_time: 'bonus', range_ft: 90, targets: 1,
+    effects: [{ to: 'targets', effect: { name: 'Hex', duration: '1 hour', rounds: 600, concentration: true, choose: { kind: 'ability', options: [] },
+      modifiers: [{ kind: 'disadvantage', chosen: true, filter: { rolls: ['check'] } }] } }] })
+  sheet.resources.push({ id: 'r-pool', name: 'Pool', max: 10, used: 0, reset: 'long' })
+  sheet.features.push({ id: 'pool', name: 'Vigor Pool', cost: 'bonus', resource_id: 'r-pool', use: { kind: 'temp', pool: true, cost: 'bonus', target: 'self' } })
+  s.updateCharacter('ab-hero', { sheet })
+  s.updateObjects([{ id: 'ab-h', props: { statuses: null } }])
+})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.spells.some((x) => x.id === 'hex'), null, { timeout: 3000 })
+await pl.evaluate(() => {
+  const s = window.__store
+  s.startSpell('ab-h', s.character('ab-hero').sheet.spells.find((x) => x.id === 'hex'))
+})
+await pl.getByTestId('choice-wis').click({ timeout: 3000 }).catch(() => {})
+await pl.waitForFunction(() => window.__store.targeting?.label === 'Hex', null, { timeout: 3000 }).catch(() => {})
+await pl.mouse.click(gobAt.x, gobAt.y)
+await pl.keyboard.press('Enter')
+const hexed = await gm.waitForFunction(() => (window.__store.objects.get('ab-g')?.props.effects ?? []).some((e) => e.name === 'Hex (WIS)'), null, { timeout: 4000 }).then(() => true, () => false)
+check('Hex: the ability picked in the dialog goes on the effect', hexed)
+// A pool feature: the points asked first reach the server (Lay on Hands style).
+await pl.evaluate(() => {
+  const s = window.__store
+  const f = s.character('ab-hero').sheet.features.find((x) => x.id === 'pool')
+  s.startUse('ab-h', 'feature', f.id, f.use, f.name)
+})
+await pl.locator('[role=dialog] input').fill('3', { timeout: 3000 }).catch(() => {})
+await pl.getByTestId('confirm-ok').click({ timeout: 3000 }).catch(() => {})
+const pooled = await gm.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.temp === 3, null, { timeout: 4000 }).then(() => true, () => false)
+check('a pool feature spends the points the player typed', pooled, JSON.stringify(await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.hp)))
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.hp.temp = 0
+  s.updateCharacter('ab-hero', { sheet })
+})
+await gm.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.temp === 0, null, { timeout: 3000 }).catch(() => {})
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 

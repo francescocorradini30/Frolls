@@ -239,11 +239,19 @@ class CombatMixin(ServerBase):
         return out
 
     def _roll_save(
-        self, obj: MapObject, ability: str, dc: int, mode: str = "normal", extra: int = 0
+        self,
+        obj: MapObject,
+        ability: str,
+        dc: int,
+        mode: str = "normal",
+        extra: int = 0,
+        concentration: bool = False,
     ) -> tuple[bool, str, dict[str, Any] | None]:
         """A saving throw of a token: its sheet, conditions and effects, + `extra`
         (Indomitable). (success, text, roll)."""
-        success, text, result = self._roll_test(obj, "save", ability, dc, mode, extra)
+        success, text, result = self._roll_test(
+            obj, "save", ability, dc, mode, extra, concentration
+        )
         return bool(success), text, result
 
     def _roll_test(
@@ -254,6 +262,7 @@ class CombatMixin(ServerBase):
         dc: int | None,
         mode: str = "normal",
         extra: int = 0,
+        concentration: bool = False,
     ) -> tuple[bool | None, str, dict[str, Any] | None]:
         """A d20 test of a token ("save", "check" of an ability, or "skill"): its sheet,
         conditions, effects and exhaustion. (success or None without a DC, text, roll)."""
@@ -273,7 +282,13 @@ class CombatMixin(ServerBase):
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
         skill = key if roll == "skill" else None
         mods = effects5e.roll_mods(
-            self._modded(obj, sheet), Roll(kind, SKILLS.get(key) if skill else ability, skill)
+            self._modded(obj, sheet),
+            Roll(
+                kind,
+                SKILLS.get(key) if skill else ability,
+                skill,
+                concentration=concentration,
+            ),
         )
         dice, flat = mods.dice, mods.bonus
         conditions = frozenset(obj.props.get("statuses") or [])
@@ -409,7 +424,7 @@ class CombatMixin(ServerBase):
         if not obj.props.get("concentrating") or damage <= 0:
             return
         dc = effects5e.concentration_dc(damage)
-        success, text, result = self._roll_save(obj, "con", dc)
+        success, text, result = self._roll_save(obj, "con", dc, concentration=True)
         name = obj.props.get("name") or "Token"
         if success:
             fields = [[L("Constitution save"), L("DC {dc}: {result}", dc=dc, result=text)]]
@@ -491,8 +506,13 @@ class CombatMixin(ServerBase):
             if current == t.id and any(tr.unless_did for tr in base.triggers):
                 # Began on the bearer's own turn: this turn counts as done.
                 self._mark_did(t, "began")
-            effects = [*self._effects(self.objects[t.id]), effect]
-            changes[t.id] = self._with_effects(self.objects[t.id], effects, [])
+            # The same effect from the same creature doesn't stack: the new one replaces it
+            # (Fiendish Resilience with another damage type, a second Bless).
+            had = self._effects(self.objects[t.id])
+            same = [e for e in had if base.source and e.source == base.source
+                    and _base_name(e.name) == _base_name(base.name)]  # fmt: skip
+            effects = [*(e for e in had if e not in same), effect]
+            changes[t.id] = self._with_effects(self.objects[t.id], effects, same)
         names = ", ".join(t.props.get("name") or "Token" for t in targets)
         await self._set_props(changes, "effect.apply", f"{base.name} on {names}")
         for t in targets:
@@ -692,8 +712,11 @@ class CombatMixin(ServerBase):
             raise GameError("this spell is not on the sheet")
         caster = self._token_for_roll(player, msg.token_id)
         targets = [t for t in (self._token_for_roll(player, i) for i in msg.target_ids) if t]
+        if caster is not None and self.capture is not None:
+            self.capture.dealer = caster.id
         await self._cast(
-            player, caster, character, sheet, spell, msg.slot, msg.ritual, targets, None
+            player, caster, character, sheet, spell, msg.slot, msg.ritual, targets, None,
+            choice=msg.choice,
         )
 
     @captured("spell.saves", "spell saving throws", undoable=True)
@@ -867,3 +890,8 @@ class CombatMixin(ServerBase):
             await self._save_turns(
                 "turn.prune", "removed deleted tokens from the turn tracker", order
             )
+
+
+def _base_name(name: str) -> str:
+    """An effect's name without what was chosen for it ("Hex (WIS)" -> "Hex")."""
+    return name.split(" (")[0]

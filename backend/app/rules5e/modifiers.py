@@ -16,8 +16,9 @@ from pydantic import BaseModel, Field
 
 from app.i18n import L, status_name
 
-# Initiative is a Dexterity check: a filter on checks matches it too.
-RollKind = Literal["attack", "check", "save", "initiative"]
+# Initiative is a Dexterity check: a filter on checks matches it too. "damage": the damage
+# of a spell without an attack roll (a save, an automatic hit); "heal": hit points restored.
+RollKind = Literal["attack", "check", "save", "initiative", "damage", "heal"]
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 # What the attack is: melee or ranged, weapon or spell (an Unarmed Strike is neither), and
 # the weapon's properties; "monk": a Monk weapon or an Unarmed Strike of a Monk.
@@ -61,6 +62,15 @@ ModKind = Literal[
     # Saves (filter) against effects that deal half damage on a success: none on a success,
     # half on a failure (Evasion).
     "evasion",
+    # Hit points restored (filter: roll "heal"): + value + `per_slot` × the slot level
+    # (Disciple of Life); the dice at their maximum (Supreme Healing); the healer regains
+    # value + `per_slot` × slot when healing someone else (Blessed Healer).
+    "heal_bonus",
+    "heal_max",
+    "heal_self",
+    # A cantrip that misses, or whose save succeeds, still deals half its damage and nothing
+    # else (Potent Cantrip).
+    "potent",
 ]
 CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
@@ -80,6 +90,12 @@ class Roll:
     # whether an ally of the attacker that can act is within 5 feet of the target.
     edge: str | None = None
     ally_near: bool | None = None
+    # The spell it is part of: reference, level (0 = cantrip; None = no spell), school.
+    spell: str = ""
+    spell_level: int | None = None
+    school: str = ""
+    # A Constitution save to keep concentrating.
+    concentration: bool = False
 
 
 class Filter(BaseModel):
@@ -100,6 +116,12 @@ class Filter(BaseModel):
     # The other creature is (or isn't) whoever gave the bearer this modifier: the grappler,
     # the charmer. Resolved by `for_other` before matching; unresolved, it never matches.
     other: Literal["", "source", "not_source"] = ""
+    # Only rolls of these spells (references), spell levels (0 = cantrips) or schools.
+    spells: Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=20)] = []
+    spell_levels: Annotated[list[Annotated[int, Field(ge=0, le=9)]], Field(max_length=10)] = []
+    schools: Annotated[list[Name], Field(max_length=8)] = []
+    # Only Constitution saves to keep concentrating (Eldritch Mind).
+    concentration: bool = False
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -112,6 +134,10 @@ class Filter(BaseModel):
             and (not self.range or (roll.near is not None and roll.near == (self.range == "near")))
             and (not self.needs or any(_holds(n, roll) for n in self.needs))
             and not self.other
+            and (not self.spells or roll.spell in self.spells)
+            and (not self.spell_levels or roll.spell_level in self.spell_levels)
+            and (not self.schools or roll.school.lower() in {x.lower() for x in self.schools})
+            and (not self.concentration or roll.concentration)
         )
 
 
@@ -136,6 +162,11 @@ class Modifier(BaseModel):
     scale: Name = ""
     # Damage parts: only once per turn (Sneak Attack), counted by the source's name.
     once: Literal["", "turn"] = ""
+    # Healing: + this much per level of the spell slot.
+    per_slot: Annotated[int, Field(ge=0, le=10)] = 0
+    # In a definition with `choose`: the creator's choice fills the filter's abilities or
+    # the damage types (Hex: checks of the chosen ability).
+    chosen: bool = False
 
 
 class TriggerSave(BaseModel):
@@ -146,9 +177,10 @@ class TriggerSave(BaseModel):
 
 class Trigger(BaseModel):
     """Something that happens to the bearer at the start or end of its own turn: an optional
-    saving throw, then damage or healing, and possibly the end of the effect."""
+    saving throw, then damage or healing, and possibly the end of the effect. "kill": the
+    bearer reduces an enemy to 0 hit points (Dark One's Blessing: `temp`)."""
 
-    on: Literal["turn_start", "turn_end"]
+    on: Literal["turn_start", "turn_end", "kill"]
     save: TriggerSave | None = None
     # Dealt on a failed save, or every time without a save.
     damage: Annotated[str, Field(max_length=30)] = ""
@@ -156,6 +188,8 @@ class Trigger(BaseModel):
     # Half the damage on a successful save.
     half: bool = False
     heal: Annotated[str, Field(max_length=30)] = ""
+    # Temporary hit points for the bearer.
+    temp: Annotated[str, Field(max_length=30)] = ""
     # A successful save ends the effect.
     end_on_save: bool = False
     # The effect ends once it has fired.
@@ -354,6 +388,40 @@ def evasion(mods: Sourced, roll: Roll) -> str | None:
     return None
 
 
+def heal_bonus(mods: Sourced, roll: Roll, slot: int) -> tuple[int, list[str]]:
+    """Extra hit points restored by a heal, with the names of where they come from."""
+    total, names = 0, []
+    for name, m in mods:
+        if m.kind == "heal_bonus" and not m.against and m.filter.matches(roll):
+            total += m.value + m.per_slot * slot
+            names.append(name)
+    return total, names
+
+
+def heal_max(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what makes a heal's dice give their maximum, if anything."""
+    for name, m in mods:
+        if m.kind == "heal_max" and not m.against and m.filter.matches(roll):
+            return name
+    return None
+
+
+def heal_self(mods: Sourced, roll: Roll, slot: int) -> tuple[int, str] | None:
+    """Hit points the healer regains when healing someone else, and from what."""
+    for name, m in mods:
+        if m.kind == "heal_self" and not m.against and m.filter.matches(roll):
+            return m.value + m.per_slot * slot, name
+    return None
+
+
+def potent(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what makes a missed or saved cantrip deal half damage, if anything."""
+    for name, m in mods:
+        if m.kind == "potent" and not m.against and m.filter.matches(roll):
+            return name
+    return None
+
+
 def crit_range(base: int, mods: Sourced, roll: Roll) -> int:
     lows = [m.value for _, m in mods if m.kind == "crit_range" and m.filter.matches(roll)]
     return min([base, *[v for v in lows if 2 <= v <= 20]])
@@ -368,6 +436,7 @@ def attack_roll(
 ) -> Roll:
     """The `Roll` of an attack: its ability, tags and whether the target is within 5 ft.
     An Unarmed Strike is not a weapon attack."""
+    spell = spell or "spell" in tags
     kind = "spell" if spell else None if "unarmed" in tags else "weapon"
     out = {"melee" if melee else "ranged", *tags} | ({kind} if kind else set())
     return Roll("attack", ability, None, frozenset(out), near)

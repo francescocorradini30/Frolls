@@ -247,6 +247,18 @@ RESOURCES: dict[str, ResourceRule] = {
         lambda c: 1,
         feature="wizard_arcane-recovery",
     ),
+    "dark_ones_own_luck": ResourceRule(
+        "Dark One's Own Luck",
+        lambda c: "fiend-patron" in c.subclasses and c.lv("warlock") >= 6,
+        lambda c: max(1, c.mod("cha")),
+        feature="warlock_fiend-patron_dark-ones-own-luck",
+    ),
+    "hurl_through_hell": ResourceRule(
+        "Hurl Through Hell",
+        lambda c: "fiend-patron" in c.subclasses and c.lv("warlock") >= 14,
+        lambda c: 1,
+        feature="warlock_fiend-patron_hurl-through-hell",
+    ),
     "breath_weapon": ResourceRule(
         "Breath Weapon", lambda c: c.species == "dragonborn", lambda c: c.pb
     ),
@@ -437,6 +449,90 @@ FEATURE_USES |= {
     ),
 }
 
+# Warlock, Cleric, Wizard (stage 5b).
+_CANTRIP_DICE = {"of": "cleric", "steps": {2: 1, 7: 2, 13: 3, 18: 4}}
+FEATURE_USES |= {
+    # Magical Cunning: half the Pact Magic slots back (round up); all of them at 20
+    # (Eldritch Master).
+    "warlock_magical-cunning": (
+        {"kind": "recover", "slots": "pact", "formula": "{n}", "cost": "other",
+         "target": "self", "vars": {"n": {"of": "warlock", "steps": {2: 1, 11: 2, 20: 4}}}},
+        "magical_cunning",
+    ),
+    # Arcane Recovery: spell slots back whose levels add up to half the Wizard level (round
+    # up), none of level 6 or higher.
+    "wizard_arcane-recovery": (
+        {"kind": "recover", "slots": "spell", "formula": "{n}", "max_level": 5, "cost": "other",
+         "target": "self",
+         "vars": {"n": {"of": "wizard", "steps": {1: 1, 3: 2, 5: 3, 7: 4, 9: 5, 11: 6, 13: 7,
+                                                   15: 8, 17: 9, 19: 10}}}},
+        "arcane_recovery",
+    ),
+    # Preserve Life: five times the Cleric level shared among Bloodied creatures, none above
+    # half its hit point maximum.
+    "cleric_life-domain_preserve-life": (
+        {"kind": "heal", "formula": "5*@cleric", "split": True, "up_to_half": True,
+         "cost": "action"},
+        "channel_divinity",
+    ),
+    # Dark One's Own Luck: + 1d10 to a failed saving throw.
+    "warlock_fiend-patron_dark-ones-own-luck": (
+        {"kind": "boost", "formula": "1d10", "on": "save_failed", "cost": "other"},
+        "dark_ones_own_luck",
+    ),
+    # Fiendish Resilience: Resistance to a damage type of your choice (not Force) until you
+    # choose another.
+    "warlock_fiend-patron_fiendish-resilience": (
+        {"kind": "effect", "cost": "other", "target": "self",
+         "effects": [{"to": "self", "effect": {
+             "name": "Fiendish Resilience", "duration": "until you choose another type",
+             "rounds": None,
+             "choose": {"kind": "damage_type", "options": [
+                 "acid", "bludgeoning", "cold", "fire", "lightning", "necrotic", "piercing",
+                 "poison", "psychic", "radiant", "slashing", "thunder"]},
+             "modifiers": [{"kind": "resist", "chosen": True}]}}]},
+        "",
+    ),
+    # Hurl Through Hell: once per turn on a hit, Charisma save or 8d10 Psychic and
+    # Incapacitated until the end of your next turn.
+    "warlock_fiend-patron_hurl-through-hell": (
+        {"kind": "save", "save": "cha", "dc_ability": "cha", "cost": "other", "on": "hit",
+         "once": "turn", "formula": "8d10", "damage_type": "psychic",
+         "effects": [{"to": "targets", "effect": {
+             "name": "Hurled Through Hell", "duration": "until the end of your next turn",
+             "rounds": 1, "when": "end",
+             "modifiers": [{"kind": "condition", "types": ["incapacitated"]}]}}]},
+        "hurl_through_hell",
+    ),
+    # Invocations that cast a spell without a slot.
+    "warlock_armor-of-shadows": (
+        {"kind": "spell", "spell": "srd-2024_mage-armor", "cost": "action", "target": "self"}, ""
+    ),
+    "warlock_fiendish-vigor": (
+        {"kind": "spell", "spell": "srd-2024_false-life", "cost": "action", "target": "self"}, ""
+    ),
+    "warlock_ascendant-step": (
+        {"kind": "spell", "spell": "srd-2024_levitate", "cost": "action", "target": "self"}, ""
+    ),
+    "warlock_mask-of-many-faces": (
+        {"kind": "spell", "spell": "srd-2024_disguise-self", "cost": "action", "target": "self"},
+        "",
+    ),
+    "warlock_master-of-myriad-forms": (
+        {"kind": "spell", "spell": "srd-2024_alter-self", "cost": "action", "target": "self"}, ""
+    ),
+    "warlock_misty-visions": (
+        {"kind": "spell", "spell": "srd-2024_silent-image", "cost": "action"}, ""
+    ),
+    "warlock_otherworldly-leap": (
+        {"kind": "spell", "spell": "srd-2024_jump", "cost": "bonus", "target": "self"}, ""
+    ),
+    "warlock_one-with-shadows": (
+        {"kind": "spell", "spell": "srd-2024_invisibility", "cost": "action", "target": "self"},
+        "",
+    ),
+}
+
 # Feature key without prefix -> more uses it gives, each one more feature on the sheet:
 # (name, Use dict, resource).
 FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
@@ -457,6 +553,27 @@ FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
          {"kind": "standard", "actions": ["disengage", "dash"], "cost": "bonus",
           "target": "self"},
          "focus_points"),
+    ],
+    # Cleric's Channel Divinity: Divine Spark (heal, or a Constitution save against the
+    # damage) and Turn Undead (Undead only; from level 5 Sear Undead adds Wisdom-many d8
+    # Radiant to those that fail).
+    "cleric_channel-divinity": [
+        ("Divine Spark: heal",
+         {"kind": "heal", "formula": "{dice}d8+@wis", "vars": {"dice": _CANTRIP_DICE},
+          "cost": "action"},
+         "channel_divinity"),
+        ("Divine Spark: harm",
+         {"kind": "save", "save": "con", "dc_ability": "wis", "formula": "{dice}d8+@wis",
+          "damage_type": "radiant", "vars": {"dice": _CANTRIP_DICE}, "cost": "action"},
+         "channel_divinity"),
+        ("Turn Undead",
+         {"kind": "save", "save": "wis", "dc_ability": "wis", "creature_types": ["undead"],
+          "formula": "{sear}d8", "damage_type": "radiant", "half_on_save": False,
+          "vars": {"sear": {"of": "wis", "min": 1, "gate": {"cleric": 5}}}, "cost": "action",
+          "effects": [{"to": "targets", "effect": {
+              "name": "Turned", "duration": "1 minute or until it takes damage", "rounds": 10,
+              "modifiers": [{"kind": "condition", "types": ["frightened", "incapacitated"]}]}}]},
+         "channel_divinity"),
     ],
 }
 
@@ -528,7 +645,163 @@ FEATURE_PASSIVES: dict[str, dict] = {
         "modifiers": [{"kind": "evasion", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
         "unless": ["incapacitated"],
     },
+    # Life Domain: spells cast with a slot heal 2 + the slot level more, and heal the cleric
+    # as much when they heal someone else; at 17 healing dice give their maximum.
+    "cleric_life-domain_disciple-of-life": {
+        "name": "Disciple of Life",
+        "rounds": None,
+        "modifiers": [{"kind": "heal_bonus", "value": 2, "per_slot": 1,
+                       "filter": {"rolls": ["heal"], "spell_levels": [1, 2, 3, 4, 5, 6, 7, 8, 9]}}],
+    },
+    "cleric_life-domain_blessed-healer": {
+        "name": "Blessed Healer",
+        "rounds": None,
+        "modifiers": [{"kind": "heal_self", "value": 2, "per_slot": 1,
+                       "filter": {"rolls": ["heal"], "spell_levels": [1, 2, 3, 4, 5, 6, 7, 8, 9]}}],
+    },
+    "cleric_life-domain_supreme-healing": {
+        "name": "Supreme Healing",
+        "rounds": None,
+        "modifiers": [{"kind": "heal_max", "filter": {"rolls": ["heal"]}}],
+    },
+    # Dark One's Blessing: reducing an enemy to 0 hit points gives Charisma modifier + Warlock
+    # level temporary hit points.
+    "warlock_fiend-patron_dark-ones-blessing": {
+        "name": "Dark One's Blessing",
+        "rounds": None,
+        "triggers": [{"on": "kill", "temp": "{cha}+{warlock}"}],
+        "vars": {"cha": {"of": "cha"}, "warlock": {"of": "warlock"}},
+    },
+    # Evoker: cantrips that miss or are saved against deal half damage; Evocation spells add
+    # the Intelligence modifier to their damage.
+    "wizard_evoker_potent-cantrip": {
+        "name": "Potent Cantrip",
+        "rounds": None,
+        "modifiers": [{"kind": "potent", "filter": {"spell_levels": [0]}}],
+    },
+    "wizard_evoker_empowered-evocation": {
+        "name": "Empowered Evocation",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_bonus", "value": 1, "scale": "int",
+                       "filter": {"schools": ["evocation"]}}],
+        "vars": {"int": {"of": "int"}},
+    },
+    # Invocations.
+    "warlock_agonizing-blast": {
+        "name": "Agonizing Blast",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_bonus", "value": 1, "scale": "cha",
+                       "filter": {"spells": ["srd-2024_eldritch-blast"]}}],
+        "vars": {"cha": {"of": "cha"}},
+    },
+    "warlock_eldritch-mind": {
+        "name": "Eldritch Mind",
+        "rounds": None,
+        "modifiers": [{"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["con"],
+                                                        "concentration": True}}],
+    },
+    # Cleric options (CLASS_CHOICES).
+    "cleric_thaumaturge": {
+        "name": "Thaumaturge",
+        "rounds": None,
+        "modifiers": [{"kind": "roll_bonus", "value": 1, "scale": "wis",
+                       "filter": {"rolls": ["check"], "skills": ["arcana", "religion"]}}],
+        "vars": {"wis": {"of": "wis", "min": 1}},
+    },
+    "cleric_divine-strike": {
+        "name": "Divine Strike",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "{dice}d8", "types": ["radiant"],
+                       "once": "turn", "filter": {"rolls": ["attack"], "attacks": ["weapon"]}}],
+        "vars": {"dice": {"of": "cleric", "steps": {7: 1, 14: 2}}},
+    },
+    "cleric_potent-spellcasting": {
+        "name": "Potent Spellcasting",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_bonus", "value": 1, "scale": "wis",
+                       "filter": {"spell_levels": [0]}}],
+        "vars": {"wis": {"of": "wis"}},
+    },
 }
+
+
+# --- Class choices beyond the SRD table (options that give features) ---------------------------
+@dataclass(frozen=True)
+class OptionRule:
+    """One option of a class choice: the feature it gives (key with prefix)."""
+
+    key: str
+    name: str
+    hint: str = ""
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class ChoiceRule:
+    """A choice a class asks for at `level` (choice id "<class>:<id>"): fixed `options`, or
+    the entries of one of the class's option lists (`from_list`, those its level allows),
+    `count` of them or as many as a column of the class table says; or Expertise in one of
+    `skills` (id "<class>:expertise:<level>")."""
+
+    id: str
+    label: str
+    level: int
+    options: tuple[OptionRule, ...] = ()
+    from_list: str = ""
+    count: int = 1
+    count_column: str = ""
+    skills: tuple[str, ...] = ()
+    # Picked first by the quick build.
+    recommended: tuple[str, ...] = ()
+
+
+CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
+    "cleric": [
+        ChoiceRule("order", "Divine Order", 1, (
+            OptionRule("srd-2024_cleric_protector", "Protector",
+                       "Martial weapons, Heavy armor training",
+                       "Trained for battle, you gain proficiency with Martial weapons and "
+                       "training with Heavy armor."),
+            OptionRule("srd-2024_cleric_thaumaturge", "Thaumaturge",
+                       "One more cantrip, + Wisdom to Arcana and Religion checks",
+                       "You know one extra cantrip from the Cleric spell list. In addition, "
+                       "your mystical connection to the divine gives you a bonus to your "
+                       "Intelligence (Arcana or Religion) checks. The bonus equals your "
+                       "Wisdom modifier (minimum of +1)."),
+        ), recommended=("srd-2024_cleric_protector",)),
+        ChoiceRule("strikes", "Blessed Strikes", 7, (
+            OptionRule("srd-2024_cleric_divine-strike", "Divine Strike",
+                       "Once per turn, +1d8 on a weapon hit",
+                       "Once on each of your turns when you hit a creature with an attack roll "
+                       "using a weapon, you can cause the target to take an extra 1d8 Necrotic "
+                       "or Radiant damage (your choice). At Cleric level 14 the extra damage "
+                       "increases to 2d8."),
+            OptionRule("srd-2024_cleric_potent-spellcasting", "Potent Spellcasting",
+                       "+ Wisdom to cantrip damage",
+                       "Add your Wisdom modifier to the damage you deal with any Cleric "
+                       "cantrip."),
+        ), recommended=("srd-2024_cleric_potent-spellcasting",)),
+    ],
+    "warlock": [
+        ChoiceRule("invocations", "Eldritch Invocations", 1,
+                   from_list="eldritch-invocation-options", count_column="Eldritch Invocations",
+                   recommended=("srd-2024_warlock_agonizing-blast",
+                                "srd-2024_warlock_eldritch-mind",
+                                "srd-2024_warlock_armor-of-shadows",
+                                "srd-2024_warlock_fiendish-vigor",
+                                "srd-2024_warlock_repelling-blast")),
+    ],
+    "wizard": [
+        ChoiceRule("scholar", "Scholar (Expertise)", 2,
+                   skills=("arcana", "history", "investigation", "medicine", "nature",
+                           "religion")),
+    ],
+}  # fmt: skip
+
+# Option feature that changes the class's weapon training.
+WEAPON_TRAINING_OPTIONS = {"srd-2024_cleric_protector": "martial"}
+# Option feature that gives one more cantrip of the class.
+EXTRA_CANTRIP_OPTIONS = {"srd-2024_cleric_thaumaturge"}
 
 # Spells always prepared, by class or subclass key (without prefix): {class level: names}.
 ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
@@ -540,6 +813,18 @@ ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
         9: ["Beacon of Hope", "Dispel Magic"],
         13: ["Freedom of Movement", "Guardian of Faith"],
         17: ["Commune", "Flame Strike"],
+    }),
+    "life-domain": ("cleric", {
+        3: ["Aid", "Bless", "Cure Wounds", "Lesser Restoration"],
+        5: ["Mass Healing Word", "Revivify"],
+        7: ["Aura of Life", "Death Ward"],
+        9: ["Greater Restoration", "Mass Cure Wounds"],
+    }),
+    "fiend-patron": ("warlock", {
+        3: ["Burning Hands", "Command", "Scorching Ray", "Suggestion"],
+        5: ["Fireball", "Stinking Cloud"],
+        7: ["Fire Shield", "Wall of Fire"],
+        9: ["Geas", "Insect Plague"],
     }),
 }  # fmt: skip
 

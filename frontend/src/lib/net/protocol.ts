@@ -467,6 +467,7 @@ export interface SheetSpell {
   id: string
   name: string
   level: number
+  school?: string
   prepared: boolean
   concentration: boolean
   ritual: boolean
@@ -524,9 +525,14 @@ export interface Modifier {
     | 'speed_set'
     | 'speed_bonus'
     | 'cant'
+    | 'evasion'
+    | 'heal_bonus'
+    | 'heal_max'
+    | 'heal_self'
+    | 'potent'
   /** Empty lists match any roll; every attack tag must match. */
   filter: {
-    rolls: ('attack' | 'check' | 'save' | 'initiative')[]
+    rolls: ('attack' | 'check' | 'save' | 'initiative' | 'damage' | 'heal')[]
     abilities: AbilityKey[]
     skills: string[]
     attacks: ('melee' | 'ranged' | 'weapon' | 'spell')[]
@@ -534,6 +540,12 @@ export interface Modifier {
     range?: '' | 'near' | 'far'
     /** The other creature is (or isn't) whoever gave this modifier. */
     other?: '' | 'source' | 'not_source'
+    /** Only rolls of these spells (references), spell levels or schools. */
+    spells?: string[]
+    spell_levels?: number[]
+    schools?: string[]
+    /** Only saves to keep concentrating (Eldritch Mind). */
+    concentration?: boolean
   }
   value: number
   dice: string
@@ -541,6 +553,10 @@ export interface Modifier {
   types: string[]
   /** Applies to rolls made against the bearer. */
   against: boolean
+  /** Healing: + this much per slot level. */
+  per_slot?: number
+  /** Filled by the creator's choice (EffectDef.choose). */
+  chosen?: boolean
 }
 
 /** Mirror of ConditionDef in backend/app/rules5e/conditions.py (sent in the welcome). */
@@ -556,12 +572,13 @@ export interface ConditionDef {
 
 /** Mirror of Trigger in backend/app/rules5e/modifiers.py. */
 export interface Trigger {
-  on: 'turn_start' | 'turn_end'
+  on: 'turn_start' | 'turn_end' | 'kill'
   save: { ability: AbilityKey; dc: number | null } | null
   damage: string
   damage_type: string
   half: boolean
   heal: string
+  temp?: string
   end_on_save: boolean
   end: boolean
   /** Fires only if the bearer did none of these since its last turn (Rage). */
@@ -578,7 +595,17 @@ export interface EffectDef {
   concentration: boolean
   modifiers: Modifier[]
   triggers: Trigger[]
-  vars: Record<string, { of: string; steps: Record<string, number> }>
+  vars: Record<string, LevelTable>
+  /** The creator picks an ability (Hex) or a damage type (Fiendish Resilience). */
+  choose?: { kind: 'ability' | 'damage_type'; options: string[] } | null
+}
+
+/** Mirror of LevelTable in backend/app/rules5e/effects.py. */
+export interface LevelTable {
+  of: string
+  steps: Record<string, number>
+  min?: number | null
+  gate?: Record<string, number>
 }
 
 /** Mirror of Apply in backend/app/rules5e/sheet.py. */
@@ -670,9 +697,27 @@ export interface SheetUse {
   /** grant: more actions this turn (Action Surge); reroll: a failed save again (Indomitable);
    *  attacks: `formula` attacks with the attack tagged `with_tag` (Flurry of Blows); standard:
    *  standard `actions` at once (Patient Defense); halve / reduce: the damage of a hit;
-   *  spell: the sheet's `spell` without a slot (Favored Enemy); cure: end `types` conditions. */
-  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll' | 'attacks' | 'standard' | 'halve' | 'reduce' | 'spell' | 'cure'
+   *  spell: the sheet's `spell` without a slot (Favored Enemy); cure: end `types` conditions;
+   *  recover: spell slots back (Arcane Recovery); boost: + `formula` to a failed save. */
+  kind:
+    | 'heal'
+    | 'temp'
+    | 'damage'
+    | 'save'
+    | 'effect'
+    | 'grant'
+    | 'reroll'
+    | 'attacks'
+    | 'standard'
+    | 'halve'
+    | 'reduce'
+    | 'spell'
+    | 'cure'
+    | 'recover'
+    | 'boost'
   formula: string
+  /** Numbers by level for `{name}` in the formula. */
+  vars?: Record<string, LevelTable>
   damage_type: string
   save: AbilityKey | null
   dc: number | null
@@ -694,6 +739,14 @@ export interface SheetUse {
   spell?: string
   /** The player picks how many points of the resource to spend (Lay on Hands). */
   pool?: boolean
+  slots?: '' | 'pact' | 'spell'
+  max_level?: number
+  /** Only creatures of these types (Turn Undead). */
+  creature_types?: string[]
+  half_on_save?: boolean
+  /** Healing shared among the targets, up to half their maximum (Preserve Life). */
+  split?: boolean
+  up_to_half?: boolean
 }
 
 export interface SheetItem {
@@ -995,6 +1048,8 @@ export type ClientMessage = { rid?: string } & (
       hidden?: boolean
       reaction?: boolean
       amount?: number
+      /** Picked for an effect that asks (Hex: an ability). */
+      choice?: string | null
     }
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
@@ -1152,6 +1207,7 @@ export type ClientMessage = { rid?: string } & (
       ritual?: boolean
       token_id?: string | null
       target_ids?: string[]
+      choice?: string | null
     }
   | { type: 'fog.set'; page_id: string; enabled: boolean }
   | ({ type: 'fog.op'; page_id: string } & FogArea)

@@ -103,8 +103,11 @@ SPELL_FIXES: dict[str, dict] = {
         "attack": False, "damage": "", "damage_type": "",
         "effects": [{"to": "targets", "effect": {
             "name": "Hex", "duration": "1 hour", "rounds": 600, "concentration": True,
+            "choose": {"kind": "ability"},
             "modifiers": [{"kind": "damage_dice", "dice": "1d6", "types": ["necrotic"],
-                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}}]}}],
+                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}},
+                          {"kind": "disadvantage", "chosen": True,
+                           "filter": {"rolls": ["check"]}}]}}],
     },
     "Divine Favor": {
         "damage": "", "range_ft": 0,
@@ -507,6 +510,7 @@ def spell(s: dict) -> dict:
     }
     data |= targets(s, data["area"] is not None)
     data |= SPELL_FIXES.get(s["name"], {})
+    data["school"] = (s.get("school") or {}).get("name", "")
     return {
         "key": s["key"],
         "name": s["name"],

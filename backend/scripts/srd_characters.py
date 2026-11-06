@@ -217,6 +217,41 @@ def features(raw: list[dict]) -> list[dict]:
     return sorted(out, key=lambda f: (f["level"], f["name"]))
 
 
+OPTION_RE = re.compile(r"^###\s*\**(.+?)\**\s*$", re.M)
+PREREQ_RE = re.compile(r"^\*Prerequisite:\s*(.+?)\*\s*$", re.M)
+
+
+def options(c: dict) -> dict[str, list[dict]]:
+    """Option lists of a class (Eldritch Invocations, Metamagic): list key -> entries with
+    key, name, the class level they need, prerequisite and text."""
+    out: dict[str, list[dict]] = {}
+    cls = short(c["key"])
+    for f in c["features"]:
+        if f["feature_type"] != "CLASS_FEATURE_OPTION_LIST":
+            continue
+        list_key = short(f["key"]).removeprefix(cls + "_")
+        heads = list(OPTION_RE.finditer(f["desc"]))
+        entries = []
+        for i, m in enumerate(heads):
+            body = f["desc"][m.end() : heads[i + 1].start() if i + 1 < len(heads) else None]
+            pre = PREREQ_RE.search(body)
+            prereq = pre.group(1).strip() if pre else ""
+            body = PREREQ_RE.sub("", body)
+            level = re.search(r"Level (\d+)\+", prereq)
+            name = m.group(1).strip()
+            entries.append(
+                {
+                    "key": f"{c['key']}_{slug(name)}",
+                    "name": name,
+                    "level": int(level.group(1)) if level else 1,
+                    "prerequisite": prereq,
+                    "text": clean(body),
+                }
+            )
+        out[list_key] = entries
+    return out
+
+
 def parse_class(c: dict, subclasses: list[dict], index: dict[str, str]) -> dict:
     key = short(c["key"])
     core = core_traits(
@@ -242,6 +277,7 @@ def parse_class(c: dict, subclasses: list[dict], index: dict[str, str]) -> dict:
         "equipment": equipment(core.get("Starting Equipment", ""), index),
         "table": table,
         "features": fix_features(c["key"], features(c["features"])),
+        "options": options(c),
         "subclasses": [
             {"key": s["key"], "name": s["name"], "features": features(s["features"])}
             for s in sorted(subclasses, key=lambda s: s["name"])

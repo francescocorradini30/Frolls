@@ -1,11 +1,13 @@
 // Client-only UI state shared by components: open dialogs and the confirm/ask prompts.
 
 export interface Prompt {
-  kind: 'confirm' | 'ask'
+  kind: 'confirm' | 'ask' | 'choose'
   text: string
   ok: string
   danger: boolean
   value: string
+  /** kind "choose": the buttons to pick from. */
+  options?: { value: string; label: string }[]
   resolve: (v: boolean | string | null) => void
 }
 
@@ -77,6 +79,14 @@ class UiState {
     return new Promise((resolve) => {
       this.prompt?.resolve(this.prompt.kind === 'confirm' ? false : null)
       this.prompt = { kind: 'ask', text, ok, danger: false, value: initial, resolve: (v) => resolve(typeof v === 'string' ? v : null) }
+    })
+  }
+
+  /** Pick one of `options`: its value, or null if cancelled. */
+  choose(text: string, options: { value: string; label: string }[]): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.prompt?.resolve(this.prompt.kind === 'confirm' ? false : null)
+      this.prompt = { kind: 'choose', text, ok: '', danger: false, value: '', options, resolve: (v) => resolve(typeof v === 'string' ? v : null) }
     })
   }
 

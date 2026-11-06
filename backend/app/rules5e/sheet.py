@@ -17,7 +17,7 @@ from app.rules5e.data import (
     proficiency_for_cr,
     proficiency_for_level,
 )
-from app.rules5e.effects import PRESETS, Effect, EffectDef, instantiate, values_of
+from app.rules5e.effects import PRESETS, Effect, EffectDef, LevelTable, instantiate, values_of
 from app.rules5e.modifiers import AttackTag, Filter
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
@@ -187,6 +187,7 @@ class SpellDef(BaseModel):
 
     name: Text = "Spell"
     level: Annotated[int, Field(ge=0, le=9)] = 0
+    school: Annotated[str, Field(max_length=20)] = ""
     concentration: bool = False
     ritual: bool = False
     # How it hits: a spell attack roll, a saving throw, or neither.
@@ -290,12 +291,17 @@ class Use(BaseModel):
     # `with_tag` (Flurry of Blows); standard: the standard `actions` at once (Patient
     # Defense); halve / reduce: the damage of the hit, halved or minus `formula`; spell:
     # cast the sheet's `spell` without a slot (Favored Enemy; on a hit: Paladin's Smite);
-    # cure: end the `types` conditions of the target (Lay on Hands).
+    # cure: end the `types` conditions of the target (Lay on Hands); recover: spell slots
+    # back (`slots`: Pact Magic slots, `formula` of them; or spell slots of up to
+    # `max_level` whose levels add up to `formula`: Arcane Recovery); boost: + `formula` to
+    # a failed save (Dark One's Own Luck).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
-        "halve", "reduce", "spell", "cure",
+        "halve", "reduce", "spell", "cure", "recover", "boost",
     ]  # fmt: skip
     formula: Formula = ""
+    # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
+    vars: Annotated[dict[str, LevelTable], Field(max_length=6)] = {}
     damage_type: Text = ""
     save: Ability | None = None
     dc: Annotated[int, Field(ge=1, le=40)] | None = None
@@ -324,6 +330,15 @@ class Use(BaseModel):
     # The user chooses how much of the resource to spend, and that is the `formula` (Lay on
     # Hands: hit points from the pool).
     pool: bool = False
+    slots: Literal["", "pact", "spell"] = ""
+    max_level: Annotated[int, Field(ge=1, le=9)] = 5
+    # Only creatures of these types are affected (Turn Undead); the others are left out.
+    creature_types: Annotated[list[Text], Field(max_length=14)] = []
+    half_on_save: bool = True
+    # Healing: the total is shared among the targets, none above half its hit point maximum
+    # (Preserve Life).
+    split: bool = False
+    up_to_half: bool = False
 
     @model_validator(mode="before")
     @classmethod

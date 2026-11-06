@@ -43,6 +43,13 @@ def _texts() -> dict[str, str]:
     for c in entries("class").values():
         for f in c["features"] + [f for s in c["subclasses"] for f in s["features"]]:
             out[f["key"]] = f["text"]
+        for f in [f for fs in (c.get("options") or {}).values() for f in fs]:
+            out[f["key"]] = f["text"]
+    from app.rules5e import class_rules as rules
+
+    for rule in [r for rs in rules.CLASS_CHOICES.values() for r in rs]:
+        for o in rule.options:
+            out[o.key] = o.text
     for sp in entries("species").values():
         for t in sp["traits"]:
             out[t["key"]] = t["text"]
@@ -72,9 +79,10 @@ def catalog() -> dict[str, Any]:
     from app.rules5e import class_rules as rules
 
     classes = [
-        _strip(c, "features", "subclasses")
+        _strip(c, "features", "subclasses", "options")
         | {
             "features": _features(c["features"]),
+            "options": {k: _features(v) for k, v in (c.get("options") or {}).items()},
             "subclasses": [
                 {"key": s["key"], "name": s["name"], "features": _features(s["features"])}
                 for s in c["subclasses"]

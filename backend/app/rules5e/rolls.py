@@ -113,6 +113,11 @@ def critical(formula: str, rule: str = "double") -> str:
     return DICE_RE.sub(lambda m: f"{2 * int(m.group(1) or 1)}d{m.group(2)}", formula)
 
 
+def maximize(formula: str) -> str:
+    """The dice at their highest number (`2d8+3` -> `16+3`): Supreme Healing."""
+    return DICE_RE.sub(lambda m: str(int(m.group(1) or 1) * int(m.group(2))), formula)
+
+
 def natural(roll: dict) -> int | None:
     """Natural value of the kept d20 of a roll dict (first term), if it is a d20 roll."""
     for term in roll.get("terms", []):

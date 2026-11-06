@@ -138,8 +138,12 @@ class LevelTable(BaseModel):
     of: Annotated[str, Field(min_length=1, max_length=30)]
     steps: Annotated[dict[int, int], Field(max_length=20)] = {}
     min: Annotated[int, Field(ge=-10, le=100)] | None = None
+    # 0 until every one of these levels is reached (Sear Undead: Wisdom d8s from Cleric 5).
+    gate: Annotated[dict[str, int], Field(max_length=4)] = {}
 
     def value(self, levels: dict[str, int]) -> int:
+        if any(levels.get(k, 0) < v for k, v in self.gate.items()):
+            return 0
         lv = levels.get(self.of, 0)
         if not self.steps:
             out = lv
@@ -147,6 +151,26 @@ class LevelTable(BaseModel):
             reached = [k for k in self.steps if lv >= k]
             out = self.steps[max(reached)] if reached else 0
         return out if self.min is None else max(self.min, out)
+
+
+class Choose(BaseModel):
+    """Something the creator picks when making the effect: an ability (Hex) or a damage type
+    (Fiendish Resilience), among `options` (empty = all). It fills the modifiers marked
+    `chosen`."""
+
+    kind: Literal["ability", "damage_type"]
+    options: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=20)] = []
+
+
+ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
+DAMAGE_TYPES = (
+    "acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing",
+    "poison", "psychic", "radiant", "slashing", "thunder",
+)  # fmt: skip
+
+
+def choice_options(choose: Choose) -> list[str]:
+    return list(choose.options) or list(ABILITIES if choose.kind == "ability" else DAMAGE_TYPES)
 
 
 class EffectDef(BaseModel):
@@ -169,6 +193,7 @@ class EffectDef(BaseModel):
     unless: Annotated[list[Name], Field(max_length=10)] = []
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
     aura: Aura | None = None
+    choose: Choose | None = None
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -197,10 +222,17 @@ def instantiate(
     concentrating: bool,
     dc: int | None,
     values: dict[str, int] | None = None,
+    choice: str | None = None,
 ) -> Effect:
     """An effect from a definition, created by `source` (token id). Trigger saves without a
-    DC take `dc`; without one those triggers are left out."""
+    DC take `dc`; without one those triggers are left out. `choice` fills the modifiers
+    marked `chosen` (the first option when missing or not allowed), and the name says it."""
     values = values or {}
+    name = defn.name
+    if defn.choose is not None:
+        options = choice_options(defn.choose)
+        choice = choice if choice in options else options[0]
+        name = f"{name} ({choice.upper() if defn.choose.kind == 'ability' else choice})"
     ending = (
         Ending(when=defn.when, of=source, rounds=defn.rounds)
         if source and defn.rounds is not None
@@ -211,6 +243,11 @@ def instantiate(
         update: dict[str, Any] = {"dice": fill(m.dice, values)}
         if m.scale and m.scale in values:
             update["value"] = max(-50, min(50, values[m.scale]))
+        if m.chosen and defn.choose is not None and choice:
+            if defn.choose.kind == "ability":
+                update["filter"] = m.filter.model_copy(update={"abilities": [choice]})
+            else:
+                update["types"] = [choice]
         modifiers.append(m.model_copy(update=update))
     triggers = []
     for t in defn.triggers:
@@ -219,10 +256,16 @@ def instantiate(
                 continue
             t = t.model_copy(update={"save": t.save.model_copy(update={"dc": dc})})
         triggers.append(
-            t.model_copy(update={"damage": fill(t.damage, values), "heal": fill(t.heal, values)})
+            t.model_copy(
+                update={
+                    "damage": fill(t.damage, values),
+                    "heal": fill(t.heal, values),
+                    "temp": fill(t.temp, values),
+                }
+            )
         )
     return Effect(
-        name=fill(defn.name, values)[:60],
+        name=fill(name, values)[:60],
         duration=fill(defn.duration, values)[:60],
         source=source,
         concentration_of=source if defn.concentration and concentrating else None,

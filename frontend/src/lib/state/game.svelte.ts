@@ -49,6 +49,7 @@ import type {
   SheetItem,
   SheetSpell,
   SheetUse,
+  EffectApply,
   BuildInput,
   BuildPreview,
   HomebrewEntry,
@@ -58,9 +59,12 @@ import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
-import { i18n, t } from '../i18n/index.svelte'
+import { abilityName, damageType, i18n, t } from '../i18n/index.svelte'
 import { modifiersOf, speed as speedAfter } from '../util/conditions'
 import { ui } from './ui.svelte'
+
+const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing',
+  'poison', 'psychic', 'radiant', 'slashing', 'thunder']
 
 /** A chat message waiting for a target token or for answers to its queries. */
 export interface PendingChat {
@@ -119,6 +123,8 @@ export interface Targeting {
   max?: number
   /** Points of a pool spent (Lay on Hands). */
   amount?: number
+  /** Picked for an effect that asks (Hex: an ability). */
+  choice?: string
   /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
    * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
   area?: Area & { fromCaster: boolean }
@@ -991,6 +997,7 @@ export class GameStore {
       point?: { x: number; y: number }
       dir?: number
       amount?: number
+      choice?: string
     } = {},
   ): void {
     this.send({
@@ -1003,7 +1010,20 @@ export class GameStore {
       mode: opts.mode ?? 'normal',
       hidden: opts.hidden ?? (this.isGm && this.hiddenActions),
       reaction: opts.reaction ?? false,
+      amount: opts.amount,
+      choice: opts.choice ?? null,
     })
+  }
+
+  /** What to pick for effects that ask (Hex: an ability): undefined when none asks, null if
+   *  the player cancels. */
+  async pickChoice(effects: EffectApply[] | undefined, label: string): Promise<string | null | undefined> {
+    const choose = (effects ?? []).map((a) => a.effect.choose).find((c) => c)
+    if (!choose) return undefined
+    const all = choose.kind === 'ability' ? ['str', 'dex', 'con', 'int', 'wis', 'cha'] : DAMAGE_TYPES
+    const keys = choose.options.length ? choose.options : all
+    const options = keys.map((k) => ({ value: k, label: choose.kind === 'ability' ? abilityName(k) : damageType(k) }))
+    return ui.choose(t(choose.kind === 'ability' ? 'store.pickAbility' : 'store.pickDamageType', { name: label }), options)
   }
 
   // --- Target mode ---------------------------------------------------------------
@@ -1059,7 +1079,7 @@ export class GameStore {
     this.targeting = null
     this.emit('targeting')
     if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
-    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount })
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount, choice: tg.choice })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
@@ -1176,14 +1196,21 @@ export class GameStore {
   }
 
   /** Cast a spell from a sheet; targets: the sheet target, else the selected tokens. */
-  cast(characterId: string, spellId: string, slot: number | null, ritual = false, chosen?: string[]): void {
+  cast(characterId: string, spellId: string, slot: number | null, ritual = false, chosen?: string[], choice?: string): void {
+    const spell = this.character(characterId)?.sheet?.spells?.find((x) => x.id === spellId)
+    if (spell && choice === undefined) {
+      void this.pickChoice(spell.effects, spell.name).then((c) => {
+        if (c !== null) this.cast(characterId, spellId, slot, ritual, chosen, c ?? '')
+      })
+      return
+    }
     const caster = this.tokenFor(characterId)
     const targets = chosen
       ? chosen
       : this.sheetTarget && this.objects.has(this.sheetTarget)
         ? [this.sheetTarget]
         : this.selection.filter((id) => id !== caster && this.objects.get(id)?.kind === 'token')
-    this.send({ type: 'sheet.cast', character_id: characterId, spell_id: spellId, slot, ritual, token_id: caster, target_ids: targets })
+    this.send({ type: 'sheet.cast', character_id: characterId, spell_id: spellId, slot, ritual, token_id: caster, target_ids: targets, choice: choice || null })
   }
 
   applyEffect(tokenIds: string[], preset: string, sourceId: string | null, dc: number | null, concentrate = true): void {
@@ -1295,7 +1322,13 @@ export class GameStore {
   }
 
   /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
-  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null): void {
+  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string): void {
+    if (choice === undefined) {
+      void this.pickChoice(sp.effects, sp.name).then((c) => {
+        if (c !== null) this.startSpell(actorId, sp, slot, c ?? '')
+      })
+      return
+    }
     const feet = sp.range_ft ?? null
     const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
     const max = maxTargets(sp, slot ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
@@ -1308,20 +1341,29 @@ export class GameStore {
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
       allowNone: !sp.attack,
       area: sp.area ? { ...sp.area, fromCaster: feet == null || feet <= 5 } : undefined,
+      choice: choice || undefined,
     })
   }
 
   /** Use an item or a feature: on yourself at once, otherwise pick the creature (Enter = yourself). */
-  startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string, amount?: number): void {
+  startUse(actorId: string, kind: 'item' | 'feature', id: string, use: SheetUse, label: string, amount?: number, choice?: string): void {
     if (use.pool && amount === undefined) {
       // Lay on Hands: how many points first.
       void ui.ask(t('store.howMany', { name: label })).then((v) => {
         const n = Math.round(Number(v))
-        if (v !== null && n > 0) this.startUse(actorId, kind, id, use, label, n)
+        if (v !== null && n > 0) this.startUse(actorId, kind, id, use, label, n, choice)
       })
       return
     }
-    if (use.target === 'self' || use.kind === 'standard') return this.act(actorId, { kind, id }, [], { amount })
+    if (choice === undefined) {
+      // Fiendish Resilience: a damage type first.
+      void this.pickChoice(use.effects, label).then((c) => {
+        if (c !== null) this.startUse(actorId, kind, id, use, label, amount, c ?? '')
+      })
+      return
+    }
+    const self = use.target === 'self' || ['standard', 'recover', 'grant'].includes(use.kind)
+    if (self) return this.act(actorId, { kind, id }, [], { amount, choice: choice || undefined })
     this.startTargeting({
       actorId,
       action: { kind, id },
@@ -1330,6 +1372,7 @@ export class GameStore {
       range: use.kind === 'spell' ? { reach: null, normal: null, long: null } : { reach: 5, normal: null, long: null },
       allowNone: true,
       amount,
+      choice: choice || undefined,
     })
   }
 

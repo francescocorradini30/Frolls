@@ -499,3 +499,216 @@ def test_lay_on_hands_pool_and_cure(client: TestClient, dice: FixedDice) -> None
         use(gm, "b", feature(paladin, "Lay on Hands: cure poison").id)
         assert "poisoned" not in (server.objects["b"].props.get("statuses") or [])
         assert resource_used("lay_on_hands") == 8
+
+
+# --- Warlock, Cleric and Wizard (stage 5b) ---------------------------------------------------
+
+
+def with_slots(sheet: dict, used: dict[str, int] | None = None, pact: int = 0) -> dict:
+    for lv, n in (used or {}).items():
+        sheet["spellcasting"]["slots"][lv]["used"] = n
+    if pact:
+        sheet["spellcasting"]["pact"]["used"] = pact
+    return sheet
+
+
+def spell_id(name: str) -> str:
+    sheet = Sheet.model_validate(server.characters["pc"].sheet)
+    return next(s.id for s in sheet.spells if s.name == name)
+
+
+def cast(gm, name: str, targets: list[str], slot: int | None = None, **extra) -> dict:
+    gm.send_json(
+        {"type": "combat.act", "actor_id": "b",
+         "action": {"kind": "spell", "id": spell_id(name), "slot": slot},
+         "targets": [{"id": t} for t in targets], **extra}
+    )  # fmt: skip
+    return next_card(gm)["roll"]["card"]
+
+
+def big(hp: int = 200, **extra) -> dict:
+    sheet = tough()
+    sheet["hp"] = {"current": hp, "max": hp, "temp": 0}
+    sheet.update(extra)
+    return sheet
+
+
+def gob_hp() -> int:
+    return server.objects["g"].props["bar1"]["value"]
+
+
+def test_magical_cunning_recovers_half_the_pact_slots(client: TestClient) -> None:
+    sheet = with_slots(built("warlock", 5), pact=2)
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, sheet)
+        card = use(gm, "b", feature(sheet, "Magic Cunning").id)
+        assert "level 3" in str(card["rows"][0]["effect"])
+        pact = Sheet.model_validate(server.characters["pc"].sheet).spellcasting.pact
+        assert pact.used == 1 and resource_used("magical_cunning") == 1
+
+
+def test_arcane_recovery_takes_the_highest_slots_first(client: TestClient) -> None:
+    sheet = with_slots(built("wizard", 4), {"1": 2, "2": 1})
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, sheet)
+        use(gm, "b", feature(sheet, "Arcane Recovery").id)
+        assert slots_used(2) == 0 and slots_used(1) == 2  # two levels: the level 2 slot
+
+
+def test_divine_spark_and_turn_undead(client: TestClient, dice: FixedDice) -> None:
+    cleric = built("cleric", 5)
+    wis = (Sheet.model_validate(cleric).abilities.wis - 10) // 2
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, cleric, big(creature_type="Undead"))
+        page = server.objects["b"].page_id
+        create_character(gm, "gob2", name="Goblin", sheet=big())
+        gm.send_json(
+            {"type": "obj.create",
+             "objects": [{**token(page, "g2", represents="gob2", name="Goblin 2"), "x": 175}]}
+        )  # fmt: skip
+        recv(gm, "obj.upsert")
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "feature", "id": feature(cleric, "Divine Spark: harm").id},
+             "targets": [{"id": "g2"}]}
+        )  # fmt: skip
+        row = next_card(gm)["roll"]["card"]["rows"][0]
+        assert row["outcome"] == "failed" and row["taken"] == 8 + wis
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "feature", "id": feature(cleric, "Turn Undead").id},
+             "targets": [{"id": "g"}, {"id": "g2"}]}
+        )  # fmt: skip
+        rows = {r["token_id"]: r for r in next_card(gm)["roll"]["card"]["rows"]}
+        assert rows["g2"]["outcome"] == "affected"  # not an Undead
+        assert rows["g"]["outcome"] == "failed"
+        assert {"frightened", "incapacitated"} <= set(rows["g"]["added"])
+        assert rows["g"]["taken"] == 8 * wis  # Sear Undead: Wisdom-many d8
+        assert resource_used("channel_divinity") == 2
+
+
+def test_life_domain_heals_more_and_heals_the_healer(client: TestClient, dice: FixedDice) -> None:
+    cleric = built("cleric", 6)
+    cleric["hp"]["current"] = 10
+    wis = (Sheet.model_validate(cleric).abilities.wis - 10) // 2
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, cleric, big(hp=200) | {"hp": {"current": 100, "max": 200, "temp": 0}})
+        card = cast(gm, "Cure Wounds", ["g"], 2)
+        rows = {r["token_id"]: r for r in card["rows"]}
+        # 4d8 (level 2) + Wisdom, + 2 + 2 Disciple of Life.
+        assert rows["g"]["healed"] == 32 + wis + 4
+        assert rows["b"]["healed"] == 4 and hp_of() == 14  # Blessed Healer
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "feature", "id": feature(cleric, "Preserve Life").id},
+             "targets": [{"id": "b"}]}
+        )  # fmt: skip
+        next_card(gm)
+        maximum = Sheet.model_validate(server.characters["pc"].sheet).hp.max
+        assert hp_of() == maximum // 2  # 30 points, but no more than half the maximum
+
+
+def test_hex_curses_the_chosen_ability(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e import effects as effects5e
+    from app.rules5e import modifiers as mods5e
+
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built("warlock", 1), big())
+        cast(gm, "Hex", ["g"], 1, choice="wis")
+        assert effect_names("g") == ["Hex (WIS)"]
+        mods = effects5e.sourced(server._effects(server.objects["g"]))
+        assert mods5e.roll_mods(mods, mods5e.Roll("check", "wis")).dis
+        assert not mods5e.roll_mods(mods, mods5e.Roll("check", "str")).dis
+
+
+def test_agonizing_blast_and_eldritch_mind(client: TestClient, dice: FixedDice) -> None:
+    from app.rules5e import effects as effects5e
+    from app.rules5e import modifiers as mods5e
+
+    warlock = built("warlock", 2)
+    cha = (Sheet.model_validate(warlock).abilities.cha - 10) // 2
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, warlock, big())
+        card = cast(gm, "Eldritch Blast", ["g"])
+        assert f"+{cha} damage: Agonizing Blast" in card["reasons"]
+        assert card["rows"][0]["taken"] == 10 + cha
+        mods = effects5e.sourced(server._modded(server.objects["b"]))
+        assert mods5e.roll_mods(mods, mods5e.Roll("save", "con", concentration=True)).adv
+        assert not mods5e.roll_mods(mods, mods5e.Roll("save", "con")).adv
+
+
+def test_dark_ones_blessing_on_a_kill(client: TestClient, dice: FixedDice) -> None:
+    warlock = built("warlock", 3)
+    cha = (Sheet.model_validate(warlock).abilities.cha - 10) // 2
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, warlock)
+        cast(gm, "Eldritch Blast", ["g"])
+        assert gob_hp() == 0
+        for _ in range(5):
+            if Sheet.model_validate(server.characters["pc"].sheet).hp.temp:
+                break
+            recv(gm, "journal.upsert")
+        assert Sheet.model_validate(server.characters["pc"].sheet).hp.temp == cha + 3
+
+
+def test_dark_ones_own_luck_adds_a_d10(client: TestClient, dice: FixedDice) -> None:
+    roar = goblin()
+    roar["attacks"].append(
+        {"id": "roar", "name": "Roar", "kind": "save", "save": "wis", "dc": 18,
+         "damage": "2d6", "damage_type": "thunder", "half_on_save": True}
+    )  # fmt: skip
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built("warlock", 6), roar)
+        msg = attack_with(gm, "roar", actor="g", target="b")
+        row = msg["roll"]["card"]["rows"][0]
+        assert row["outcome"] == "failed"
+        updated = option_on(gm, msg, "b", "Dark One's Own Luck")
+        assert updated["outcome"] == "saved"  # 10 + Wisdom + 10 >= 18
+        assert resource_used("dark_ones_own_luck") == 1
+
+
+def test_fiendish_resilience_picks_a_damage_type(client: TestClient) -> None:
+    from app.rules5e import effects as effects5e
+
+    warlock = built("warlock", 10)
+    resilience = feature(warlock, "Fiendish Resilience").id
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, warlock)
+        for kind in ("fire", "cold"):
+            gm.send_json(
+                {"type": "combat.act", "actor_id": "b",
+                 "action": {"kind": "feature", "id": resilience}, "choice": kind}
+            )  # fmt: skip
+            next_card(gm)
+        assert effect_names("b") == ["Fiendish Resilience (cold)"]  # the new one replaces it
+        assert effects5e.resistances(server._effects(server.objects["b"])) == {"cold"}
+
+
+def test_hurl_through_hell_on_a_hit(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, built("warlock", 14), big())
+        gm.send_json(
+            {"type": "combat.act", "actor_id": "b",
+             "action": {"kind": "spell", "id": spell_id("Eldritch Blast")},
+             "targets": [{"id": "g"}]}
+        )  # fmt: skip
+        msg = next_card(gm)
+        before = gob_hp()
+        row = option_on(gm, msg, "g", "Hurl Through Hell")
+        assert "incapacitated" in row["added"]
+        assert gob_hp() == before - 80  # 8d10 Psychic
+        assert resource_used("hurl_through_hell") == 1
+
+
+def test_potent_cantrip_half_damage_on_a_save(client: TestClient, dice: FixedDice) -> None:
+    from app import compendium
+
+    wizard = built("wizard", 3)
+    entry = compendium.get("spell", "srd-2024_acid-splash")
+    wizard["spells"].append(build5e._spell_from(entry, "wizard", False).model_dump())
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, wizard, big())
+        dice.face = 20
+        card = cast(gm, "Acid Splash", ["g"])
+        row = card["rows"][0]
+        assert row["outcome"] == "saved" and row["taken"] == 3  # half of 1d6
