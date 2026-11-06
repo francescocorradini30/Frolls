@@ -53,7 +53,7 @@ ModKind = Literal[
     # matching rolls (Charmed: attack the charmer).
     "cant",
 ]
-CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack")
+CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
 
 @dataclass(frozen=True)
@@ -130,6 +130,9 @@ class Trigger(BaseModel):
     end_on_save: bool = False
     # The effect ends once it has fired.
     end: bool = False
+    # Fires only if the bearer did none of these since its last turn (Rage: it ends unless
+    # you attacked or forced a saving throw); never on the turn the effect began.
+    unless_did: Annotated[list[Literal["attack", "save"]], Field(max_length=2)] = []
 
 
 Sourced = list[tuple[str, Modifier]]
@@ -301,9 +304,7 @@ def crit_range(base: int, mods: Sourced, roll: Roll) -> int:
     return min([base, *[v for v in lows if 2 <= v <= 20]])
 
 
-def attack_roll(
-    ability: str | None, melee: bool, spell: bool, near: bool | None = None
-) -> Roll:
+def attack_roll(ability: str | None, melee: bool, spell: bool, near: bool | None = None) -> Roll:
     """The `Roll` of an attack: its ability, tags and whether the target is within 5 ft."""
     tags = {"melee" if melee else "ranged", "spell" if spell else "weapon"}
     return Roll("attack", ability, None, frozenset(tags), near)

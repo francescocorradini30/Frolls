@@ -16,6 +16,7 @@ from app.rules5e import modifiers as mods5e
 from app.rules5e.modifiers import Modifier, Roll, Trigger
 
 RollKind = mods5e.RollKind
+Name = Annotated[str, Field(min_length=1, max_length=30)]
 
 
 class Ending(BaseModel):
@@ -47,6 +48,10 @@ class Effect(BaseModel):
     duration: Annotated[str, Field(max_length=60)] = ""
     modifiers: Annotated[list[Modifier], Field(max_length=30)] = []
     triggers: Annotated[list[Trigger], Field(max_length=10)] = []
+    # Does nothing while the bearer has one of these conditions (Danger Sense: Incapacitated).
+    unless: Annotated[list[Name], Field(max_length=10)] = []
+    # Ends when the bearer gets one of these conditions (Rage: Incapacitated).
+    ends_if: Annotated[list[Name], Field(max_length=10)] = []
 
     @model_validator(mode="before")
     @classmethod
@@ -144,6 +149,8 @@ class EffectDef(BaseModel):
     modifiers: Annotated[list[Modifier], Field(max_length=30)] = []
     triggers: Annotated[list[Trigger], Field(max_length=10)] = []
     vars: Annotated[dict[str, LevelTable], Field(max_length=8)] = {}
+    unless: Annotated[list[Name], Field(max_length=10)] = []
+    ends_if: Annotated[list[Name], Field(max_length=10)] = []
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -198,6 +205,8 @@ def instantiate(
         ending=ending,
         modifiers=modifiers,
         triggers=triggers,
+        unless=defn.unless,
+        ends_if=defn.ends_if,
     )
 
 
@@ -243,13 +252,25 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
     # Standard actions.
     _preset("disengage", "Disengage", "this turn: no opportunity attacks", 1),
     # Rage (2024): resistance to bludgeoning, piercing and slashing; advantage on Strength
-    # checks and saves; extra damage by Barbarian level on attacks using Strength.
+    # checks and saves; extra damage by Barbarian level on attacks using Strength; no spells
+    # and no concentration. Up to 10 minutes; it ends at the end of a turn in which the
+    # barbarian didn't attack or force a saving throw, and when it is Incapacitated.
     _preset("rage", "Rage", "10 minutes", 100, "end",
             modifiers=[{"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
                        _mode("advantage", ["check", "save"], ["str"]),
                        {"kind": "damage_bonus", "value": 2, "scale": "rage",
-                        "filter": {"rolls": ["attack"], "abilities": ["str"]}}],
-            vars={"rage": {"of": "barbarian", "steps": {1: 2, 9: 3, 16: 4}}}),
+                        "filter": {"rolls": ["attack"], "abilities": ["str"]}},
+                       {"kind": "cant", "types": ["cast", "concentrate"]}],
+            triggers=[{"on": "turn_end", "end": True, "unless_did": ["attack", "save"]}],
+            vars={"rage": {"of": "barbarian", "steps": {1: 2, 9: 3, 16: 4}}},
+            ends_if=["incapacitated"]),
+    # Reckless Attack: advantage on Strength melee attack rolls this turn, attack rolls
+    # against you have advantage until your next turn.
+    _preset("reckless_attack", "Reckless Attack", "until the start of your next turn", 1,
+            modifiers=[{"kind": "advantage",
+                        "filter": {"rolls": ["attack"], "abilities": ["str"],
+                                   "attacks": ["melee"]}},
+                       _mode("advantage", ["attack"], against=True)]),
     _preset("bardic_inspiration", "Bardic Inspiration (d{die})",
             "1 hour: add the die to one d20 test", 600,
             vars={"die": {"of": "bard", "steps": {1: 6, 5: 8, 10: 10, 15: 12}}}),
@@ -333,5 +354,3 @@ def tick(effects: list[Effect], token_id: str, when: str) -> tuple[list[Effect],
 def concentration_dc(damage: int) -> int:
     """Constitution save to keep concentrating: DC 10 or half the damage, the higher, at most 30."""
     return min(30, max(10, damage // 2))
-
-

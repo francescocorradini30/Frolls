@@ -134,7 +134,7 @@ class SheetsMixin(ServerBase):
             skill = key if msg.roll == "skill" else None
             # Initiative is a Dexterity check; a skill check uses the skill's ability.
             used = ability or (SKILLS[key] if skill else "dex")
-            mods = effects5e.roll_mods(self._effects(actor), Roll(effect_kind, used, skill))
+            mods = effects5e.roll_mods(self._modded(actor, sheet), Roll(effect_kind, used, skill))
             dice, flat = mods.dice, mods.bonus
             test = rolls5e.d20_test(
                 kind,
@@ -171,8 +171,8 @@ class SheetsMixin(ServerBase):
                 near = self._within_5ft(actor, target) if actor and target else True
                 ability = attack.ability if attack.ability in ABILITIES else None
                 roll_ = mods5e.attack_roll(ability, attack.melee, attack.ability == "spell", near)
-                own = effects5e.roll_mods(self._effects(actor), roll_)
-                against = mods5e.against_mods(effects5e.sourced(self._effects(target)), roll_)
+                own = effects5e.roll_mods(self._modded(actor, sheet), roll_)
+                against = mods5e.against_mods(effects5e.sourced(self._modded(target)), roll_)
                 test = rolls5e.d20_test(
                     "attack",
                     msg.mode,
@@ -189,12 +189,12 @@ class SheetsMixin(ServerBase):
                 marker, result = inline(test.formula(bonus, own.dice + against.dice))
                 fields.append([_attack_label(test.mode), marker])
                 ac = (
-                    effects5e.armor_class(target_sheet.ac, self._effects(target))
+                    effects5e.armor_class(target_sheet.ac, self._modded(target))
                     if target_sheet
                     else None
                 )
                 auto_crit = rolls5e.auto_crit(
-                    target_conditions, effects5e.sourced(self._effects(target)), roll_
+                    target_conditions, effects5e.sourced(self._modded(target)), roll_
                 )
                 outcome = rolls5e.attack_outcome(
                     rolls5e.natural(result), int(result["total"]), ac, bool(auto_crit)
@@ -352,7 +352,7 @@ class SheetsMixin(ServerBase):
         conditions = frozenset(obj.props.get("statuses") or [])
         character = self._represented(obj)
         sheet = character.sheet if character else None
-        mods = effects5e.sourced(effects5e.load(obj.props.get("effects")))
+        mods = effects5e.sourced(self._modded(obj))
         mods += cond5e.sourced(conditions)
         defenses = damage5e.Defenses(
             frozenset(sheet["resistances"] if sheet else ()) | mods5e.types_of(mods, "resist"),

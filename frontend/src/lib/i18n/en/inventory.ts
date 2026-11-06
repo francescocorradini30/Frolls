@@ -70,6 +70,8 @@ export const inventory = {
   'ab.atkTitle': 'Attacks of the Attack action',
   'ab.atk': (p: { n: number; max: number }) => `Atk ${p.n}/${p.max}`,
   'ab.asBonus': 'with the bonus action (Cunning Action…)',
+  'ab.pipGranted': (p: { what: string; n: number; spent: number }) => `${p.what}: ${p.n} this turn (Action Surge), ${p.spent} spent`,
+  'ab.free': 'free',
   'ab.legendaryLeft': 'Legendary actions left this round',
   'ab.hidden': 'Hidden actions: the cards go to you only (players still see what happens on the map)',
 }

@@ -52,7 +52,7 @@ class ActionsMixin(ServerBase):
             obj.id,
             obj.props.get("name") or "Token",
             self._sheet_for_token(obj),
-            self._effects(obj),
+            self._modded(obj),
             frozenset(obj.props.get("statuses") or []),
             self._box(obj),
         )
@@ -214,9 +214,18 @@ class ActionsMixin(ServerBase):
         targets = [t for t, _ in self._targets(player, msg)]
         if use.target == "self" or not targets:
             targets = [actor]
+        if use.on:
+            raise GameError("{name} is used from a combat card", name=title)
         await self._spend(actor, "reaction" if msg.reaction else cost, sheet)
         card = self._new_card(player, actor, "use", title, [], msg.hidden)
         inline: list[dict[str, Any]] = []
+        if use.kind == "grant":
+            self._grant(actor, use.grants)
+            card["rows"].append(
+                _simple_row(self, actor, "affected", effect=L("one more action this turn"))
+                if use.grants.get("action") == 1
+                else _simple_row(self, actor, "affected", effect=title)
+            )
         formula = _use_formula(use.formula, sheet)
         levels = self._levels(sheet)
         if use.kind in ("heal", "temp") and formula:
@@ -351,6 +360,8 @@ class ActionsMixin(ServerBase):
         rows: list[dict[str, Any]] = []
         reasons: list[str] = []
         warnings: list[str] = []
+        if plan:
+            self._mark_did(actor, "attack")
         for attack, target, cover in plan:
             if target is None:
                 # No target: the roll and the damage, to apply by hand.
@@ -456,6 +467,11 @@ class ActionsMixin(ServerBase):
         if cost == "bonus":
             card["notes"] = [*card["notes"], L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
+
+    def _grant(self, actor: MapObject, grants: dict[str, int]) -> None:
+        """More actions, bonus actions or reactions this turn (Action Surge)."""
+        for what, n in grants.items():
+            self._bump_entry(actor, f"granted_{what}", n)
 
     def _bump_entry(self, actor: MapObject, key: str, amount: int = 1) -> None:
         """Count something on the actor's tracker entry this turn (dashes, feet moved)."""
@@ -677,6 +693,8 @@ class ActionsMixin(ServerBase):
             )  # fmt: skip
         save["damage"] = damage
         card["save"] = save
+        if targets:
+            self._mark_did(self.objects.get(save.get("source_id") or ""), "save")
         self.capture.fold = []
         for target in targets:
             row: dict[str, Any] = {
@@ -712,12 +730,17 @@ class ActionsMixin(ServerBase):
         save = card["save"]
         success, text, result = self._roll_save(target, save["ability"], save["dc"], mode)
         resist = self._legendary_resistance_left(target)
-        if not success and resist:
-            # The GM may turn the failure into a success: remember how things were.
+        options = self._save_options(target) if not success else []
+        if not success and (resist or options):
+            # The failure may still turn into a success: remember how things were.
             health, _ = self._health(target)
-            row["lr"] = resist
+            if resist:
+                row["lr"] = resist
+            if options:
+                row["options"] = options
             row["before"] = {
                 "hp": [health.current, health.max, health.temp],
+                "saves": [health.successes, health.failures],
                 "statuses": list(target.props.get("statuses") or []),
                 "effects": [e["id"] for e in target.props.get("effects") or []],
             }
@@ -756,76 +779,160 @@ class ActionsMixin(ServerBase):
             return 0
         return max(0, sheet.legendary_resistance - self._npc(obj)["lr_used"])
 
+    async def _failed_save_row(
+        self, card_id: int, target_id: str
+    ) -> tuple[
+        Any, dict[str, Any], dict[str, Any], list[dict[str, Any]], dict[str, Any], MapObject
+    ]:
+        """A card row of a failed saving throw that can still be turned around."""
+        row = await self._load_card(card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        r = next((x for x in rows if x.get("token_id") == target_id), None)
+        target = self.objects.get(target_id)
+        if r is None or target is None or r.get("outcome") != "failed" or "before" not in r:
+            raise GameError("no failed saving throw to turn around here")
+        return row, roll, card, rows, r, target
+
+    async def _turn_save(
+        self, target: MapObject, card: dict[str, Any], r: dict[str, Any], summary: str
+    ) -> damage5e.Outcome:
+        """A failed save becomes a success: the effects it gave go, hit points and conditions
+        are as before it, then the damage of a success (half, if the save halves it)."""
+        save = card.get("save") or {}
+        before = r["before"]
+        added = [
+            e["id"] for e in target.props.get("effects") or [] if e["id"] not in before["effects"]
+        ]
+        if added:
+            await self._drop_effects({target.id: added}, summary)
+        await self._set_props(
+            {target.id: {"statuses": sorted(before["statuses"]) or None}}, "combat.save", summary
+        )
+        target = self.objects[target.id]
+        now, defenses = self._health(target)
+        current, maximum, temp = before["hp"]
+        successes, failures = before.get("saves") or (now.successes, now.failures)
+        health = damage5e.Health(
+            current, maximum, temp, now.pc, successes, failures, frozenset(before["statuses"])
+        )
+        parts = (
+            [(d["total"], d["type"]) for d in save.get("damage", [])] if save.get("half") else []
+        )
+        out = damage5e.apply_parts(health, parts, defenses, True, False)
+        await self._write_health(target, out, summary)
+        r["outcome"] = "saved"
+        r["taken"] = out.taken
+        r["added"] = sorted(out.added)
+        r.pop("effect", None)
+        r.pop("before", None)
+        r.pop("options", None)
+        self._row_health(self.objects[target.id], r)
+        return out
+
+    async def _store_turned(
+        self,
+        row: Any,
+        roll: dict[str, Any],
+        card: dict[str, Any],
+        rows: list[dict[str, Any]],
+        seq: int,
+    ) -> None:
+        card["rows"] = rows
+        if self.seq == seq:
+            card["seqs"] = [*card.get("seqs", []), seq]
+        roll["card"] = card
+        await self._save_card(row, roll)
+
     async def on_combat_legendary_resistance(
         self, conn: Connection, msg: p.CombatLegendaryResistance
     ) -> None:
         """GM: a monster that failed its save uses Legendary Resistance and succeeds: the
         effect goes, damage becomes half (if the save halves it). Part of the card's undo."""
         self._require_gm(conn)
-        row = await self._load_card(msg.card_id)
-        roll = dict(row.roll or {})
-        card = dict(roll["card"])
-        rows = [dict(r) for r in card["rows"]]
-        r = next((x for x in rows if x.get("token_id") == msg.target_id), None)
-        target = self.objects.get(msg.target_id)
-        if r is None or target is None or r.get("outcome") != "failed" or "before" not in r:
-            raise GameError("no failed saving throw to turn around here")
+        row, roll, card, rows, r, target = await self._failed_save_row(msg.card_id, msg.target_id)
         if not self._legendary_resistance_left(target):
             raise GameError("no Legendary Resistance left")
-        save = card.get("save") or {}
-        before = r["before"]
         name = target.props.get("name") or "Token"
-        async with self._action(
-            "combat.legendary", f"{name} uses Legendary Resistance", True
-        ) as cap:
+        summary = f"{name} uses Legendary Resistance"
+        async with self._action("combat.legendary", summary, True) as cap:
             cap.card_ids.append(row.id)
-            added = [
-                e["id"]
-                for e in target.props.get("effects") or []
-                if e["id"] not in before["effects"]
-            ]
-            if added:
-                await self._drop_effects({target.id: added}, "Legendary Resistance")
-            target = self.objects[target.id]
-            current, maximum, temp = before["hp"]
-            _, defenses = self._health(target)
-            health = damage5e.Health(
-                current, maximum, temp, False, 0, 0, frozenset(before["statuses"])
-            )
-            parts = (
-                [(d["total"], d["type"]) for d in save.get("damage", [])]
-                if save.get("half")
-                else []
-            )
-            out = damage5e.apply_parts(health, parts, defenses, True, False)
-            statuses = (set(before["statuses"]) | out.added) - out.removed
             state = self._npc(target)
             state["lr_used"] += 1
-            await self._set_props(
-                {
-                    target.id: {
-                        **self._bars(out.health.current, out.health.max, out.health.temp),
-                        "statuses": sorted(statuses) or None,
-                        "npc": state,
-                    }
-                },
-                "combat.legendary",
-                f"{name} uses Legendary Resistance",
-            )
+            await self._set_props({target.id: {"npc": state}}, "combat.legendary", summary)
+            await self._turn_save(self.objects[target.id], card, r, summary)
             seq = self.seq + 1
-        r["outcome"] = "saved"
-        r["taken"] = out.taken
-        r["added"] = sorted(out.added)
-        r.pop("effect", None)
-        r.pop("before", None)
         r["lr"] = self._legendary_resistance_left(self.objects[target.id])
         r["notes"] = [*r.get("notes", []), L("Legendary Resistance: succeeds instead")]
-        self._row_health(self.objects[target.id], r)
-        card["rows"] = rows
-        if self.seq == seq:
-            card["seqs"] = [*card.get("seqs", []), seq]
-        roll["card"] = card
-        await self._save_card(row, roll)
+        await self._store_turned(row, roll, card, rows, seq)
+
+    def _save_options(self, obj: MapObject) -> list[dict[str, Any]]:
+        """Features the creature may use on a saving throw it failed (Indomitable), with
+        uses left."""
+        sheet = self._sheet_for_token(obj)
+        if sheet is None:
+            return []
+        out = []
+        for f in sheet.features:
+            if f.use is None or f.use.on != "save_failed":
+                continue
+            res = next((x for x in sheet.resources if x.id == f.resource_id), None)
+            if res is not None and res.max - res.used < f.use.amount:
+                continue
+            out.append({"id": f.id, "name": f.name})
+        return out
+
+    async def on_combat_option(self, conn: Connection, msg: p.CombatOption) -> None:
+        """A feature used on a card row (Indomitable on a failed save): its resource is
+        spent and the save rolled again with its bonus; a success turns the row around."""
+        player = conn.player
+        assert player is not None
+        row, roll, card, rows, r, target = await self._failed_save_row(msg.card_id, msg.target_id)
+        if not permissions.controls(player, target):
+            raise GameError("only who controls {name} can do that", name=r.get("name") or "")
+        if not any(o["id"] == msg.feature_id for o in r.get("options") or []):
+            raise GameError("this feature can't be used here")
+        sheet = self._sheet_for_token(target)
+        character = self._represented(target)
+        feature = (
+            next((f for f in sheet.features if f.id == msg.feature_id), None) if sheet else None
+        )
+        if feature is None or feature.use is None or character is None or sheet is None:
+            raise GameError("this feature can't be used here")
+        save = card.get("save") or {}
+        name = target.props.get("name") or "Token"
+        summary = f"{name} uses {feature.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            if feature.resource_id and feature.use.consume:
+                data = _copy_sheet(character.sheet)
+                res = next((x for x in data["resources"] if x["id"] == feature.resource_id), None)
+                if res is None or res["used"] + feature.use.amount > res["max"]:
+                    raise GameError("no uses of {name} left", name=feature.name)
+                res["used"] += feature.use.amount
+                await self._set_sheet(character, data, summary)
+            bonus = int(_use_formula(feature.use.formula, sheet) or 0)
+            success, text, result = self._roll_save(
+                target, save["ability"], save["dc"], "normal", bonus
+            )
+            if result is not None:
+                roll["inline"] = [*(roll.get("inline") or []), result]
+            if success:
+                await self._turn_save(self.objects[target.id], card, r, summary)
+                note = L(
+                    "{feature}: rolled again, {result}: succeeds", feature=feature.name, result=text
+                )
+            else:
+                r.pop("options", None)
+                note = L(
+                    "{feature}: rolled again, {result}: still fails",
+                    feature=feature.name,
+                    result=text,
+                )
+            seq = self.seq + 1
+        r["notes"] = [*r.get("notes", []), note]
+        await self._store_turned(row, roll, card, rows, seq)
 
     async def on_combat_roll(self, conn: Connection, msg: p.CombatRoll) -> None:
         """A player rolls the pending save of their token on a card."""
@@ -906,6 +1013,9 @@ class ActionsMixin(ServerBase):
         assert self.capture is not None
         slot = spell.level if slot_level is None else slot_level
         name = caster.props.get("name") if caster else character.name
+        held = self._cant(caster, "cast") if caster else None
+        if held and not player.is_gm:
+            raise GameError("{name} can't cast spells: {source}", name=name, source=held)
         self.capture.summary = f"{name} casts {spell.name}"
         if spell.level > 0 and not (ritual and spell.ritual):
             if slot < spell.level:
@@ -1102,8 +1212,7 @@ class ActionsMixin(ServerBase):
         """What effect variables are read from: class levels, character level, spell slot."""
         if sheet is None:
             return {}
-        out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
-        out["level"] = sheet.level
+        out = sheet5e.class_levels(sheet)
         if slot is not None:
             out["slot"] = slot
         return out
@@ -1354,9 +1463,10 @@ class ActionsMixin(ServerBase):
     ) -> None:
         """Mark the action, bonus action or reaction of the actor as used, if it is in the
         tracker during combat. The first attack of the Attack action spends the action, the
-        others (Extra Attack) are free; spending twice is recorded, never refused."""
+        others (Extra Attack) are free; spending twice is recorded as `<what>_extra`, never
+        refused (more than `granted_<what>`, from Action Surge, shows as too many)."""
         assert self.game is not None
-        if cost == "legendary" or self.game.settings.get("round", 0) < 1:
+        if cost in ("legendary", "other") or self.game.settings.get("round", 0) < 1:
             return
         order = [dict(e) for e in self.game.turn_order]
         entry = next((e for e in order if e.get("object_id") == actor.id), None)
@@ -1364,13 +1474,17 @@ class ActionsMixin(ServerBase):
             return
         used = dict(entry.get("used") or {})
         if cost == "action":
-            attacks = int(entry.get("attacks") or 0) + 1
-            entry["attacks"] = attacks
-            if attacks > 1 and attacks <= sheet.extra_attack and used.get("action"):
-                pass
-            elif used.get("action"):
-                used["action_extra"] = int(used.get("action_extra") or 0) + 1
-            used["action"] = True
+            if attack is not None:
+                # Every `extra_attack` attacks are one Attack action.
+                attacks = int(entry.get("attacks") or 0) + 1
+                entry["attacks"] = attacks
+                new_action = (attacks - 1) % max(1, sheet.extra_attack) == 0
+            else:
+                new_action = True
+            if new_action:
+                if used.get("action"):
+                    used["action_extra"] = int(used.get("action_extra") or 0) + 1
+                used["action"] = True
         else:
             key = "bonus_action" if cost == "bonus" else cost
             if used.get(key):

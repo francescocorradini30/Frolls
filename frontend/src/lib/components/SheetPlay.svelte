@@ -112,7 +112,8 @@
       out[cost].push({ kind: 'item', id: it.id, name: it.name, use: it.use, note })
     }
     for (const f of sheet.features as SheetFeature[]) {
-      if (!f.use) continue
+      // Features used on a combat card (Indomitable) have no button here.
+      if (!f.use || f.use.on) continue
       const r = sheet.resources.find((x) => x.id === f.resource_id)
       out[f.use.cost].push({ kind: 'feature', id: f.id, name: f.name, use: f.use, note: r ? `${r.max - r.used}/${r.max}` : '' })
     }
@@ -304,7 +305,7 @@
                 {f.name}{#if f.level}<small class="muted"> {t('play.lv', { n: f.level })}</small>{/if}
               </button>
               {#if r}<small class="muted">{r.max - r.used}/{r.max}</small>{/if}
-              {#if f.use}<button class="chip" disabled={!editable} onclick={() => use('feature', f.id, f.use!, f.name)}>{t('play.use')}</button>{/if}
+              {#if f.use && !f.use.on}<button class="chip" disabled={!editable} onclick={() => use('feature', f.id, f.use!, f.name)}>{t('play.use')}</button>{/if}
             </div>
             {#if open === f.id}
               <div class="text md">

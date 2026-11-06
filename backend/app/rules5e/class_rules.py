@@ -345,6 +345,28 @@ FEATURE_USES: dict[str, tuple[dict, str]] = {
         {"kind": "effect", "effect": "bardic_inspiration", "cost": "bonus"},
         "bardic_inspiration",
     ),
+    "barbarian_reckless-attack": (
+        {"kind": "effect", "effect": "reckless_attack", "cost": "other", "target": "self"},
+        "",
+    ),
+    "fighter_action-surge": (
+        {"kind": "grant", "grants": {"action": 1}, "cost": "other", "target": "self"},
+        "action_surge",
+    ),
+    "fighter_indomitable": (
+        {"kind": "reroll", "formula": "@fighter", "cost": "other", "on": "save_failed"},
+        "indomitable",
+    ),
+}
+
+# Feature key without prefix -> what it always does (rules5e.effects.EffectDef).
+FEATURE_PASSIVES: dict[str, dict] = {
+    "barbarian_danger-sense": {
+        "name": "Danger Sense",
+        "rounds": None,
+        "modifiers": [{"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["dex"]}}],
+        "unless": ["incapacitated"],
+    },
 }
 
 # --- Species lineages (the Open5e data has them only inside trait text) -----------------------

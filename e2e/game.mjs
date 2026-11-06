@@ -1090,7 +1090,9 @@ await gm.evaluate(() => {
 await gm.evaluate((ariaId) => {
   const s = window.__store
   const sheet = (kind, extra) => ({ kind, abilities: { str: 16, dex: 14, con: 12, int: 10, wis: 10, cha: 10 }, hp: { current: 30, max: 30, temp: 0 }, ...extra })
-  s.send({ type: 'char.create', id: 'ab-hero', character: { name: 'Bree', player_id: ariaId, sheet: sheet('pc', { attacks: [{ id: 'axe', name: 'Battleaxe', damage: '1d8', damage_type: 'slashing' }] }) } })
+  s.send({ type: 'char.create', id: 'ab-hero', character: { name: 'Bree', player_id: ariaId, sheet: sheet('pc', { attacks: [{ id: 'axe', name: 'Battleaxe', damage: '1d8', damage_type: 'slashing' }],
+    resources: [{ id: 'r-surge', name: 'Action Surge', max: 1, used: 0, reset: 'short' }],
+    features: [{ id: 'surge', name: 'Action Surge', cost: 'other', resource_id: 'r-surge', use: { kind: 'grant', grants: { action: 1 }, cost: 'other', target: 'self' } }] }) } })
   s.send({ type: 'char.create', id: 'ab-gob', character: { name: 'Bar Goblin', sheet: sheet('npc', { ac: 5, hp: { current: 40, max: 40, temp: 0 } }) } })
 }, ariaId)
 await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'ab-gob'), null, { timeout: 3000 })
@@ -1145,6 +1147,12 @@ await pl.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', {
 await gm.waitForFunction(() => window.__store.objects.get('ab-g')?.props.bar1?.value === 40, null, { timeout: 4000 }).catch(() => {})
 check('Undo on the card gives the hit points back, for everyone', (await gobHp()) === 40)
 check('…and the card shows it was undone', await pl.waitForFunction(() => !!window.__store.chat.findLast((m) => m.roll?.card?.action === 'Battleaxe')?.roll.card.undone_by, null, { timeout: 3000 }).then(() => true, () => false))
+// A feature from the action bar's ⚑ menu: Action Surge spends its use and posts a card.
+await pl.getByRole('button', { name: /Actions ▾/ }).click()
+await pl.locator('.pop .spell', { hasText: 'Action Surge' }).click()
+const surged = await gm.waitForFunction(() => window.__store.chat.some((m) => m.roll?.card?.action === 'Action Surge'), null, { timeout: 4000 }).then(() => true, () => false)
+const surgeUsed = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.resources.find((r) => r.id === 'r-surge')?.used)
+check('a feature from the ⚑ menu is used: card and one use spent', surged && surgeUsed === 1, String(surgeUsed))
 // Conditions are data from the server: Grappled sets the speed to 0 on the player's side too.
 const freeSpeed = await pl.evaluate(() => window.__store.speedOf(window.__store.objects.get('ab-h')))
 await gm.evaluate(() => window.__store.updateObjects([{ id: 'ab-h', props: { statuses: ['grappled'] } }]))

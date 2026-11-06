@@ -138,9 +138,7 @@ def attack(
     them = rolls5e.Side(target.id, cond5e.sources_of(target.effects))
     held = mods5e.cant(cond5e.sourced(actor.conditions, me.sources, target.id), "attack", roll_)
     if held:
-        warnings.append(
-            L("can't attack this target: {condition}", condition=status_name(held))
-        )
+        warnings.append(L("can't attack this target: {condition}", condition=status_name(held)))
     test = rolls5e.d20_test(
         "attack",
         ctx.mode,

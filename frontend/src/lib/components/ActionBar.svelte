@@ -1,6 +1,6 @@
 <script lang="ts">
   import { abilityShort, damageType, lookup, t } from '../i18n/index.svelte'
-  import type { Character, MapObject, SheetAttack, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
+  import type { Character, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
   import { store } from '../state/game.svelte'
   import { keyIsBusy } from '../util/keys'
@@ -139,6 +139,18 @@
     } else store.act(token.id, { kind: 'standard', id }, [])
   }
 
+  /** Features used from the bar (Rage, Action Surge); those used on a card stay off. */
+  const features = $derived((sheet?.features ?? []).filter((f) => f.use && !f.use.on))
+
+  function costLabel(cost: string | undefined): string {
+    return cost === 'bonus' ? t('play.bonusAction') : cost === 'reaction' ? t('tracker.reaction') : cost === 'other' ? t('ab.free') : ''
+  }
+
+  function useFeature(f: SheetFeature) {
+    actionsOpen = false
+    if (f.use) store.startUse(token.id, 'feature', f.id, f.use, f.name)
+  }
+
   function startMultiattack() {
     const first = sheet?.attacks.find((a) => a.id === sheet?.multiattack?.[0]?.attack_id)
     store.startTargeting({
@@ -203,12 +215,13 @@
         {#each PIPS as p (p.what)}
           {@const used = !!entry.used?.[p.what]}
           {@const extra = Number((entry.used as Record<string, unknown> | null)?.[`${p.what}_extra`] ?? 0)}
+          {@const granted = Number((entry.used as Record<string, unknown> | null)?.[`granted_${p.what}`] ?? 0)}
           <button
             class="pip"
-            class:used
-            class:over={extra > 0}
-            title={extra ? t('ab.pipSpent', { what: p.title, n: extra + 1 }) : used ? t('ab.pipUsed', { what: p.title }) : t('ab.pipFree', { what: p.title })}
-            onclick={() => togglePip(p.what)}>{p.label}</button
+            class:used={used && extra >= granted}
+            class:over={extra > granted}
+            title={granted ? t('ab.pipGranted', { what: p.title, n: granted + 1, spent: used ? extra + 1 : 0 }) : extra ? t('ab.pipSpent', { what: p.title, n: extra + 1 }) : used ? t('ab.pipUsed', { what: p.title }) : t('ab.pipFree', { what: p.title })}
+            onclick={() => togglePip(p.what)}>{p.label}{granted ? `×${granted + 1}` : ''}</button
           >
         {/each}
         <div class="move" class:over={(entry.moved ?? 0) > speed} title={t('ab.moveTitle')}>
@@ -262,6 +275,15 @@
               <span class="glyph">{s.label.split(' ')[0]}</span>
               <span class="name">{s.label.slice(s.label.indexOf(' ') + 1)}</span>
               <small class="muted">{s.hint}</small>
+            </button>
+          {/each}
+          {#each features as f (f.id)}
+            {@const r = sheet.resources.find((x) => x.id === f.resource_id)}
+            {@const left = r ? r.max - r.used : null}
+            <button class="spell" class:dim={left !== null && left < (f.use?.amount ?? 1)} onclick={() => useFeature(f)} title={f.name}>
+              <span class="glyph">✧</span>
+              <span class="name">{f.name}</span>
+              <small class="muted">{[costLabel(f.use?.cost), left !== null && r ? `${left}/${r.max}` : ''].filter(Boolean).join(' · ')}</small>
             </button>
           {/each}
         </div>

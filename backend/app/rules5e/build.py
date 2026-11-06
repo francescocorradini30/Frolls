@@ -22,6 +22,7 @@ from app import compendium
 from app.rules5e import class_rules as rules
 from app.rules5e import inventory
 from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
+from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import (
     Build,
     ClassLevel,
@@ -317,6 +318,7 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
 
     def add(key: str, name: str, source: str, level: int) -> None:
         use = rules.FEATURE_USES.get(short(key))
+        passive = rules.FEATURE_PASSIVES.get(short(key))
         feats.append(
             Feature(
                 id=stable_id("f", key),
@@ -326,7 +328,8 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
                 level=level,
                 auto=True,
                 use=Use.model_validate(use[0]) if use else None,
-                resource_id=stable_id("r", use[1]) if use else None,
+                resource_id=stable_id("r", use[1]) if use and use[1] else None,
+                passive=EffectDef.model_validate(passive) if passive else None,
                 cost=use[0].get("cost", "action") if use else "passive",
             )
         )

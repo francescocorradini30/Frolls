@@ -35,6 +35,7 @@ export const gm = {
   'card.rollSave': 'Roll the saving throw (Shift: advantage, Ctrl: disadvantage)',
   'card.waiting': 'waiting',
   'card.save': (p: { ability: string }) => `${p.ability} save`,
+  'card.optionTitle': (p: { name: string }) => `${p.name}: roll the save again`,
   'card.lrTitle': 'Legendary Resistance: the creature succeeds instead',
   'card.lr': (p: { n: number }) => `Resist (${p.n} left)`,
   'card.apply': 'Apply',

@@ -127,8 +127,16 @@ class CombatMixin(ServerBase):
             )
 
     async def _on_turn_end(self, entry: dict[str, Any]) -> None:
-        """End of a combatant's turn: effects timed on it end, repeated saves."""
+        """End of a combatant's turn: effects timed on it end, repeated saves; what it did
+        since its last turn starts again from nothing."""
         await self._tick_effects(entry, "end")
+        assert self.game is not None
+        order = [dict(e) for e in self.game.turn_order]
+        mine = next((e for e in order if e.get("id") == entry.get("id")), None)
+        if mine and mine.get("did"):
+            mine["did"] = []
+            self._touch_turns()
+            self.game.turn_order = order
 
     async def on_turn_use(self, conn: Connection, msg: p.TurnUse) -> None:
         """Mark the action, bonus action or reaction of a combatant as used or available."""
@@ -197,15 +205,30 @@ class CombatMixin(ServerBase):
     def _effects(obj: MapObject | None) -> list[effects5e.Effect]:
         return effects5e.load(obj.props.get("effects")) if obj else []
 
+    def _modded(self, obj: MapObject | None, sheet: Sheet | None = None) -> list[effects5e.Effect]:
+        """Everything that changes a creature's rolls and defenses: the effects on its token
+        and what its features always do, without those its conditions switch off."""
+        sheet = sheet or (self._sheet_for_token(obj) if obj else None)
+        effects = [*self._effects(obj), *(sheet5e.passive_effects(sheet) if sheet else [])]
+        conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
+        return [e for e in effects if not conditions & set(e.unless)]
+
     def _roll_save(
-        self, obj: MapObject, ability: str, dc: int, mode: str = "normal"
+        self, obj: MapObject, ability: str, dc: int, mode: str = "normal", extra: int = 0
     ) -> tuple[bool, str, dict[str, Any] | None]:
-        """A saving throw of a token: its sheet, conditions and effects. (success, text, roll)."""
-        success, text, result = self._roll_test(obj, "save", ability, dc, mode)
+        """A saving throw of a token: its sheet, conditions and effects, + `extra`
+        (Indomitable). (success, text, roll)."""
+        success, text, result = self._roll_test(obj, "save", ability, dc, mode, extra)
         return bool(success), text, result
 
     def _roll_test(
-        self, obj: MapObject, roll: str, key: str, dc: int | None, mode: str = "normal"
+        self,
+        obj: MapObject,
+        roll: str,
+        key: str,
+        dc: int | None,
+        mode: str = "normal",
+        extra: int = 0,
     ) -> tuple[bool | None, str, dict[str, Any] | None]:
         """A d20 test of a token ("save", "check" of an ability, or "skill"): its sheet,
         conditions, effects and exhaustion. (success or None without a DC, text, roll)."""
@@ -225,7 +248,7 @@ class CombatMixin(ServerBase):
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
         skill = key if roll == "skill" else None
         mods = effects5e.roll_mods(
-            self._effects(obj), Roll(kind, SKILLS.get(key) if skill else ability, skill)
+            self._modded(obj, sheet), Roll(kind, SKILLS.get(key) if skill else ability, skill)
         )
         dice, flat = mods.dice, mods.bonus
         conditions = frozenset(obj.props.get("statuses") or [])
@@ -240,7 +263,7 @@ class CombatMixin(ServerBase):
         )
         if test.auto_fail:
             return (False if dc is not None else None), test.auto_fail, None
-        result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty, dice)))
+        result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty + extra, dice)))
         total = int(result["total"])
         mode = L("advantage") if test.mode == "advantage" else L("disadvantage")
         if dc is None:
@@ -329,11 +352,23 @@ class CombatMixin(ServerBase):
         """What keeps a token from doing `what` (actions, reactions, concentrate…): one of
         its conditions or effects, by name."""
         statuses = obj.props.get("statuses") or []
-        mods = cond5e.sourced(statuses) + effects5e.sourced(self._effects(obj))
+        mods = cond5e.sourced(statuses) + effects5e.sourced(self._modded(obj))
         return mods5e.cant(mods, what)
 
     async def _check_concentration(self, obj: MapObject) -> None:
-        """Incapacitated, unconscious or dead: no more concentration."""
+        """After a change of conditions or effects: incapacitated, unconscious or dead (or
+        raging) ends concentration, and effects that end with a condition the token now
+        has end (Rage: Incapacitated)."""
+        conditions = set(cond5e.expand(obj.props.get("statuses") or []))
+        ending = [e for e in self._effects(obj) if conditions & set(e.ends_if)]
+        if ending:
+            await self._drop_effects(
+                {obj.id: [e.id for e in ending]}, ", ".join(f"{e.name} ends" for e in ending)
+            )
+            for e in ending:
+                why = status_name(sorted(conditions & set(e.ends_if))[0])
+                await self._card(obj, L("{effect} ends", effect=e.name), [[L("Why"), why]])
+            obj = self.objects[obj.id]
         if obj.props.get("concentrating"):
             breaking = self._cant(obj, "concentrate")
             if breaking:
@@ -424,6 +459,9 @@ class CombatMixin(ServerBase):
         changes: dict[str, dict[str, Any]] = {}
         for t in targets:
             effect = base.model_copy(update={"id": str(uuid.uuid4()), "ending": ending})
+            if current == t.id and any(tr.unless_did for tr in base.triggers):
+                # Began on the bearer's own turn: this turn counts as done.
+                self._mark_did(t, "began")
             effects = [*self._effects(self.objects[t.id]), effect]
             changes[t.id] = self._with_effects(self.objects[t.id], effects, [])
         names = ", ".join(t.props.get("name") or "Token" for t in targets)
@@ -492,13 +530,36 @@ class CombatMixin(ServerBase):
         if notes:
             await self._card(self.objects.get(turn_of), L("Effects"), notes)
 
+    def _did(self, obj: MapObject) -> set[str]:
+        """What a combatant did since its last turn ("attack", "save": forced a save,
+        "began": an effect watching this began on its turn)."""
+        assert self.game is not None
+        entry = next((e for e in self.game.turn_order if e.get("object_id") == obj.id), None)
+        return set(entry.get("did") or []) if entry else set()
+
+    def _mark_did(self, obj: MapObject | None, what: str) -> None:
+        """Remember that a combatant attacked or forced a saving throw (Rage goes on)."""
+        assert self.game is not None
+        if obj is None or self.game.settings.get("round", 0) < 1:
+            return
+        order = [dict(e) for e in self.game.turn_order]
+        entry = next((e for e in order if e.get("object_id") == obj.id), None)
+        if entry is None or what in (entry.get("did") or []):
+            return
+        entry["did"] = sorted({*(entry.get("did") or []), what})
+        self._touch_turns()
+        self.game.turn_order = order
+
     async def _fire_triggers(self, obj: MapObject, on: str) -> list[list[str]]:
         """Fire the triggers `on` of the effects on a token; chat lines of what happened."""
         notes: list[list[str]] = []
         name = obj.props.get("name") or "Token"
+        did = self._did(obj)
         for e in self._effects(obj):
             for t in e.triggers:
                 if t.on != on or obj.id not in self.objects:
+                    continue
+                if t.unless_did and did & {*t.unless_did, "began"}:
                     continue
                 saved: bool | None = None
                 parts: list[str] = []

@@ -17,7 +17,7 @@ from app.rules5e.data import (
     proficiency_for_cr,
     proficiency_for_level,
 )
-from app.rules5e.effects import PRESETS, EffectDef
+from app.rules5e.effects import PRESETS, Effect, EffectDef, instantiate, values_of
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 Score = Annotated[int, Field(ge=1, le=30)]
@@ -270,9 +270,12 @@ class Spellcasting(BaseModel):
 
 class Use(BaseModel):
     """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
-    feature's definition."""
+    feature's definition. With `on`, it is offered on a combat card instead of the action
+    bar (Indomitable: on a saving throw the bearer failed)."""
 
-    kind: Literal["heal", "temp", "damage", "save", "effect"]
+    # grant: more actions this turn (`grants`, Action Surge); reroll: the failed save again,
+    # + `formula` (Indomitable).
+    kind: Literal["heal", "temp", "damage", "save", "effect", "grant", "reroll"]
     formula: Formula = ""
     damage_type: Text = ""
     save: Ability | None = None
@@ -284,6 +287,10 @@ class Use(BaseModel):
     # Item: quantity −1. Feature: its resource − `amount`.
     consume: bool = True
     amount: Annotated[int, Field(ge=1, le=20)] = 1
+    on: Literal["", "save_failed"] = ""
+    grants: dict[
+        Literal["action", "bonus_action", "reaction"], Annotated[int, Field(ge=1, le=3)]
+    ] = {}
 
     @model_validator(mode="before")
     @classmethod
@@ -377,6 +384,9 @@ class Feature(BaseModel):
     cost: Cost | Literal["passive"] = "passive"
     resource_id: Annotated[str, Field(max_length=36)] | None = None
     use: Use | None = None
+    # Always on while the feature is on the sheet (Danger Sense), filled by the character's
+    # levels.
+    passive: EffectDef | None = None
     # Managed by normalize() (class, species, background): not deleted by hand.
     auto: bool = False
 
@@ -473,6 +483,25 @@ class Sheet(BaseModel):
     @classmethod
     def _upgrade(cls, data: Any) -> Any:
         return upgrade(data) if isinstance(data, dict) else data
+
+
+def class_levels(sheet: Sheet) -> dict[str, int]:
+    """What effect variables are read from: class levels ("fighter") and "level"."""
+    out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
+    out["level"] = sheet.level
+    return out
+
+
+def passive_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
+    """What the sheet's features always do (Danger Sense), as effects of the bearer."""
+    levels = class_levels(sheet)
+    return [
+        instantiate(f.passive, None, False, None, values_of(f.passive, levels)).model_copy(
+            update={"id": f"passive-{f.id}", "source": bearer}
+        )
+        for f in sheet.features
+        if f.passive is not None
+    ]
 
 
 def upgrade(raw: dict[str, Any]) -> dict[str, Any]:

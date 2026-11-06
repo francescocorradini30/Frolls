@@ -125,8 +125,9 @@ def _attributes(text: str, resolver: Resolver) -> str:
         parts = [p.strip() for p in m.group(1).split("|")]
         use_max = len(parts) == 3 and parts[2].lower() == "max"
         if len(parts) == 1:
-            raise MacroError("@{{{value}}} needs a character: write @{{selected|{value}}}",
-                value=parts[0])
+            raise MacroError(
+                "@{{{value}}} needs a character: write @{{selected|{value}}}", value=parts[0]
+            )
         if len(parts) > 3 or (len(parts) == 3 and not use_max):
             raise MacroError("invalid attribute call @{{{value}}}", value=m.group(1))
         return resolver.attribute(parts[0], parts[1], use_max)

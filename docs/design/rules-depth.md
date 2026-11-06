@@ -92,6 +92,21 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   warning, not a block. Not automatic: sight and hearing (Blinded/Deafened checks,
   Frightened's line of sight), crawling, walls as cover.
 
+- **Stage 4a (v0.6.1)**: class feature blocks, Barbarian and Fighter. `Feature.passive`
+  (an `EffectDef` always on while the feature is on the sheet, filled by class levels:
+  `sheet.passive_effects`); the server reads every creature through `_modded()` = token
+  effects + passives, minus effects whose `unless` conditions it has (Danger Sense:
+  Incapacitated). `EffectDef/Effect.ends_if` (ends when the bearer gets a condition: Rage and
+  Incapacitated), `Trigger.unless_did` (fires only if the bearer did not attack / force a save
+  since its last turn; tracker entry `did`, "began" for an effect started on its own turn),
+  modifier `cant` "cast" (Rage: no spells, players blocked). `Use.kind` "grant" with `grants`
+  (Action Surge: `used.granted_action`, the pip shows ×2; `_spend` counts one Attack action
+  per `extra_attack` attacks) and "reroll" with `on: save_failed` (Indomitable): card rows of
+  failed saves list `options`, `combat.option` spends the use and rolls again with the bonus;
+  a success turns the row around with the same code as Legendary Resistance (`_turn_save`).
+  Reckless Attack is an effect preset. Features with a use are in the action bar's ⚑ menu.
+  Data in `class_rules.FEATURE_USES` / `FEATURE_PASSIVES`.
+
 ## Stages
 
 | # | Stage | Content |
@@ -100,7 +115,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 1 | Modifier model ✅ | `Modifier` + `Trigger` in `rules5e/`, upgrade of old effects, resolve/damage/rolls read only modifiers. Same behaviour, tested. |
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
-| 4 | Class features I | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
+| 4 | Class features I (4a ✅ Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |

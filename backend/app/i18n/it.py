@@ -190,5 +190,9 @@ IT: dict[str, str] = {
     "sign-in expired, please try again": "accesso scaduto, riprova",
     "sign-in failed": "accesso non riuscito",
     "Not Found": "Non trovato",
+    "{name} is used from a combat card": "{name} si usa da una carta di combattimento",
+    "only who controls {name} can do that": "può farlo solo chi controlla {name}",
+    "this feature can't be used here": "questo privilegio non si può usare qui",
+    "{name} can't cast spells: {source}": "{name} non può lanciare incantesimi: {source}",
     "{name} can't take actions: {condition}": "{name} non può compiere azioni: {condition}",
 }

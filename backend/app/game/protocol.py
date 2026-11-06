@@ -1069,6 +1069,15 @@ class CombatLegendaryResistance(_Msg):
     target_id: Id
 
 
+class CombatOption(_Msg):
+    """A feature used on a card row: Indomitable on a failed saving throw."""
+
+    type: Literal["combat.option"]
+    card_id: Annotated[int, Field(ge=1)]
+    target_id: Id
+    feature_id: Annotated[str, Field(min_length=1, max_length=36)]
+
+
 class CombatApplyRow(_Msg):
     """Apply a result that waits on a card (apply mode "confirm" or "manual")."""
 
@@ -1129,6 +1138,7 @@ ClientMessage = Annotated[
     | EncounterPlace
     | EncounterReveal
     | CombatLegendaryResistance
+    | CombatOption
     | CombatStart
     | CombatBegin
     | CombatEnd

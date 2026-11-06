@@ -252,6 +252,8 @@ export interface CardRow {
   pending_apply?: unknown
   /** Legendary Resistance uses left (GM only, on a failed save). */
   lr?: number
+  /** Features the target may use on its failed save (Indomitable). */
+  options?: { id: string; name: string }[]
   /** Multiattack: which attack this row is. */
   attack?: string
   /** Healing rows. */
@@ -552,6 +554,8 @@ export interface Trigger {
   heal: string
   end_on_save: boolean
   end: boolean
+  /** Fires only if the bearer did none of these since its last turn (Rage). */
+  unless_did?: ('attack' | 'save')[]
 }
 
 /** Mirror of EffectDef in backend/app/rules5e/effects.py: what an effect will be once applied. */
@@ -653,7 +657,8 @@ export interface Sheet {
 
 /** What using a consumable or a feature does. */
 export interface SheetUse {
-  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect'
+  /** grant: more actions this turn (Action Surge); reroll: a failed save again (Indomitable). */
+  kind: 'heal' | 'temp' | 'damage' | 'save' | 'effect' | 'grant' | 'reroll'
   formula: string
   damage_type: string
   save: AbilityKey | null
@@ -664,6 +669,9 @@ export interface SheetUse {
   consume: boolean
   /** Uses of its resource spent. */
   amount: number
+  /** Offered on a combat card instead of the action bar (save_failed: Indomitable). */
+  on?: '' | 'save_failed'
+  grants?: Partial<Record<'action' | 'bonus_action' | 'reaction', number>>
 }
 
 export interface SheetItem {
@@ -709,6 +717,8 @@ export interface SheetFeature {
   cost: 'action' | 'bonus' | 'reaction' | 'other' | 'passive'
   resource_id: string | null
   use: SheetUse | null
+  /** Always on while the feature is on the sheet (Danger Sense). */
+  passive?: EffectDef | null
   auto: boolean
 }
 
@@ -997,6 +1007,7 @@ export type ClientMessage = { rid?: string } & (
       passive?: boolean
     }
   | { type: 'combat.legendary_resistance'; card_id: number; target_id: string }
+  | { type: 'combat.option'; card_id: number; target_id: string; feature_id: string }
   | { type: 'combat.start'; token_ids: string[] }
   | { type: 'combat.apply_row'; card_id: number; target_id: string | null }
   | { type: 'combat.override'; card_id: number; target_id: string; damage?: number | null; flip?: boolean }

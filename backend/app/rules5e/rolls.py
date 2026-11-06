@@ -74,9 +74,7 @@ def d20_test(
     if auto_fail is None:
         auto_fail = own.auto_fail
     if kind == "attack":
-        against = mods5e.against_mods(
-            cond5e.sourced(target, them.sources, me.id), roll, "against"
-        )
+        against = mods5e.against_mods(cond5e.sourced(target, them.sources, me.id), roll, "against")
         adv += against.adv
         dis += against.dis
 
@@ -96,9 +94,7 @@ def exhaustion_penalty(level: int) -> int:
     return cond5e.exhaustion_penalty(level)
 
 
-def auto_crit(
-    target: frozenset[str], target_mods: mods5e.Sourced, roll: Roll
-) -> str | None:
+def auto_crit(target: frozenset[str], target_mods: mods5e.Sourced, roll: Roll) -> str | None:
     """What makes a hit on the target a critical hit (Paralyzed or Unconscious within 5 ft,
     or an effect), if anything does."""
     return mods5e.auto_crit(cond5e.sourced(target) + target_mods, roll)

@@ -50,7 +50,7 @@ class MessagingMixin(ServerBase):
                 }
             )
         if not matches:
-            raise GameError("no player is named \"{target}\"", target=target)
+            raise GameError('no player is named "{target}"', target=target)
         return matches
 
     async def on_chat_send(self, conn: Connection, msg: p.ChatSend) -> None:

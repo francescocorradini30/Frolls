@@ -72,6 +72,8 @@ export const inventory: typeof en = {
   'ab.atkTitle': "Attacchi dell'azione di Attacco",
   'ab.atk': (p) => `Att ${p.n}/${p.max}`,
   'ab.asBonus': "con l'azione bonus (Azione scaltra…)",
+  'ab.pipGranted': (p) => `${p.what}: ${p.n} in questo turno (Azione impetuosa), ${p.spent} usate`,
+  'ab.free': 'gratuita',
   'ab.legendaryLeft': 'Azioni leggendarie rimaste in questo round',
   'ab.hidden': 'Azioni nascoste: le carte arrivano solo a te (i giocatori vedono comunque cosa succede sulla mappa)',
 }
