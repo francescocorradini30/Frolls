@@ -31,9 +31,13 @@ export function modifiersOf(statuses: string[], effects: Effect[], exhaustion: n
   return out
 }
 
-/** Walking speed after the modifiers: a set speed (the lowest) wins over bonuses. */
+/** Walking speed after the modifiers: a set speed (the lowest) wins over bonuses; then the
+ *  multipliers (halved: 50 %). */
 export function speed(base: number, mods: Modifier[]): number {
   const sets = mods.filter((m) => m.kind === 'speed_set').map((m) => m.value)
-  if (sets.length) return Math.max(0, Math.min(...sets))
-  return Math.max(0, base + mods.filter((m) => m.kind === 'speed_bonus').reduce((a, m) => a + m.value, 0))
+  let out = sets.length
+    ? Math.max(0, Math.min(...sets))
+    : Math.max(0, base + mods.filter((m) => m.kind === 'speed_bonus').reduce((a, m) => a + m.value, 0))
+  for (const m of mods) if (m.kind === 'speed_mult') out = Math.floor((out * Math.max(0, m.value)) / 100)
+  return out
 }

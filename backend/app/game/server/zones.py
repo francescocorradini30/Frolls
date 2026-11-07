@@ -12,8 +12,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from app.game import permissions
 from app.game import protocol as p
-from app.game.server.base import ServerBase
+from app.game.server.base import Connection, GameError, ServerBase
+from app.game.server.capture import captured
 from app.i18n import L
 from app.models import MapObject, Player
 from app.rules5e import effects as effects5e
@@ -34,6 +36,25 @@ class ZonesMixin(ServerBase):
 
     def _zone_shape(self, holder: MapObject, zone: zones5e.Zone, box: Box | None = None) -> Shape:
         return zones5e.shape_of(zone, box or self._box(holder), self._cell(holder))
+
+    def _zone_inside(self, obj: MapObject) -> list[effects5e.Effect]:
+        """What the zones a creature is in give it while it is there (Spirit Guardians:
+        Speed halved; Silence: Deafened)."""
+        out: list[effects5e.Effect] = []
+        if obj.kind != "token":
+            return out
+        for holder, effect in self._zones(obj.page_id):
+            zone = effect.zone
+            assert zone is not None
+            if not zone.inside or not self._zone_affects(holder, zone, obj):
+                continue
+            if not geometry.covered(
+                self._box(obj), self._zone_shape(holder, zone), self._cell(obj)
+            ):
+                continue
+            inside = effects5e.Effect(name=zone.name, source=holder.id, modifiers=zone.inside)
+            out.append(inside.model_copy(update={"id": f"zone-{effect.id}"}))
+        return out
 
     def _zone_affects(self, holder: MapObject, zone: zones5e.Zone, obj: MapObject) -> bool:
         """Whether the zone affects this token at all (not the dead, maybe not its caster
@@ -129,9 +150,11 @@ class ZonesMixin(ServerBase):
         targets: list[MapObject],
         why: str,
         turn: str | None = None,
+        times: int = 1,
     ) -> None:
         """A zone affects these creatures (inside a capture): one card, with the spell's
-        saving throw, damage and effects, each creature marked for this turn."""
+        saving throw, damage (`times` over: Spike Growth's feet) and effects, each creature
+        marked for this turn."""
         assert self.capture is not None
         holder = self.objects.get(holder_id)
         effect = next((e for e in self._effects(holder) if e.id == effect_id), None)
@@ -163,7 +186,7 @@ class ZonesMixin(ServerBase):
         self.capture.spell = zone.spell or None
         self.capture.dealer = holder.id
         inline: list[dict[str, Any]] = []
-        parts = [(f, t) for f, t in zone.damage]
+        parts = [(f, t) for f, t in zone.damage] * max(1, times)
         if zone.save:
             save = {
                 "ability": zone.save,
@@ -215,8 +238,9 @@ class ZonesMixin(ServerBase):
         self, changes: list[dict[str, Any]], via: dict[str, list[float]] | None = None
     ) -> None:
         """Tokens moved on the map: those that got into a zone along the way (or that a zone
-        following its caster reached) are affected; effects that end on leaving a zone end
-        for those now out of it. Its own event, after the move."""
+        following its caster reached) are affected, those that moved into or within a zone
+        with "move" for every few feet (Spike Growth); effects that end on leaving a zone
+        end for those now out of it. Its own event, after the move."""
         moves: dict[str, list[tuple[float, float]]] = {}
         for ch in changes:
             obj = self.objects.get(ch["id"])
@@ -236,13 +260,14 @@ class ZonesMixin(ServerBase):
         zones = [z for page in pages for z in self._zones(page)]
         if not zones:
             return
-        hits: dict[tuple[str, str], list[MapObject]] = {}
+        hits: dict[tuple[str, str], list[tuple[MapObject, int]]] = {}
         leaving: dict[str, list[str]] = {}
         for holder, effect in zones:
             zone = effect.zone
             assert zone is not None
             cell = self._cell(holder)
             entering: list[MapObject] = []
+            moving: list[tuple[MapObject, int]] = []
             for obj_id, points in moves.items():
                 obj = self.objects[obj_id]
                 if obj.page_id != zone.page_id:
@@ -265,16 +290,17 @@ class ZonesMixin(ServerBase):
                     steps = [(_at(obj, x, y), shape) for x, y in path]
                     if zones5e.entered(steps, cell):
                         entering.append(obj)
+                    if "move" in zone.when:
+                        feet = zones5e.feet_inside(steps, cell)
+                        times = zones5e.times_for(feet, zone.every_ft)
+                        if times:
+                            moving.append((obj, times))
             if "enter" in zone.when and entering:
-                hits[(holder.id, effect.id)] = entering
-            if zone.leave_ends:
-                shape = self._zone_shape(holder, zone)
-                for o in self.objects.values():
-                    if o.page_id != zone.page_id or not o.props.get("effects"):
-                        continue
-                    gone = [e.id for e in self._effects(o) if e.zone_of == effect.id]
-                    if gone and not geometry.covered(self._box(o), shape, cell):
-                        leaving.setdefault(o.id, []).extend(gone)
+                hits[(holder.id, effect.id)] = [(o, 1) for o in entering]
+            if moving:
+                hits.setdefault((holder.id, effect.id), []).extend(moving)
+            for obj_id, gone in self._zone_leavers(holder, effect).items():
+                leaving.setdefault(obj_id, []).extend(gone)
         if not hits and not leaving:
             return
         async with self._action("zone.enter", "a zone", undoable=False):
@@ -286,14 +312,131 @@ class ZonesMixin(ServerBase):
                 if holder is None or effect is None or effect.zone is None:
                     continue
                 zone = effect.zone
-                for t in targets:
+                for t, times in targets:
                     name = t.props.get("name") or "Token"
-                    why = (
-                        L("{zone} reaches {name}", zone=zone.name, name=name)
-                        if t.id not in moves
-                        else L("{name} enters {zone}", name=name, zone=zone.name)
-                    )
-                    await self._zone_hit(holder_id, effect_id, [self.objects[t.id]], why)
+                    if times > 1 or ("move" in zone.when and "enter" not in zone.when):
+                        why = L(
+                            "{name} moves {n} ft in {zone}",
+                            name=name, n=times * zone.every_ft, zone=zone.name,
+                        )  # fmt: skip
+                    elif t.id not in moves:
+                        why = L("{zone} reaches {name}", zone=zone.name, name=name)
+                    else:
+                        why = L("{name} enters {zone}", name=name, zone=zone.name)
+                    await self._zone_hit(holder_id, effect_id, [self.objects[t.id]], why,
+                                         times=times)  # fmt: skip
+
+    def _zone_leavers(self, holder: MapObject, effect: effects5e.Effect) -> dict[str, list[str]]:
+        """Effects given by a zone that end on leaving it, of the creatures now out of it:
+        token id -> effect ids."""
+        zone = effect.zone
+        out: dict[str, list[str]] = {}
+        if zone is None or not zone.leave_ends:
+            return out
+        shape = self._zone_shape(holder, zone)
+        cell = self._cell(holder)
+        for o in self.objects.values():
+            if o.page_id != zone.page_id or not o.props.get("effects"):
+                continue
+            gone = [e.id for e in self._effects(o) if e.zone_of == effect.id]
+            if gone and not geometry.covered(self._box(o), shape, cell):
+                out[o.id] = gone
+        return out
+
+    # --- Moving zones -------------------------------------------------------------
+
+    @captured("zone.move", "moved a zone", undoable=True)
+    async def on_zone_move(self, conn: Connection, msg: p.ZoneMove) -> None:
+        """The caster moves a zone that can be moved (Moonbeam, Flaming Sphere), spending
+        what moving it costs; the GM moves any zone, as far as they like."""
+        player = conn.player
+        assert player is not None and self.capture is not None
+        holder = self._get_object(msg.token_id)
+        if holder.kind != "token" or not permissions.controls(player, holder):
+            raise GameError("move a zone of a token you control")
+        effect = next((e for e in self._effects(holder) if e.id == msg.effect_id), None)
+        zone = effect.zone if effect else None
+        if effect is None or zone is None:
+            raise GameError("this zone is not on the map")
+        movable = bool(zone.move_ft) and not zone.follows
+        if not player.is_gm:
+            if not movable:
+                raise GameError("{zone} can't be moved", zone=zone.name)
+            feet = zones5e.travel_ft(zone, msg.x, msg.y, self._cell(holder))
+            # Half a cell of slack for where the cursor dropped it.
+            if feet > zone.move_ft + 2.5:
+                raise GameError(
+                    "{zone} moves up to {n} ft", zone=zone.name, n=zone.move_ft
+                )
+        sheet = self._sheet_for_token(holder)
+        if movable and zone.move_cost != "free" and sheet is not None:
+            await self._spend(holder, zone.move_cost, sheet)
+        why = L(
+            "{name} moves {zone}", name=holder.props.get("name") or "Token", zone=zone.name
+        )
+        self.capture.summary = why
+        await self._shift_zone(holder.id, effect.id, msg.x, msg.y, why)
+
+    async def _zone_drift(self, caster: MapObject) -> None:
+        """Start of a caster's turn: its zones that drift move away from it (Cloudkill)."""
+        for effect in self._effects(caster):
+            zone = effect.zone
+            if zone is None or not zone.drift_ft or zone.page_id != caster.page_id:
+                continue
+            to = zones5e.drifted(zone, self._box(caster), self._cell(caster))
+            if to is not None:
+                why = L("{zone} drifts {n} ft", zone=zone.name, n=zone.drift_ft)
+                await self._shift_zone(caster.id, effect.id, to[0], to[1], why)
+
+    async def _shift_zone(
+        self, holder_id: str, effect_id: str, x: float, y: float, why: str
+    ) -> None:
+        """Move a zone's area to (x, y), inside a capture: the creatures it reaches on the
+        way are affected ("enter"); one that rams stops on the first creature it reaches and
+        affects it; effects that end on leaving it end for those now out of it."""
+        holder = self.objects.get(holder_id)
+        effect = next((e for e in self._effects(holder) if e.id == effect_id), None)
+        zone = effect.zone if effect else None
+        if holder is None or effect is None or zone is None:
+            return
+        cell = self._cell(holder)
+        start = self._zone_shape(holder, zone)
+        stop = (x, y)
+        reached: list[MapObject] = []
+        if "enter" in zone.when or zone.rams:
+            others = [
+                o
+                for o in self.objects.values()
+                if o.page_id == zone.page_id
+                and self._zone_affects(holder, zone, o)
+                and not geometry.covered(self._box(o), start, cell)
+            ]
+            for px, py in zones5e.samples([(zone.x, zone.y), (x, y)], cell)[1:]:
+                shape = self._zone_shape(holder, zone.model_copy(update={"x": px, "y": py}))
+                new = [
+                    o
+                    for o in others
+                    if o not in reached and geometry.covered(self._box(o), shape, cell)
+                ]
+                if new and zone.rams:
+                    reached, stop = new[:1], (px, py)
+                    break
+                reached += new
+        moved = zone.model_copy(update={"x": stop[0], "y": stop[1]})
+        kept = [
+            e.model_copy(update={"zone": moved}) if e.id == effect.id else e
+            for e in self._effects(holder)
+        ]
+        await self._set_props({holder.id: self._with_effects(holder, kept, [])}, "zone.move", why)
+        holder = self.objects[holder.id]
+        effect = next(e for e in self._effects(holder) if e.id == effect_id)
+        leaving = self._zone_leavers(holder, effect)
+        if leaving:
+            await self._drop_effects(leaving, "left the area")
+        for o in reached:
+            name = o.props.get("name") or "Token"
+            hit_why = L("{zone} reaches {name}", zone=zone.name, name=name)
+            await self._zone_hit(holder.id, effect.id, [self.objects[o.id]], hit_why)
 
 
 def _at(obj: MapObject, x: float, y: float) -> Box:

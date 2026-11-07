@@ -5,6 +5,8 @@ export const store: typeof en = {
   'store.onlyGmAwards': 'Solo il GM assegna i premi',
   'store.selectFirst': 'Prima seleziona i token',
   'store.clickTarget': 'Prima clicca un bersaglio',
+  'store.moveZone': (p) => `Sposta ${p.zone}`,
+  'store.clickZonePoint': 'Clicca dove va la zona',
   'store.catalogFailed': 'Impossibile caricare classi e razze',
   'store.useOn': (p) => `${p.name}: clicca la creatura (Invio = te stesso)`,
   'store.howMany': (p) => `${p.name}: quanti punti?`,

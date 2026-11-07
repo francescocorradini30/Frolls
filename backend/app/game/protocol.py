@@ -1062,6 +1062,17 @@ class ActPoint(BaseModel):
     y: float
 
 
+class ZoneMove(_Msg):
+    """Move a zone that stays on the map (Moonbeam, Flaming Sphere) to a new point."""
+
+    type: Literal["zone.move"]
+    # The token whose effect the zone is (its caster), and that effect.
+    token_id: Id
+    effect_id: Id
+    x: float
+    y: float
+
+
 class CombatAct(_Msg):
     """One combat action, resolved and applied by the server (rules5e/resolve.py)."""
 
@@ -1191,6 +1202,7 @@ ClientMessage = Annotated[
     | CombatUndo
     | CombatRedo
     | CombatAct
+    | ZoneMove
     | CombatAddDamage
     | CombatRoll
     | CombatRollRest

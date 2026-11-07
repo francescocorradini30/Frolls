@@ -53,9 +53,11 @@ ModKind = Literal[
     "crit_range",
     # With `against`: a hit on the bearer is a critical hit (Paralyzed, within 5 ft).
     "auto_crit",
-    # Speed: set to `value` (the lowest wins), or + `value` feet.
+    # Speed: set to `value` (the lowest wins), + `value` feet, or × `value` % (Spirit
+    # Guardians: 50).
     "speed_set",
     "speed_bonus",
+    "speed_mult",
     # Things the bearer can't do (`types`, words of `CANT`); with a roll filter, only for
     # matching rolls (Charmed: attack the charmer).
     "cant",
@@ -347,11 +349,17 @@ def cant(mods: Sourced, what: str, roll: Roll | None = None) -> str | None:
 
 
 def speed(base: int, mods: Sourced) -> int:
-    """Walking speed after the modifiers: a set speed (the lowest) wins over bonuses."""
+    """Walking speed after the modifiers: a set speed (the lowest) wins over bonuses; then
+    the multipliers (halved: 50 %)."""
     sets = [m.value for _, m in mods if m.kind == "speed_set"]
     if sets:
-        return max(0, min(sets))
-    return max(0, base + sum(m.value for _, m in mods if m.kind == "speed_bonus"))
+        out = max(0, min(sets))
+    else:
+        out = max(0, base + sum(m.value for _, m in mods if m.kind == "speed_bonus"))
+    for _, m in mods:
+        if m.kind == "speed_mult":
+            out = out * max(0, m.value) // 100
+    return out
 
 
 def armor_class(base: int, mods: Sourced) -> int:

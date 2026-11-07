@@ -1,5 +1,8 @@
 import type {
   ConditionDef,
+  Effect,
+  Modifier,
+  Zone,
   Area,
   Claimable,
   Shown,
@@ -66,6 +69,7 @@ import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
 import { abilityName, damageType, i18n, t } from '../i18n/index.svelte'
 import { modifiersOf, speed as speedAfter } from '../util/conditions'
+import { covered, place } from '../canvas/areas'
 import { ui } from './ui.svelte'
 
 const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing',
@@ -142,6 +146,8 @@ export interface Targeting {
   point?: { x: number; y: number }
   dir?: number
   anchor?: { x: number; y: number }
+  /** Moving a zone (Moonbeam): its effect, where it is and how far it may go (feet). */
+  zoneMove?: { effectId: string; from: { x: number; y: number }; ft: number }
 }
 
 /** An area flashed on the map for a moment (instantaneous area spell). */
@@ -375,7 +381,69 @@ export class GameStore {
     const sheet = this.character(obj?.props.represents)?.sheet
     if (!obj || !sheet) return undefined
     const mods = modifiersOf(obj.props.statuses ?? [], obj.props.effects ?? [], sheet.exhaustion ?? 0, this.conditions)
-    return speedAfter(sheet.speed, mods)
+    return speedAfter(sheet.speed, [...mods, ...this.zoneModifiers(obj)])
+  }
+
+  /** Mirror of GameServer.disposition: party / neutral / hostile. */
+  dispositionOf(o: MapObject): string {
+    const set = o.props.disposition
+    if (set === 'party' || set === 'neutral' || set === 'hostile') return set
+    const pc = this.character(o.props.represents)?.sheet?.kind === 'pc'
+    return (o.props.controlled_by ?? []).length || pc ? 'party' : 'hostile'
+  }
+
+  /** Every zone on a page, with the token whose effect it is. */
+  zonesOn(pageId: string): { holder: MapObject; effect: Effect; zone: Zone }[] {
+    const out: { holder: MapObject; effect: Effect; zone: Zone }[] = []
+    for (const o of this.objects.values()) {
+      if (o.page_id !== pageId || o.kind !== 'token') continue
+      for (const e of (o.props.effects ?? []) as Effect[]) if (e.zone && e.zone.page_id === pageId) out.push({ holder: o, effect: e, zone: e.zone })
+    }
+    return out
+  }
+
+  /** Mirror of GameServer._zone_affects. */
+  zoneAffects(holder: MapObject, zone: Zone, o: MapObject): boolean {
+    if (o.kind !== 'token' || (o.props.statuses ?? []).includes('dead')) return false
+    if (zone.affects === 'all') return true
+    if (o.id === holder.id) return false
+    return zone.affects === 'others' || this.dispositionOf(o) !== this.dispositionOf(holder)
+  }
+
+  /** Mirror of GameServer._zone_inside: what the zones a creature is in give it there. */
+  zoneModifiers(obj: MapObject): Modifier[] {
+    const cell = this.pages.find((p) => p.id === obj.page_id)?.grid_size ?? 70
+    const out: Modifier[] = []
+    for (const { holder, zone } of this.zonesOn(obj.page_id)) {
+      if (!zone.inside?.length || !this.zoneAffects(holder, zone, obj)) continue
+      const shape = place(zone, zone.follows ? holder : { x: zone.x, y: zone.y }, zone.dir, holder, cell)
+      if (covered(obj, shape, cell)) out.push(...zone.inside)
+    }
+    return out
+  }
+
+  /** The zones this token's caster can move now (Moonbeam, Flaming Sphere). */
+  movableZones(obj: MapObject | undefined): { effect: Effect; zone: Zone }[] {
+    if (!obj) return []
+    return ((obj.props.effects ?? []) as Effect[])
+      .filter((e) => e.zone && e.zone.page_id === obj.page_id && (e.zone.move_ft ?? 0) > 0 && !e.zone.follows)
+      .map((e) => ({ effect: e, zone: e.zone as Zone }))
+  }
+
+  /** Aim where a zone goes: target mode with its area, from where it is now. */
+  startZoneMove(holderId: string, effect: Effect): void {
+    const zone = effect.zone
+    if (!zone) return
+    this.startTargeting({
+      actorId: holderId,
+      action: { kind: 'standard', id: 'zone' },
+      label: t('store.moveZone', { zone: zone.name }),
+      multi: true,
+      allowNone: true,
+      range: { reach: null, normal: null, long: null },
+      area: { shape: zone.shape, size_ft: zone.size_ft, width_ft: zone.width_ft, fromCaster: false },
+      zoneMove: { effectId: effect.id, from: { x: zone.x, y: zone.y }, ft: zone.move_ft ?? 0 },
+    })
   }
 
   /** Mirror of PLAYER_CHARACTER_FIELDS on the server: the GM edits everything. */
@@ -1242,6 +1310,16 @@ export class GameStore {
   confirmTargeting(): void {
     const tg = this.targeting
     if (!tg) return
+    if (tg.zoneMove) {
+      if (!tg.point) {
+        this.toast(t('store.clickZonePoint'))
+        return
+      }
+      this.targeting = null
+      this.emit('targeting')
+      this.send({ type: 'zone.move', token_id: tg.actorId, effect_id: tg.zoneMove.effectId, x: tg.point.x, y: tg.point.y })
+      return
+    }
     const targets = tg.targets.length ? tg.targets : this.lastTargetsOf(tg.actorId)
     if (!targets.length && !tg.allowNone) {
       this.toast(t('store.clickTarget'))
@@ -1262,6 +1340,8 @@ export class GameStore {
     t.anchor = undefined
     t.targets = covered
     this.emit('targeting')
+    // A zone moved goes there at once.
+    if (t.zoneMove) this.confirmTargeting()
   }
 
   /** Entries acting now: the first one, or the whole side with side initiative. */

@@ -373,6 +373,25 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Italian. Client: `Effect.zone`/`zone_of`, `SheetSpell.zone` in protocol.ts; `Engine`
   draws the zones (container `zones` between the grid and the tokens) from the tokens'
   effects, following ones redrawn when their caster's view moves (dragging too).
+- **Stage 8b (v0.10.2)**: zones II. `ZoneDef` gains `move_ft` + `move_cost` (action /
+  bonus / free: the caster moves the area on its turns, message `zone.move` →
+  `on_zone_move` in `server/zones.py`, an undoable action; players only within `move_ft`
+  and not for zones that follow, the GM anywhere), `rams` (moved into a creature it stops
+  there and affects it: Flaming Sphere), `drift_ft` (`_zone_drift` in `_on_turn_start`:
+  the area moves that far away from its caster, Cloudkill, Incendiary Cloud). Both go
+  through `_shift_zone`: the creatures the moving area reaches are affected (`enter`), the
+  effects that end on leaving it end (`_zone_leavers`, shared with `_zone_moves`). `when`
+  "move" + `every_ft`: damage for every `every_ft` feet travelled into or within the area
+  (`zones5e.feet_inside`, `times_for`; `_zone_hit(times=)` rolls the damage that many
+  times: Spike Growth, not once per turn). `ZoneDef.inside` (modifiers): what the creatures
+  it affects have while in the area, added by `_zone_inside` in `_modded` (Spirit
+  Guardians: new modifier kind `speed_mult`, Speed × value %; Silence: Deafened, Immunity
+  to Thunder, can't cast). Zones with an empty `when` are only shown (Darkness, Fog Cloud:
+  what they hide waits for vision). Editor labels/help/values and summary lines with
+  Italian. Client: `store.zoneModifiers` (speed in the ActionBar and the tracker),
+  `dispositionOf`/`zoneAffects` mirrors, `movableZones` → «✥ Move …» in the `ActionBar`,
+  `startZoneMove` = target mode with the zone's area and `zoneMove` (range ring around
+  the zone; a click moves it at once).
 
 ## Stages
 
@@ -386,20 +405,19 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
-| 8 | Zones (8a zones ✅; 8b moving zones, terrain) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
+| 8 | Zones (8a zones ✅; 8b moving zones, inside, Spike Growth ✅; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 8b (zones II)
+## Next: stage 8c (zones III)
 
-Stage 8a done (see Done): zones live on the caster's effect, not as map objects, so undo,
-concentration and durations need nothing new. 8b: moving a zone (Moonbeam, Flaming Sphere
-with a Bonus Action, Cloudkill and Incendiary Cloud drifting 10 ft at the start of the
-caster's turn): message to move it (drag on the map by its caster's controller), "enter"
-for the creatures it reaches; effects while inside (`ZoneDef.inside`: modifiers for the
-creatures in it, Spirit Guardians' halved Speed, Darkness, Silence, Fog Cloud as display
-zones); damage per 5 ft moved inside (Spike Growth); "until the end of its turn" effects
-on the bearer (Stinking Cloud: Poisoned and no actions); Grease and Sleet Storm (Prone as
-a status, Sleet Storm breaking concentration); the caster designating the unaffected
-creatures (Spirit Guardians) instead of "enemies".
+Stage 8b done (see Done). 8c: "until the end of its turn" effects on the bearer
+(Stinking Cloud: Poisoned and no action or Bonus Action until the end of the current turn:
+an `EffectDef` ending on the bearer's turn instead of the creator's); Grease (10-ft square,
+Prone on a failed Dex save when it appears, on entering, at the end of a turn there) and
+Sleet Storm (Prone and lost concentration on a failed Dex save, entering or starting a
+turn there): conditions given as statuses that stay after the effect (Prone until the
+creature stands up) and an effect that ends concentration; the caster designating the
+unaffected creatures of Spirit Guardians (`affects` "chosen", the caster's allies by
+default, changed from the zone) instead of "enemies".

@@ -204,6 +204,8 @@ def modifier(m: Modifier) -> Msg:
         text = L("Speed becomes {value} ft", value=m.value)
     elif k == "speed_bonus":
         text = L("{value} ft to Speed", value=value)
+    elif k == "speed_mult":
+        text = L("Speed × {value} %", value=m.value)
     elif k == "cant":
         text = L("Can't {list}", list=_list([CANT.get(t, t) for t in m.types]))
     elif k == "evasion":
@@ -416,15 +418,32 @@ def spell(s: SpellDef) -> Lines:
         add(L("Also a reaction when a spell it stops damages the caster"))
     if s.zone:
         z = s.zone
-        when = _list([_value("when", w) for w in z.when])
-        add(L("Stays on the map; creatures are affected: {when}", when=when))
+        if z.when:
+            when = _list([_value("when", w) for w in z.when])
+            add(L("Stays on the map; creatures are affected: {when}", when=when))
+        else:
+            add(L("Only shown on the map"))
         add(L("Affects: {who}", who=_value("affects", z.affects)), 1)
+        if "move" in z.when:
+            add(L("Damage for every {n} ft a creature moves in the area", n=z.every_ft), 1)
         if z.follows:
             add(L("The area moves with the caster"), 1)
-        if z.once_per_turn:
+        if z.move_ft and not z.follows:
+            cost = _value("move_cost", z.move_cost)
+            add(L("The caster can move it up to {n} ft ({cost})", n=z.move_ft, cost=cost), 1)
+        if z.rams:
+            add(L("It stops on the first creature it is moved into, which is affected"), 1)
+        if z.drift_ft:
+            add(L("At the start of the caster's turns it moves {n} ft away from the caster",
+                  n=z.drift_ft), 1)  # fmt: skip
+        if z.once_per_turn and z.when:
             add(L("At most once per turn for each creature"), 1)
         if z.leave_ends:
             add(L("Its effects end when a creature leaves the area"), 1)
+        if z.inside:
+            add(L("While in the area:"), 1)
+            for m in z.inside:
+                add(modifier(m), 2)
     if s.attack:
         add(L("Spell attack roll"))
     if s.save:

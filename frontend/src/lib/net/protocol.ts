@@ -484,13 +484,24 @@ export interface Area {
 
 /** Mirror of ZoneDef in backend/app/rules5e/zones.py: a spell that stays on the map. */
 export interface ZoneDef {
-  when: ('cast' | 'enter' | 'turn_start' | 'turn_end')[]
+  when: ('cast' | 'enter' | 'turn_start' | 'turn_end' | 'move')[]
   /** The area moves with the caster (emanations). */
   follows: boolean
   affects: 'all' | 'others' | 'enemies'
   once_per_turn: boolean
   /** Its effects end when a creature leaves the area (Web). */
   leave_ends: boolean
+  /** With 'move': damage for every this many feet moved in it (Spike Growth). */
+  every_ft?: number
+  /** What the creatures it affects have while inside (Spirit Guardians: Speed halved). */
+  inside?: Modifier[]
+  /** The caster can move it this far on its turns, for this (Moonbeam: 60, action). */
+  move_ft?: number
+  move_cost?: 'action' | 'bonus' | 'free'
+  /** Moved into a creature, it stops there (Flaming Sphere). */
+  rams?: boolean
+  /** Moves this far from the caster at the start of the caster's turns (Cloudkill). */
+  drift_ft?: number
 }
 
 /** Mirror of Zone: a zone cast, on an effect of its caster; drawn from the caster's token. */
@@ -568,6 +579,7 @@ export interface Modifier {
     | 'auto_crit'
     | 'speed_set'
     | 'speed_bonus'
+    | 'speed_mult'
     | 'cant'
     | 'evasion'
     | 'heal_bonus'
@@ -1254,6 +1266,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
+  | { type: 'zone.move'; token_id: string; effect_id: string; x: number; y: number }
   | { type: 'encounter.save'; id: string; name: string; monsters: [string, number][] }
   | { type: 'encounter.delete'; id: string }
   | { type: 'handout.create'; id: string; handout: HandoutPatch }

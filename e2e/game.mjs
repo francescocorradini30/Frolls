@@ -1570,6 +1570,51 @@ await gm.evaluate(() => window.__store.endConcentration('zn-c'))
 check('the zone goes when its concentration ends', await gm.waitForFunction(() => window.__engine.zones.children.length === 0, null, { timeout: 4000 }).then(() => true, () => false))
 await gm.evaluate(() => window.__store.deleteObjects(['zn-c', 'zn-g']))
 
+// 57d. Moving a zone: a Moonbeam-like beam is cast on an empty spot, then moved with the ✥
+// button onto a goblin (a click on the map), which makes its save; a creature in a zone that
+// halves Speed shows it halved.
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'mv-druid', character: { name: 'Moonie', sheet: { kind: 'pc', level: 5, abilities: { str: 10, dex: 10, con: 12, int: 10, wis: 16, cha: 10 }, hp: { current: 30, max: 30, temp: 0 },
+    spellcasting: { ability: 'wis', slots: { 2: { max: 2, used: 0 } } },
+    spells: [{ id: 'beam', name: 'Beam', level: 2, concentration: true, save: 'con', damage: '2d10', damage_type: 'radiant', duration: '1 minute', range_ft: 120,
+      area: { shape: 'cylinder', size_ft: 5 }, zone: { when: ['cast', 'enter', 'turn_end'], affects: 'all', move_ft: 60, move_cost: 'action', inside: [{ kind: 'speed_mult', value: 50 }] } }] } } })
+  s.send({ type: 'char.create', id: 'mv-walker', character: { name: 'Walker', sheet: { kind: 'npc', speed: 30, hp: { current: 80, max: 80, temp: 0 } } } })
+})
+await gm.waitForFunction(() => ['mv-druid', 'mv-walker'].every((id) => window.__store.characters.some((c) => c.id === id)), null, { timeout: 3000 })
+await gm.evaluate(() => {
+  const s = window.__store
+  const t = (id, x, y, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([
+    t('mv-d', 1295, 1925, { name: 'Moonie', represents: 'mv-druid' }),
+    t('mv-g', 1645, 1925, { name: 'Beam Goblin', represents: 'mv-walker' }),
+  ])
+  s.setSelection(['mv-d'])
+  window.__engine.centerOn(1470, 1925)
+})
+await gm.waitForFunction(() => window.__store.objects.has('mv-g'), null, { timeout: 3000 })
+await gm.locator('.bar .slot').first().waitFor({ timeout: 3000 }).catch(() => {})
+await gm.keyboard.press('1')
+await gm.waitForFunction(() => !!window.__store.targeting, null, { timeout: 3000 }).catch(() => {})
+const spot = await toClient(gm, 1435, 1855)
+await gm.mouse.move(spot.x, spot.y)
+await gm.mouse.click(spot.x, spot.y)
+await gm.keyboard.press('Enter')
+check('the beam stays on the map where it was cast', await zoneUp(gm))
+const moveBtn = gm.getByRole('button', { name: /Move Beam/ })
+check('its caster gets a button to move it', await moveBtn.waitFor({ timeout: 3000 }).then(() => true, () => false))
+await moveBtn.click()
+const onto = await toClient(gm, 1645, 1925)
+await gm.mouse.move(onto.x, onto.y)
+await gm.mouse.click(onto.x, onto.y)
+const beamHit = await gm.waitForFunction(() => window.__store.objects.get('mv-g')?.props.bar1?.value < 80 && window.__store.chat.some((m) => m.roll?.card?.notes?.some((n) => n.includes('Beam reaches Beam Goblin'))), null, { timeout: 4000 }).then(() => true, () => false)
+check('moved onto the goblin, the beam makes it save and hurts it', beamHit)
+check('a creature in a zone that halves Speed has half its Speed', await gm.evaluate(() => window.__store.speedOf(window.__store.objects.get('mv-g')) === 15))
+await gm.screenshot({ path: `${OUT}/gm-zone-move.png` })
+await gm.evaluate(() => window.__store.endConcentration('mv-d'))
+await gm.waitForFunction(() => window.__engine.zones.children.length === 0, null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => window.__store.deleteObjects(['mv-d', 'mv-g']))
+
 
 // 58. Combat flow: the GM ends the old fight and starts a new one with two tokens; the
 // player rolls initiative from the prompt; Begin shows the ribbon; End combat clears it.

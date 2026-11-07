@@ -125,16 +125,33 @@ SPELL_FIXES: dict[str, dict] = {
     # Zones: spells that stay on the map and affect who enters them or starts or ends a turn
     # there (once per turn).
     "Spirit Guardians": {
-        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "enemies"},
+        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "enemies",
+                 "inside": [{"kind": "speed_mult", "value": 50}]},
     },
     "Moonbeam": {
         "area": {"shape": "cylinder", "size_ft": 5},
-        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all",
+                 "move_ft": 60, "move_cost": "action"},
     },
     "Flaming Sphere": {
         # The 5-foot sphere burns whoever ends a turn within 5 feet of it.
         "area": {"shape": "sphere", "size_ft": 5},
-        "zone": {"when": ["turn_end"], "affects": "all"},
+        "zone": {"when": ["turn_end"], "affects": "all",
+                 "move_ft": 30, "move_cost": "bonus", "rams": True},
+    },
+    "Spike Growth": {
+        "zone": {"when": ["move"], "affects": "all", "once_per_turn": False, "every_ft": 5},
+    },
+    # Zones only shown on the map (what they hide waits for vision), or that change what
+    # the creatures in them can do.
+    "Darkness": {"zone": {"when": [], "affects": "all"}},
+    "Fog Cloud": {"zone": {"when": [], "affects": "all"}},
+    "Silence": {
+        "damage_type": "",
+        "zone": {"when": [], "affects": "all", "inside": [
+            {"kind": "condition", "types": ["deafened"]},
+            {"kind": "immune", "types": ["thunder"]},
+            {"kind": "cant", "types": ["cast"]}]},
     },
     "Web": {
         "damage": "", "damage_type": "", "half_on_save": False,
@@ -150,9 +167,13 @@ SPELL_FIXES: dict[str, dict] = {
             "modifiers": [{"kind": "condition", "types": ["restrained"]}]}}],
         "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
     },
-    "Cloudkill": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
+    "Cloudkill": {
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all", "drift_ft": 10},
+    },
     "Insect Plague": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
-    "Incendiary Cloud": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
+    "Incendiary Cloud": {
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all", "drift_ft": 10},
+    },
 }  # fmt: skip
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 TARGET = r"(?:creatures?|targets?|humanoids?|beasts?|allies|ally|rays?|darts?|beams?)"

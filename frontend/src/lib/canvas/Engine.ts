@@ -1388,6 +1388,8 @@ export class Engine {
     const ftPx = (ft: number) => (ft / FEET_PER_CELL) * cell
     const half = Math.max(actor.width, actor.height) / 2
     const { reach, normal, long } = t.range
+    // A zone moved: how far it can go from where it is.
+    if (t.zoneMove) g.circle(t.zoneMove.from.x, t.zoneMove.from.y, ftPx(t.zoneMove.ft)).stroke({ color: canvasColors.range, width: w, alpha: 0.45 })
     if (normal) {
       g.circle(actor.x, actor.y, half + ftPx(normal)).stroke({ color: canvasColors.range, width: w, alpha: 0.45 })
       if (long && long > normal) {
@@ -1420,7 +1422,8 @@ export class Engine {
     if (!cursor) return
     const color = this.store.me?.color ?? canvasColors.accent
     const end = hover && hover.id !== actor.id ? hover : cursor
-    g.moveTo(actor.x, actor.y).lineTo(end.x, end.y).stroke({ color, width: w, alpha: 0.85 })
+    const origin = t.zoneMove?.from ?? actor
+    g.moveTo(origin.x, origin.y).lineTo(end.x, end.y).stroke({ color, width: w, alpha: 0.85 })
     const tags: string[] = []
     if (t.mode !== 'normal') tags.push(t.mode === 'advantage' ? 'ADV' : 'DIS')
     if (hover && hover.id !== actor.id) {

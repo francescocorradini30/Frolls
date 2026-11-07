@@ -3,6 +3,8 @@ export const store = {
   'store.onlyGmAwards': 'Only the GM hands out rewards',
   'store.selectFirst': 'Select the tokens first',
   'store.clickTarget': 'Click a target first',
+  'store.moveZone': (p: { zone: string }) => `Move ${p.zone}`,
+  'store.clickZonePoint': 'Click where the zone goes',
   'store.catalogFailed': 'Could not load the classes and species',
   'store.useOn': (p: { name: string }) => `${p.name}: click the creature (Enter = yourself)`,
   'store.howMany': (p: { name: string }) => `${p.name}: how many points?`,

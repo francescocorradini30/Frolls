@@ -2021,7 +2021,8 @@ class ActionsMixin(ServerBase):
                 targets = []
 
         if zone is not None and not targets:
-            card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
+            if spell.zone and spell.zone.when:
+                card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
         elif spell.attack:
             await self._spell_attacks(
                 card, inline, caster, sheet, spell, damage, targets, msg, made, meta

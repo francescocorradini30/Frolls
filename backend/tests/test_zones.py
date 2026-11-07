@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 
 from app import compendium
 from app.game.server import server
+from app.rules5e import effects as effects5e
+from app.rules5e import modifiers as mods5e
 from app.rules5e import zones as zones5e
 from app.rules5e.describe import spell as describe_spell
 from app.rules5e.geometry import Box, Shape
@@ -65,7 +67,8 @@ def test_pure_helpers() -> None:
     path = zones5e.samples([(0, 0), (140, 0)], CELL)
     assert path[0] == (0, 0) and path[-1] == (140, 0) and len(path) == 5
     shape = Shape("circle", 350, 35, 105)
-    through = [(Box(x, 35, CELL, CELL), shape) for x, _ in zones5e.samples([(35, 0), (665, 0)], CELL)]
+    steps = zones5e.samples([(35, 0), (665, 0)], CELL)
+    through = [(Box(x, 35, CELL, CELL), shape) for x, _ in steps]
     assert zones5e.entered(through, CELL)  # passing through counts
     inside = [(Box(350, 35, CELL, CELL), shape), (Box(420, 35, CELL, CELL), shape)]
     assert not zones5e.entered(inside, CELL)  # moving within doesn't
@@ -175,3 +178,135 @@ def test_web_restrains_while_inside(client: TestClient, dice: FixedDice) -> None
         move(gm, "g", 35 + CELL * 2)
         assert "Web" not in effect_names("g")
         assert "restrained" not in (server.objects["g"].props.get("statuses") or [])
+
+
+# --- Stage 8b: moving zones, what zones do inside, Spike Growth ---------------------
+
+
+def zone_move(gm, x: float, y: float = 35, token_id: str = "b") -> None:
+    gm.send_json({"type": "zone.move", "token_id": token_id,
+                  "effect_id": zone_effect(token_id)["id"], "x": x, "y": y})  # fmt: skip
+    recv(gm, "obj.upsert")
+
+
+def test_pure_helpers_8b() -> None:
+    shape = Shape("circle", 350, 35, 105)
+    path = [(Box(x, 35, CELL, CELL), shape) for x, _ in zones5e.samples([(35, 0), (665, 0)], CELL)]
+    # Every step that ends inside counts, half cells: into and across the area.
+    feet = zones5e.feet_inside(path, CELL)
+    assert 20 <= feet <= 30 and zones5e.times_for(feet, 5) == int(feet // 5)
+    zone = zones5e.Zone(name="Cloud", page_id="p", shape="sphere", size_ft=20,
+                        x=385, y=35, drift_ft=10)  # fmt: skip
+    assert zones5e.drifted(zone, Box(35, 35, CELL, CELL), CELL) == (525, 35)
+    still = zone.model_copy(update={"drift_ft": 0})
+    assert zones5e.drifted(still, Box(35, 35, CELL, CELL), CELL) is None
+    assert zones5e.travel_ft(zone, 385 + CELL * 3, 35 + CELL, CELL) == 15
+    half = [("", mods5e.Modifier(kind="speed_mult", value=50))]
+    assert mods5e.speed(30, half) == 15
+    assert mods5e.speed(30, [*half, ("", mods5e.Modifier(kind="speed_bonus", value=10))]) == 20
+
+
+def test_srd_zone_spells_8b() -> None:
+    def zone_of(key: str) -> zones5e.ZoneDef:
+        spell = SpellDef.model_validate(compendium.get("spell", f"srd-2024_{key}")["spell"])
+        assert spell.zone is not None
+        return spell.zone
+
+    assert zone_of("moonbeam").move_ft == 60 and zone_of("moonbeam").move_cost == "action"
+    sphere = zone_of("flaming-sphere")
+    assert sphere.rams and sphere.move_cost == "bonus"
+    assert zone_of("cloudkill").drift_ft == 10 and zone_of("incendiary-cloud").drift_ft == 10
+    spikes = zone_of("spike-growth")
+    assert spikes.when == ["move"] and not spikes.once_per_turn
+    assert zone_of("spirit-guardians").inside[0].kind == "speed_mult"
+    assert not zone_of("darkness").when and not zone_of("fog-cloud").when
+    assert {m.kind for m in zone_of("silence").inside} == {"condition", "immune", "cant"}
+    moon = SpellDef.model_validate(compendium.get("spell", "srd-2024_moonbeam")["spell"])
+    lines = [str(x["t"]) for x in describe_spell(moon)]
+    assert any("can move it up to 60 ft" in line for line in lines)
+
+
+def test_moonbeam_moves_onto_a_creature_for_an_action(
+    client: TestClient, dice: FixedDice
+) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_moonbeam", "druid", 5), big())
+        move(gm, "g", far())
+        fight(gm)
+        cast(gm, "Moonbeam", 2, (35 + CELL * 4, 35))
+        hp = gob_hp()
+        zone_move(gm, far())
+        card = next_card(gm)["roll"]["card"]
+        assert "reaches" in card["notes"][0] and gob_hp() == hp - 20
+        zone = zone_effect()["zone"]
+        assert (zone["x"], zone["y"]) == (far(), 35)
+        # The cast spent the action, moving it spent another.
+        used = server.game.turn_order[0]["used"]
+        assert used["action"] and used["action_extra"] == 1
+
+
+def test_flaming_sphere_stops_on_the_creature_it_rams(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_flaming-sphere", "druid", 5), big())
+        move(gm, "g", far())
+        cast(gm, "Flaming Sphere", 2, (35 + CELL * 3, 35))
+        hp = gob_hp()
+        zone_move(gm, far() + CELL * 4)
+        card = next_card(gm)["roll"]["card"]
+        assert card["rows"][0]["token_id"] == "g" and gob_hp() == hp - 12
+        # It stopped at the goblin, not where it was sent.
+        assert zone_effect()["zone"]["x"] < far()
+
+
+def test_cloudkill_drifts_away_at_the_start_of_the_casters_turn(
+    client: TestClient, dice: FixedDice
+) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_cloudkill", "wizard", 9), big())
+        move(gm, "g", 35, 35 + CELL * 10)
+        fight(gm)
+        cast(gm, "Cloudkill", 5, (35 + CELL * 5, 35))
+        next_turn(gm)  # the goblin
+        next_turn(gm)  # the caster again: the cloud moves 10 ft away from it
+        assert zone_effect()["zone"]["x"] == 35 + CELL * 7
+
+
+def test_spike_growth_hurts_for_every_5_feet(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_spike-growth", "druid", 5), big())
+        move(gm, "g", far() + CELL * 6)
+        cast(gm, "Spike Growth", 2, (far() + CELL * 6, 35 + CELL * 2))
+        hp = gob_hp()
+        # Three cells within the spikes: 3 × 2d4 (8 each with the fixed dice).
+        move(gm, "g", far() + CELL * 6, 35 + CELL * 3)
+        card = next_card(gm)["roll"]["card"]
+        assert "moves 15 ft" in card["notes"][0] and gob_hp() == hp - 24
+        # Again, the same turn: Spike Growth isn't once per turn.
+        move(gm, "g", far() + CELL * 6, 35 + CELL * 4)
+        next_card(gm)
+        assert gob_hp() == hp - 32
+
+
+def test_what_zones_give_inside(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_spirit-guardians"), big())
+        move(gm, "g", far())
+        cast(gm, "Spirit Guardians", 3)
+        goblin = server.objects["g"]
+        assert not [e for e in server._modded(goblin) if e.id.startswith("zone-")]
+        move(gm, "g", 35 + CELL * 2)
+        next_card(gm)
+        mods = effects5e.sourced(server._modded(server.objects["g"]))
+        assert mods5e.speed(30, mods) == 15
+        # Not on its caster.
+        assert not [e for e in server._modded(server.objects["b"]) if e.id.startswith("zone-")]
+
+
+def test_silence_keeps_those_inside_from_casting(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_silence", "cleric", 5), big())
+        move(gm, "g", far())
+        card = cast(gm, "Silence", 2, (far(), 35))["roll"]["card"]
+        assert card["notes"] == ["Silence stays on the map"]  # nobody "affected yet"
+        assert server._cant(server.objects["g"], "cast") == "Silence"
+        assert server._cant(server.objects["b"], "cast") is None

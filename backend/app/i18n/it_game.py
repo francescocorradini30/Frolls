@@ -369,5 +369,8 @@ IT_GAME: dict[str, str] = {
     "{name} starts its turn in {zone}": "{name} inizia il turno in {zone}",
     "{name} ends its turn in {zone}": "{name} finisce il turno in {zone}",
     "{zone} reaches {name}": "{zone} raggiunge {name}",
+    "{name} moves {n} ft in {zone}": "{name} percorre {n} ft in {zone}",
+    "{name} moves {zone}": "{name} sposta {zone}",
+    "{zone} drifts {n} ft": "{zone} si sposta di {n} ft",
     "{name} enters {zone}": "{name} entra in {zone}",
 }

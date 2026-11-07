@@ -18,8 +18,10 @@ from pydantic import BaseModel, Field
 
 from app.rules5e import geometry
 from app.rules5e.geometry import Box, Shape
+from app.rules5e.modifiers import Modifier
 
-When = Literal["cast", "enter", "turn_start", "turn_end"]
+When = Literal["cast", "enter", "turn_start", "turn_end", "move"]
+FEET_PER_CELL = 5
 
 
 class ZoneDef(BaseModel):
@@ -27,8 +29,9 @@ class ZoneDef(BaseModel):
 
     # When a creature in the area is affected: "cast" those in it when it appears, "enter"
     # one that enters it (or that the area, moving, reaches), "turn_start" / "turn_end" one
-    # that starts or ends its turn there.
-    when: Annotated[list[When], Field(max_length=4)] = ["cast", "enter", "turn_end"]
+    # that starts or ends its turn there, "move" one that moves into or within it (for
+    # every `every_ft` feet).
+    when: Annotated[list[When], Field(max_length=5)] = ["cast", "enter", "turn_end"]
     # The area moves with the caster (emanations).
     follows: bool = False
     # Who it affects: everyone in it, everyone but the caster, or the caster's enemies
@@ -39,6 +42,21 @@ class ZoneDef(BaseModel):
     # The effects it gives end when the creature leaves the area (Web: Restrained while in
     # the webs).
     leave_ends: bool = False
+    # With "move": damage for every `every_ft` feet a creature travels into or within the
+    # area (Spike Growth).
+    every_ft: Annotated[int, Field(ge=5, le=30)] = 5
+    # What the creatures it affects have while they are in it (Spirit Guardians: Speed
+    # halved; Silence: Deafened, Immunity to Thunder damage).
+    inside: Annotated[list[Modifier], Field(max_length=10)] = []
+    # On the caster's turns the area can be moved up to `move_ft` feet, spending `move_cost`
+    # (Moonbeam: a Magic action; Flaming Sphere: a Bonus Action).
+    move_ft: Annotated[int, Field(ge=0, le=120)] = 0
+    move_cost: Literal["action", "bonus", "free"] = "action"
+    # Moved into a creature, it stops there and affects it (Flaming Sphere).
+    rams: bool = False
+    # At the start of each of the caster's turns it moves this far away from the caster
+    # (Cloudkill).
+    drift_ft: Annotated[int, Field(ge=0, le=60)] = 0
 
 
 class Zone(ZoneDef):
@@ -104,6 +122,37 @@ def entered(path: list[tuple[Box, Shape]], cell: float) -> bool:
     if geometry.covered(box, shape, cell):
         return False
     return any(geometry.covered(b, s, cell) for b, s in path[1:])
+
+
+def feet_inside(path: list[tuple[Box, Shape]], cell: float) -> float:
+    """Feet a creature travelled into or within an area along a move ((creature, area) at
+    each step): every step that ends inside counts, diagonals as on the 5e grid."""
+    feet = 0.0
+    for (b0, _), (b1, s1) in zip(path, path[1:], strict=False):
+        if geometry.covered(b1, s1, cell):
+            feet += max(abs(b1.x - b0.x), abs(b1.y - b0.y)) / cell * FEET_PER_CELL
+    return feet
+
+
+def times_for(feet: float, every_ft: int) -> int:
+    """How many times the damage of "move" is dealt for these feet."""
+    return int((feet + 0.01) // every_ft)
+
+
+def drifted(zone: Zone, caster: Box, cell: float) -> tuple[float, float] | None:
+    """Where an area that drifts goes at the start of its caster's turn: `drift_ft` farther
+    from the caster. None when it doesn't drift or sits on the caster."""
+    dx, dy = zone.x - caster.x, zone.y - caster.y
+    gap = math.hypot(dx, dy)
+    if not zone.drift_ft or zone.follows or gap < 1:
+        return None
+    step = zone.drift_ft / FEET_PER_CELL * cell
+    return zone.x + dx / gap * step, zone.y + dy / gap * step
+
+
+def travel_ft(zone: Zone, x: float, y: float, cell: float) -> float:
+    """Feet the area travels from where it is to (x, y) (5e grid)."""
+    return max(abs(x - zone.x), abs(y - zone.y)) / cell * FEET_PER_CELL
 
 
 def rounds_of(duration: str) -> int | None:

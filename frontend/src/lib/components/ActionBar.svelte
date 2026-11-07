@@ -323,6 +323,12 @@
         onclick={() => (store.hiddenActions = !store.hiddenActions)}>{store.hiddenActions ? '🙈' : '👁'}</button>
     {/if}
 
+    {#each store.movableZones(token) as { effect, zone } (effect.id)}
+      {@const cost = zone.move_cost === 'bonus' ? t('ab.costBonus') : zone.move_cost === 'free' ? t('ab.costFree') : t('ab.costAction')}
+      <button class="btn small" onclick={() => store.startZoneMove(token.id, effect)}
+        title={t('ab.moveZoneHint', { feet: feetLabel(zone.move_ft ?? 0, store.measurement === 'metric'), cost })}>✥ {t('ab.moveZone', { zone: zone.name })}</button>
+    {/each}
+
     {#if entry?.ready}
       <button class="btn small primary" onclick={() => store.releaseReady(token.id)}
         title={t('prompt.readied', { name: entry.ready.name, trigger: entry.ready.trigger })}>⏳ {t('ab.release', { name: entry.ready.name })}</button>

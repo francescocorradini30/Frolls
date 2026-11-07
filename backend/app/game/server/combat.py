@@ -112,6 +112,7 @@ class CombatMixin(ServerBase):
         if obj is not None:
             await self._npc_turn_start(obj)
             await self._lapse_ready(obj)
+            await self._zone_drift(obj)
             await self._zone_turn(obj, "turn_start")
         pc = self._linked_pc(obj) if obj else None
         if pc is None or pc.sheet is None:
@@ -218,7 +219,7 @@ class CombatMixin(ServerBase):
         and what its features always do, without those its conditions switch off."""
         sheet = sheet or (self._sheet_for_token(obj) if obj else None)
         effects = [*self._effects(obj), *(sheet5e.passive_effects(sheet) if sheet else [])]
-        effects += self._auras(obj) if obj else []
+        effects += [*self._auras(obj), *self._zone_inside(obj)] if obj else []
         conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
         return [e for e in effects if not conditions & set(e.unless)]
 
