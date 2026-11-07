@@ -207,6 +207,25 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Discoveries, Peerless Skill kept on a failure, Bardic Inspiration on ability checks from
   check cards, Font of Magic's created slots beyond the maximum.
 
+## Next: stage 5d (Druid)
+
+- **Wild Shape, simplified**: `Use.kind` "shape": the player picks a Beast from the compendium
+  (CR 1/4 at level 2, 1/2 at 4, 1 at 8; no Fly Speed before 8). A `Form` on the sheet (beast
+  ref and name, AC, Str/Dex/Con, speed, attacks) used by `derive`, the action bar and attacks;
+  temporary hit points equal to the Druid level; an effect on the token as marker (`ends_if`
+  incapacitated, `cant` cast) whose removal clears the form; leaving = Bonus Action. Known
+  forms not tracked (any eligible beast).
+- **Primal Order** as a class choice (Magician: one more cantrip + Wisdom to Arcana/Nature;
+  Warden: Martial weapons, Medium armor), like Divine Order.
+- **Elemental Fury** (7) choice: Potent Spellcasting (+ Wisdom to Druid cantrip damage) or
+  Primal Strike (once per turn +1d8 on weapon or beast hits, 2d8 at 15), one option per
+  damage type (cold, fire, lightning, thunder).
+- **Circle of the Land**: land type choice with always-prepared spells (ALWAYS_SPELLS keyed by
+  the option), Land's Aid (Wild Shape use, Con save 2d6 necrotic, 3d6 at 10, 4d6 at 14),
+  Natural Recovery (slots back like Arcane Recovery, once per Long Rest), Nature's Ward text.
+- **Wild Companion** (Find Familiar for a Wild Shape use), **Wild Resurgence** (slot into a
+  Wild Shape use: `convert`), **Archdruid** (`Trigger.on` "initiative" regain 1 Wild Shape).
+
 ## Stages
 
 | # | Stage | Content |
