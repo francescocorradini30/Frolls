@@ -1373,6 +1373,55 @@ await gm.evaluate(() => {
   s.updateCharacter('ab-hero', { sheet })
 })
 await gm.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.temp === 0, null, { timeout: 3000 }).catch(() => {})
+// Counterspell: the goblin casts a spell at Bree; her player answers from the prompt tray.
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.spells.push({ id: 'cs', name: 'Counterspell', level: 3, save: 'con', range_ft: 60, casting_time: 'reaction', on: 'cast_near', targets: 1 })
+  sheet.spellcasting.slots['3'] = { max: 1, used: 0 }
+  s.updateCharacter('ab-hero', { sheet })
+  const gob = JSON.parse(JSON.stringify(s.character('ab-gob').sheet))
+  gob.spells = [{ id: 'gbolt', name: 'Goblin Bolt', level: 1, save: 'dex', damage: '5', damage_type: 'fire', range_ft: 120, casting_time: 'action' }]
+  gob.spellcasting = { ability: 'int', slots: { '1': { max: 2, used: 0 } } }
+  s.updateCharacter('ab-gob', { sheet: gob })
+})
+await gm.waitForFunction(() => window.__store.character('ab-gob')?.sheet?.spells.some((x) => x.id === 'gbolt'), null, { timeout: 3000 })
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.spells.some((x) => x.id === 'cs'), null, { timeout: 3000 })
+await gm.evaluate(() => window.__store.act('ab-g', { kind: 'spell', id: 'gbolt', slot: 1 }, ['ab-h']))
+const counterPrompt = pl.locator('.tray .prompt', { hasText: 'Goblin casts' })
+check('a spell card offers Counterspell in the prompt tray of the enemy', await counterPrompt.getByRole('button', { name: /Counterspell/ }).waitFor({ timeout: 4000 }).then(() => true, () => false))
+await counterPrompt.getByRole('button', { name: /Counterspell/ }).click({ timeout: 4000 }).catch(() => {})
+const countered = await gm.waitForFunction(() => {
+  const reply = window.__store.chat.findLast((m) => String(m.roll?.card?.action ?? '').startsWith('Counterspell'))
+  const first = window.__store.chat.findLast((m) => String(m.roll?.card?.action ?? '').startsWith('Goblin Bolt'))?.roll.card
+  if (!reply || !first || first.options?.length) return null
+  // The goblin's save is random: countered, or the spell goes on.
+  const failed = reply.roll.card.rows[0]?.outcome === 'failed'
+  return failed === !!first.countered && (!failed || window.__store.character('ab-gob').sheet.spellcasting.slots['1'].used === 0)
+}, null, { timeout: 4000 }).then((h) => h.jsonValue(), () => false)
+const slot3 = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.spellcasting.slots['3']?.used)
+check('Counterspell from the tray: a card of its own, the first spell countered or saved, slot spent', countered && slot3 === 1, `${countered} ${slot3}`)
+// Ready: in combat the player readies the Battleaxe from the ⚑ menu, then uses it out of turn.
+await gm.evaluate(() => window.__store.send({ type: 'combat.initiative', token_ids: ['ab-h', 'ab-g'] }))
+await pl.waitForFunction(() => window.__store.game?.turn_order.some((e) => e.object_id === 'ab-h'), null, { timeout: 3000 })
+await pl.mouse.click(heroAt.x, heroAt.y)
+await pl.getByRole('button', { name: /Actions ▾/ }).click()
+await pl.locator('.pop .spell', { hasText: 'Ready' }).click({ timeout: 3000 }).catch(() => {})
+await pl.getByTestId('choice-attack:axe').click({ timeout: 3000 }).catch(() => {})
+await pl.locator('[role=dialog] input').fill('the goblin casts a spell', { timeout: 3000 }).catch(() => {})
+await pl.getByTestId('confirm-ok').click({ timeout: 3000 }).catch(() => {})
+const readied = await pl.waitForFunction(() => window.__store.game?.turn_order.find((e) => e.object_id === 'ab-h')?.ready?.name === 'Battleaxe', null, { timeout: 4000 }).then(() => true, () => false)
+check('Ready from the ⚑ menu: the attack is held with its trigger', readied)
+await pl.getByRole('button', { name: /Use readied: Battleaxe/ }).click({ timeout: 3000 }).catch(() => {})
+await pl.waitForFunction(() => window.__store.targeting?.readied, null, { timeout: 3000 }).catch(() => {})
+await pl.mouse.click(gobAt.x, gobAt.y)
+const released = await gm.waitForFunction(() => {
+  const e = window.__store.game?.turn_order.find((x) => x.object_id === 'ab-h')
+  return !e?.ready && !!e?.used?.reaction
+}, null, { timeout: 4000 }).then(() => true, () => false)
+check('…released with the reaction at the goblin', released)
+await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
+await gm.waitForFunction(() => !(window.__store.game?.settings.round > 0), null, { timeout: 3000 }).catch(() => {})
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 

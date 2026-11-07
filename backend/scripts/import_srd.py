@@ -93,6 +93,7 @@ SPELL_FIXES: dict[str, dict] = {
     # Reactions offered on combat cards.
     "Shield": {"on": "hit_by"},
     "Hellish Rebuke": {"on": "damaged", "targets": 1},
+    "Counterspell": {"on": "cast_near", "targets": 1},
     "Hunter's Mark": {
         "attack": False, "damage": "", "damage_type": "",
         "effects": [{"to": "targets", "effect": {

@@ -224,8 +224,11 @@ class SpellDef(BaseModel):
     # damage joins the hit's, its effects go on the creature hit (after its save, if any).
     # Reactions offered on a combat card: "hit_by" when an attack hits the caster (Shield:
     # its effects on the caster count against that attack, which may miss); "damaged" when
-    # a creature within range damages the caster (Hellish Rebuke: cast at that creature).
-    on: Literal["", "hit", "hit_by", "damaged"] = ""
+    # a creature within range damages the caster (Hellish Rebuke: cast at that creature);
+    # "cast_near" when a creature within range casts a spell (Counterspell: it makes this
+    # spell's save against the caster's DC; on a failure its spell is undone, the action
+    # used to cast it stays spent and its slot comes back).
+    on: Literal["", "hit", "hit_by", "damaged", "cast_near"] = ""
     on_attack: Filter | None = None
 
     @model_validator(mode="before")

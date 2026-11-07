@@ -13,6 +13,7 @@ from app.game.server.journal import JournalMixin
 from app.game.server.messaging import MessagingMixin
 from app.game.server.objects import ObjectsMixin
 from app.game.server.powers import PowersMixin
+from app.game.server.reactions import ReactionsMixin
 from app.game.server.session import SessionMixin
 from app.game.server.shapes import ShapesMixin
 from app.game.server.sheets import SheetsMixin
@@ -23,6 +24,7 @@ class GameServer(
     CaptureMixin,
     ActionsMixin,
     PowersMixin,
+    ReactionsMixin,
     ShapesMixin,
     ChecksMixin,
     FlowMixin,

@@ -278,6 +278,13 @@
               <small class="muted">{s.hint}</small>
             </button>
           {/each}
+          {#if entry}
+            <button class="spell" onclick={() => ((actionsOpen = false), store.startReady(token.id))} title={t('ab.readyHint')}>
+              <span class="glyph">⏳</span>
+              <span class="name">{t('ab.ready')}</span>
+              <small class="muted">{t('ab.readyHint')}</small>
+            </button>
+          {/if}
           {#each features as f (f.id)}
             {@const r = sheet.resources.find((x) => x.id === f.resource_id)}
             {@const left = r ? r.max - r.used : null}
@@ -314,6 +321,11 @@
       <button class="btn small" class:active-toggle={store.hiddenActions} aria-pressed={store.hiddenActions}
         title={t('ab.hidden')}
         onclick={() => (store.hiddenActions = !store.hiddenActions)}>{store.hiddenActions ? '🙈' : '👁'}</button>
+    {/if}
+
+    {#if entry?.ready}
+      <button class="btn small primary" onclick={() => store.releaseReady(token.id)}
+        title={t('prompt.readied', { name: entry.ready.name, trigger: entry.ready.trigger })}>⏳ {t('ab.release', { name: entry.ready.name })}</button>
     {/if}
 
     {#if myTurn}

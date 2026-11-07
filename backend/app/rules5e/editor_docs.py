@@ -183,7 +183,10 @@ HELP: dict[str, str] = {
     "SpellDef.heal": "The dice heal or give temporary hit points instead of dealing damage.",
     "SpellDef.add_modifier": "Add the spellcasting ability modifier to the dice.",
     "SpellDef.range_ft": "Feet; 0 = self, 5 = touch.",
-    "SpellDef.on": "Hit: cast right after hitting with an attack (smites).",
+    "SpellDef.on": "Hit: cast right after hitting with an attack (smites). The others are "
+    "reactions offered on combat cards: hit by (an attack hits the caster), damaged (a "
+    "creature within range damages the caster), cast near (a creature within range casts a "
+    "spell: it makes this spell's save, and on a failure its spell is undone).",
     "SpellDef.on_attack": "Which attacks it can follow.",
     "Area.size_ft": "Radius (sphere, cylinder, emanation), side (cube) or length (cone, line).",
     "Area.width_ft": "Lines only; empty = 5 feet.",
@@ -366,6 +369,7 @@ VALUES: dict[str, str] = {
     "hit_near": "An enemy nearby hits",
     "cast": "Casting a spell",
     "damaged": "A creature nearby damages the bearer",
+    "cast_near": "A creature nearby casts a spell",
     "bonus_action": "Bonus Action",
     "dash": "Dash",
     "disengage": "Disengage",

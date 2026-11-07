@@ -111,6 +111,7 @@ class CombatMixin(ServerBase):
         obj = self.objects.get(entry.get("object_id") or "")
         if obj is not None:
             await self._npc_turn_start(obj)
+            await self._lapse_ready(obj)
         pc = self._linked_pc(obj) if obj else None
         if pc is None or pc.sheet is None:
             return

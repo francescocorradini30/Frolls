@@ -228,4 +228,12 @@ IT: dict[str, str] = {
     "{name} only when {resource} has no uses left": (
         "{name} solo quando {resource} non ha più usi"
     ),
+    "this spell was countered": "questo incantesimo è stato annullato",
+    "Ready works in combat, in the turn order": "Preparare funziona in combattimento, nell'ordine di iniziativa",
+    "pick the attack or spell to ready": "scegli l'attacco o l'incantesimo da preparare",
+    "say what triggers the readied action": "di' cosa fa scattare l'azione preparata",
+    "only a spell cast with an action can be readied": "si può preparare solo un incantesimo lanciato con un'azione",
+    "{name} is not in the turn order": "{name} non è nell'ordine di iniziativa",
+    "{name} has nothing readied": "{name} non ha niente di preparato",
+    "the readied spell was lost: concentration ended": "l'incantesimo preparato è perso: la concentrazione è finita",
 }

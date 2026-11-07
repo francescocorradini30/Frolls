@@ -75,13 +75,15 @@
       <div class="prompt panel">
         <div class="what">
           <strong>{t('prompt.reaction', { name: who })}</strong>
-          <span class="muted">{option.on === 'damaged'
-            ? t('prompt.reactDamaged', { actor: card?.actor_name ?? '', target: row.name })
-            : t('prompt.reactHit', { actor: card?.actor_name ?? '', target: row.name, action: row.attack ?? card?.action ?? '' })}</span>
+          <span class="muted">{!row
+            ? t('prompt.reactCast', { actor: card?.actor_name ?? '', action: card?.action ?? '' })
+            : option.on === 'damaged'
+              ? t('prompt.reactDamaged', { actor: card?.actor_name ?? '', target: row.name })
+              : t('prompt.reactHit', { actor: card?.actor_name ?? '', target: row.name, action: row.attack ?? card?.action ?? '' })}</span>
         </div>
         <div class="buttons">
           {#each option.slots?.length ? option.slots : [undefined] as slot (slot ?? 0)}
-            <button class="btn small primary" onclick={() => store.useReaction(msg.id, row, index, option.id, slot)}
+            <button class="btn small primary" onclick={() => store.useReaction(msg.id, row, index, option, slot)}
               >⟲ {slot && option.slots && option.slots.length > 1 ? t('card.castOnHit', { name: option.name, slot }) : option.name}</button
             >
           {/each}

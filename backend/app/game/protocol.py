@@ -1087,6 +1087,11 @@ class CombatAct(_Msg):
     # Spell: Metamagic options (feature ids) and the damage type Transmuted Spell changes to.
     metamagic: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=2)] = []
     retype: Annotated[str, Field(max_length=20)] | None = None
+    # The Ready action (action "standard" "ready"): the attack or spell held and what
+    # triggers it. `readied`: the held action is released now, with the reaction.
+    ready: ActAction | None = None
+    trigger: Annotated[str, Field(max_length=200)] | None = None
+    readied: bool = False
 
 
 class CombatRoll(_Msg):

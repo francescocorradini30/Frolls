@@ -60,6 +60,7 @@ export const gm = {
   'card.rollRest': (p: { n: number }) => `Roll the rest (${p.n})`,
   'card.duration': (p: { duration: string }) => `Duration: ${p.duration}`,
   'card.undoneBy': (p: { name: string }) => `Undone by ${p.name}`,
+  'card.counteredBy': (p: { name: string }) => `Countered by ${p.name}`,
   'card.healedTemp': (p: { n: number }) => `${p.n} temp`,
   'card.attack': 'Attack',
   'card.extraDamageType': (p: { type: string }) => `Extra damage ${p.type}`,

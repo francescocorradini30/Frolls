@@ -147,7 +147,11 @@ class ActionsMixin(ServerBase):
                 name=actor.props.get("name") or "Token",
                 condition=status_name(held) if held in cond5e.CONDITIONS else held,
             )
-        if msg.action.kind == "attack":
+        if msg.readied:
+            await self._act_readied(player, actor, sheet, msg)
+        elif msg.action.kind == "standard" and msg.action.id == "ready":
+            await self._act_ready(player, actor, sheet, msg)
+        elif msg.action.kind == "attack":
             attack = next((a for a in sheet.attacks if a.id == msg.action.id), None)
             if attack is None:
                 raise GameError("this attack is not on the sheet")
@@ -1105,6 +1109,7 @@ class ActionsMixin(ServerBase):
         row = await self._load_card(card_id)
         roll = dict(row.roll or {})
         card = dict(roll["card"])
+        self._check_live(card)
         rows = [dict(r) for r in card["rows"]]
         r = next((x for x in rows if x.get("token_id") == target_id), None)
         target = self.objects.get(target_id)
@@ -1217,7 +1222,13 @@ class ActionsMixin(ServerBase):
         on a hit (Uncanny Dodge, Stunning Strike)."""
         player = conn.player
         assert player is not None
-        card_rows = (await self._load_card(msg.card_id)).roll["card"]["rows"]
+        whole = (await self._load_card(msg.card_id)).roll["card"]
+        if any(o["id"] == msg.feature_id for o in whole.get("options") or []):
+            # A reaction to the whole card (Counterspell).
+            await self._counter_option(conn, msg)
+            return
+        self._check_live(whole)
+        card_rows = whole["rows"]
         if msg.row is not None and msg.row < len(card_rows):
             first = card_rows[msg.row]
         else:
@@ -1299,8 +1310,7 @@ class ActionsMixin(ServerBase):
         roll = dict(row.roll or {})
         card = dict(roll["card"])
         rows = [dict(r) for r in card["rows"]]
-        if card.get("undone_by"):
-            raise GameError("this action was undone")
+        self._check_live(card)
         if msg.row is not None and msg.row < len(rows):
             r = rows[msg.row]
         else:
@@ -1637,8 +1647,7 @@ class ActionsMixin(ServerBase):
         roll = dict(row.roll or {})
         card = dict(roll["card"])
         rows = [dict(r) for r in card["rows"]]
-        if card.get("undone_by"):
-            raise GameError("this action was undone")
+        self._check_live(card)
         if msg.row is not None and msg.row < len(rows):
             r = rows[msg.row]
         else:
@@ -1752,8 +1761,7 @@ class ActionsMixin(ServerBase):
         row = await self._load_card(card_id)
         roll = dict(row.roll or {})
         card = dict(roll["card"])
-        if card.get("undone_by"):
-            raise GameError("this action was undone")
+        self._check_live(card)
         rows = [dict(r) for r in card["rows"]]
         inline = list(roll.get("inline") or [])
         todo = [r for r in rows if r.get("token_id") in token_ids and r.get("outcome") == "pending"]
@@ -2008,6 +2016,13 @@ class ActionsMixin(ServerBase):
             card["text"] = spell.description
         if caster and msg:
             self._flash(caster, msg, spell.area)
+        if caster is not None and not card["hidden"]:
+            # Counterspell: enemies within range may undo it with their reaction.
+            spent = "reaction" if msg and msg.reaction else cost
+            card["cast"] = {"cost": spent if spell.casting_time != "long" else ""}
+            options = self._cast_near_options(caster)
+            if options:
+                card["options"] = options
         speaker = caster.props.get("name") if caster else character.name
         await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
 
@@ -2812,6 +2827,7 @@ class ActionsMixin(ServerBase):
         card = dict(roll["card"])
         if not self._may_change_card(player, card):
             raise GameError("only the GM or the author can add damage to this card")
+        self._check_live(card)
         rows = [dict(r) for r in card["rows"]]
         target_row = next((r for r in rows if r.get("token_id") == msg.target_id), None)
         target = self.objects.get(msg.target_id)

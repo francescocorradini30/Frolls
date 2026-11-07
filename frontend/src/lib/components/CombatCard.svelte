@@ -16,6 +16,9 @@
 
   const inline = $derived(msg.roll?.inline ?? [])
   const undone = $derived(!!card.undone_by)
+  // Undone, or countered by a reaction: nothing more can be done with it.
+  const countered = $derived(store.isCountered(card))
+  const stale = $derived(undone || countered)
   const mine = $derived(store.isGm || card.author_id === store.me?.id)
   const rows = $derived(showAll ? card.rows : card.rows.slice(0, 3))
   const targets = $derived(card.rows.filter((r) => r.token_id))
@@ -144,7 +147,7 @@
 
 <svelte:window onpointerdown={closeMenu} onscrollcapture={() => (menuFor = null)} />
 
-<div class="card" class:undone class:hidden={card.hidden}>
+<div class="card" class:undone={stale} class:hidden={card.hidden}>
   <header>
     <button class="title" onclick={() => (open = !open)} aria-expanded={open} title={t('card.showDice')}>
       <span class="dot" style:background={msg.color}></span>
@@ -166,7 +169,7 @@
       {#if r.token_id}<span class="name">{r.name}</span>{/if}
       {#if r.attack}<span class="hp">{r.attack}</span>{/if}
       {#if r.outcome === 'pending'}
-        {#if canRoll(r) && !undone}
+        {#if canRoll(r) && !stale}
           <button class="rollbtn" title={t('card.rollSave')}
             onclick={(e) => r.token_id && store.rollPending(msg.id, r.token_id, e.shiftKey ? 'advantage' : e.ctrlKey ? 'disadvantage' : 'normal')}
             >🎲 {card.check ? t('card.rollButton') : t('card.save', { ability: abilityShort(r.save ?? '') })}</button
@@ -181,7 +184,7 @@
       {:else if r.outcome && OUTCOME[r.outcome] && (targets.length > 1 || card.save)}
         <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
       {/if}
-      {#if !undone && r.outcome === 'failed' && r.options?.some((o) => !o.on) && canRoll(r)}
+      {#if !stale && r.outcome === 'failed' && r.options?.some((o) => !o.on) && canRoll(r)}
         {#each r.options.filter((o) => !o.on) as o (o.id)}
           <button class="lr" title={t('card.optionTitle', { name: o.name })}
             onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id })}
@@ -189,7 +192,7 @@
           >
         {/each}
       {/if}
-      {#if !undone && (r.outcome === 'hit' || r.outcome === 'critical hit') && r.options?.length}
+      {#if !stale && (r.outcome === 'hit' || r.outcome === 'critical hit') && r.options?.length}
         {#each r.options.filter((o) => o.on !== 'damaged' && canUse(o.by)) as o (o.id)}
           {#if o.slots?.length}
             {#each o.slots as slot (slot)}
@@ -206,7 +209,7 @@
           {/if}
         {/each}
       {/if}
-      {#if !undone && r.options?.some((o) => o.on === 'damaged')}
+      {#if !stale && r.options?.some((o) => o.on === 'damaged')}
         {#each r.options.filter((o) => o.on === 'damaged' && canUse(o.by)) as o (o.id)}
           {#each o.slots?.length ? o.slots : [undefined] as slot (slot ?? 0)}
             <button class="lr" title={slot ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.reactTitle', { name: o.name })}
@@ -216,7 +219,7 @@
           {/each}
         {/each}
       {/if}
-      {#if !undone && r.outcome === 'miss' && r.options?.length}
+      {#if !stale && r.outcome === 'miss' && r.options?.length}
         {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
           <button class="lr" title={t('card.missOptionTitle', { name: o.name })}
             onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
@@ -224,7 +227,7 @@
           >
         {/each}
       {/if}
-      {#if store.isGm && !undone && r.outcome === 'failed' && r.lr}
+      {#if store.isGm && !stale && r.outcome === 'failed' && r.lr}
         <button class="lr" title={t('card.lrTitle')}
           onclick={() => r.token_id && store.send({ type: 'combat.legendary_resistance', card_id: msg.id, target_id: r.token_id })}
           >◆ {t('card.lr', { n: r.lr })}</button
@@ -232,13 +235,13 @@
       {/if}
       {#if r.pending_apply}
         <span class="dmg">≈{r.proposed}</span>
-        {#if canApply(r) && !undone}
+        {#if canApply(r) && !stale}
           <button class="rollbtn" onclick={() => r.token_id && store.send({ type: 'combat.apply_row', card_id: msg.id, target_id: r.token_id })}>{t('card.apply')}</button>
         {:else}
           <span class="mini pending">{t('card.waitingGm')}</span>
         {/if}
       {/if}
-      {#if store.isGm && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss' || r.taken != null)}
+      {#if store.isGm && !stale && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit' || r.outcome === 'miss' || r.taken != null)}
         <span class="gm-menu">
           <button class="icon small" title={t('card.changeTitle')} aria-label={t('card.change')} onclick={(e) => r.token_id && toggleMenu(e, r.token_id)}>⋯</button>
           {#if menuFor === r.token_id}
@@ -258,7 +261,7 @@
       {#if health(r)}<span class="hp">{health(r)}</span>{/if}
       {#each r.added ?? [] as s (s)}<span class="status" title={statusLabel(s)}>{icon(s)}</span>{/each}
       {#if r.conc}<span class="conc" title={t('card.concentration')}>◎ {r.conc}</span>{/if}
-      {#if mine && !undone && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit')}
+      {#if mine && !stale && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit')}
         {#if adding === r.token_id}
           <form class="extra" onsubmit={(e) => (e.preventDefault(), submitExtra(r))}>
             <!-- svelte-ignore a11y_autofocus -->
@@ -276,11 +279,24 @@
   {/if}
   {#if card.notes?.length}<div class="sub">{card.notes.join(' · ')}</div>{/if}
   {#if card.warnings?.length}<div class="warn">{card.warnings.join(' · ')}</div>{/if}
-  {#if store.isGm && waiting.length && !undone}
+  {#if store.isGm && waiting.length && !stale}
     <button class="more" onclick={() => store.rollRest(msg.id)}>{t('card.rollRest', { n: waiting.length })}</button>
   {/if}
   {#if card.duration}<div class="sub">{t('card.duration', { duration: card.duration })}</div>{/if}
   {#if undone}<div class="sub">{t('card.undoneBy', { name: card.undone_by ?? '' })}</div>{/if}
+  {#if countered && !undone}<div class="warn">{t('card.counteredBy', { name: card.countered?.by ?? '' })}</div>{/if}
+  {#if !stale && card.options?.length}
+    <div class="row">
+      {#each card.options.filter((o) => canUse(o.by)) as o (o.id)}
+        {#each o.slots?.length ? o.slots : [undefined] as slot (slot ?? 0)}
+          <button class="lr" title={slot ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.reactTitle', { name: o.name })}
+            onclick={() => o.at && store.send({ type: 'combat.option', card_id: msg.id, target_id: o.at, feature_id: o.id, ...(slot ? { slot } : {}) })}
+            >⟲ {store.objects.get(o.by ?? '')?.props.name ?? ''}: {slot && o.slots && o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
+          >
+        {/each}
+      {/each}
+    </div>
+  {/if}
 
   {#if open}
     <div class="details">

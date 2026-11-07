@@ -146,6 +146,8 @@ export interface TurnEntry {
   side?: 'party' | 'neutral' | 'hostile' | null
   awaiting?: boolean | null
   surprised?: boolean | null
+  /** The Ready action: what is held until its trigger or the start of the next turn. */
+  ready?: { kind: 'attack' | 'spell'; id: string; slot: number | null; name: string; trigger: string } | null
 }
 
 /** A game option the GM can change (catalog: backend/app/game/options.py). */
@@ -256,7 +258,7 @@ export interface CardRow {
    *  (`by`, Uncanny Dodge) or by the attacker (Stunning Strike). */
   // `slots`: a spell cast on the hit, with these slot levels (Divine Smite).
   // `on`: a reaction when hit ("hit_by": Shield) or damaged ("damaged": Hellish Rebuke, used at `at`).
-  options?: { id: string; name: string; by?: string; cost?: string; slots?: number[]; on?: 'hit_by' | 'damaged'; at?: string }[]
+  options?: CardOption[]
   /** Attack rows: the attack's tags (melee, finesse, unarmed…). */
   tags?: string[]
   /** Multiattack: which attack this row is. */
@@ -294,6 +296,20 @@ export interface CombatCard {
   check?: { roll: CheckRoll; key: string; dc: number | null; mode: CheckMode }
   /** Group result once every row is rolled (with a DC). */
   group?: { passed: number; total: number; success: boolean } | null
+  /** Reactions to the whole card: Counterspell ("cast_near", by `by` at the caster `at`). */
+  options?: CardOption[]
+  /** Countered by a reaction; inactive once its `seq` is undone. */
+  countered?: { by: string; seq: number } | null
+}
+
+export interface CardOption {
+  id: string
+  name: string
+  by?: string
+  cost?: string
+  slots?: number[]
+  on?: 'hit_by' | 'damaged' | 'cast_near'
+  at?: string
 }
 
 export interface ChatMessage {
@@ -495,8 +511,9 @@ export interface SheetSpell {
   range_ft?: number | null
   area?: Area | null
   extra_damage?: DamagePart[]
-  /** "hit": cast right after a hit, from the combat card (smites). */
-  on?: '' | 'hit'
+  /** "hit": cast right after a hit, from the combat card (smites); the others are reactions
+   *  offered on cards ("cast_near": Counterspell). */
+  on?: '' | 'hit' | 'hit_by' | 'damaged' | 'cast_near'
   ref?: string
   always_prepared?: boolean
   /** Where it comes from (class, lineage, feat key); "" = added by hand. */
@@ -1194,6 +1211,11 @@ export type ClientMessage = { rid?: string } & (
       /** Spell: Metamagic options (feature ids), the damage type Transmuted Spell picks. */
       metamagic?: string[]
       retype?: string | null
+      /** The Ready action (standard "ready"): the attack or spell held and its trigger. */
+      ready?: ActAction | null
+      trigger?: string | null
+      /** Release the readied action now, with the reaction. */
+      readied?: boolean
     }
   | { type: 'combat.add_damage'; card_id: number; target_id: string; formula: string; damage_type: string | null }
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }

@@ -229,8 +229,7 @@ class PowersMixin(ServerBase):
         roll = dict(row.roll or {})
         card = dict(roll["card"])
         rows = [dict(r) for r in card["rows"]]
-        if card.get("undone_by"):
-            raise GameError("this action was undone")
+        self._check_live(card)
         if msg.row is not None and msg.row < len(rows):
             r = rows[msg.row]
         else:

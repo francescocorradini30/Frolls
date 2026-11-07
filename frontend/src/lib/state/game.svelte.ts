@@ -43,7 +43,9 @@ import type {
   SheetRollKind,
   TurnEntry,
   ActAction,
+  CardOption,
   CardRow,
+  CombatCard,
   CombatPrompt,
   SheetAttack,
   SheetItem,
@@ -131,6 +133,8 @@ export interface Targeting {
   /** Metamagic options picked for the spell (feature ids), the type Transmuted Spell picks. */
   metamagic?: string[]
   retype?: string
+  /** Releases the action the token readied (with the reaction). */
+  readied?: boolean
   /** Area spell or action. `fromCaster`: cones, lines and cubes start at the caster (range self
    * or touch); otherwise a cone or line is aimed from a point clicked first (`anchor`). */
   area?: Area & { fromCaster: boolean }
@@ -1038,6 +1042,9 @@ export class GameStore {
       choice?: string
       metamagic?: string[]
       retype?: string
+      ready?: ActAction
+      trigger?: string
+      readied?: boolean
     } = {},
   ): void {
     this.send({
@@ -1054,7 +1061,62 @@ export class GameStore {
       choice: opts.choice ?? null,
       metamagic: opts.metamagic ?? [],
       retype: opts.retype ?? null,
+      ...(opts.ready ? { ready: opts.ready, trigger: opts.trigger ?? '' } : {}),
+      ...(opts.readied ? { readied: true } : {}),
     })
+  }
+
+  /** The Ready action: pick the attack or spell to hold (and its slot), then say what
+   *  triggers it. The action is spent now; the held one is released with the reaction. */
+  async startReady(actorId: string): Promise<void> {
+    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+    if (!sheet) return
+    const choices = [
+      ...sheet.attacks.filter((a) => a.cost !== 'legendary').map((a) => ({ value: `attack:${a.id}`, label: `⚔ ${a.name}` })),
+      ...sheet.spells
+        .filter((sp) => (sp.prepared || sp.level === 0) && !sp.on && (sp.casting_time ?? 'action') === 'action')
+        .map((sp) => ({ value: `spell:${sp.id}`, label: `✦ ${sp.name}` })),
+    ]
+    const picked = await ui.choose(t('store.readyWhat'), choices)
+    if (!picked) return
+    const [kind, id] = picked.split(':') as ['attack' | 'spell', string]
+    let slot: number | null = null
+    const spell = kind === 'spell' ? sheet.spells.find((sp) => sp.id === id) : undefined
+    if (spell && spell.level > 0) {
+      const left = new Map<number, number>()
+      for (const [lv, s] of Object.entries(sheet.spellcasting.slots)) {
+        if (Number(lv) >= spell.level && s.used < s.max) left.set(Number(lv), s.max - s.used)
+      }
+      const pact = sheet.spellcasting.pact
+      if (pact && pact.level >= spell.level && pact.used < pact.max) left.set(pact.level, (left.get(pact.level) ?? 0) + pact.max - pact.used)
+      const levels = [...left.keys()].sort((a, b) => a - b)
+      if (!levels.length) {
+        this.toast(t('play.noSlots', { name: spell.name }), 'error')
+        return
+      }
+      if (levels.length > 1) {
+        const lv = await ui.choose(t('store.readySlot', { name: spell.name }), levels.map((n) => ({ value: String(n), label: t('store.slotLevel', { n, left: left.get(n) ?? 0 }) })))
+        if (!lv) return
+        slot = Number(lv)
+      } else slot = levels[0]
+    }
+    const trigger = await ui.ask(t('store.readyTrigger'), '', t('store.readyOk'))
+    if (!trigger?.trim()) return
+    this.act(actorId, { kind: 'standard', id: 'ready' }, [], { ready: { kind, id, slot }, trigger: trigger.trim() })
+  }
+
+  /** Release what the token readied: pick the targets as for the attack or the spell. */
+  releaseReady(actorId: string): void {
+    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+    const ready = this.game?.turn_order.find((e) => e.object_id === actorId)?.ready
+    if (!sheet || !ready) return
+    if (ready.kind === 'attack') {
+      const a = sheet.attacks.find((x) => x.id === ready.id)
+      if (a) this.startAttack(actorId, a, true)
+    } else {
+      const sp = sheet.spells.find((x) => x.id === ready.id)
+      if (sp) this.startSpell(actorId, sp, ready.slot, undefined, { ids: [] }, true)
+    }
   }
 
   /** Metamagic for a spell (Sorcerer): undefined when the caster has none that fits or no
@@ -1188,7 +1250,7 @@ export class GameStore {
     this.targeting = null
     this.emit('targeting')
     if (targets.length && !tg.area) this.lastTargets.set(tg.actorId, targets)
-    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount, choice: tg.choice, metamagic: tg.metamagic, retype: tg.retype })
+    this.act(tg.actorId, tg.action, targets, { mode: tg.mode, cover: tg.cover, point: tg.point, dir: tg.dir, amount: tg.amount, choice: tg.choice, metamagic: tg.metamagic, retype: tg.retype, readied: tg.readied })
   }
 
   /** Area placed (or moved): the tokens under it become the targets, to adjust by clicking. */
@@ -1256,33 +1318,42 @@ export class GameStore {
   /** Reactions my tokens can take on the latest combat cards (Shield, Uncanny Dodge,
    *  Hellish Rebuke…): the options of other creatures than the card's actor that cost a
    *  reaction. During combat only this turn's cards. GMs get those of tokens no player
-   *  controls. Derived from the cards, so they survive a reload. */
-  get pendingReactions(): { msg: ChatMessage; row: CardRow; index: number; option: NonNullable<CardRow['options']>[number] }[] {
+   *  controls. Derived from the cards, so they survive a reload. Reactions to the whole card
+   *  (Counterspell) have no row (`index` -1). */
+  get pendingReactions(): { msg: ChatMessage; row: CardRow | null; index: number; option: CardOption }[] {
     const g = this.game
     const round = g?.settings.round ?? 0
     const entry = g?.turn_order[0]?.id
-    const out = []
+    const out: { msg: ChatMessage; row: CardRow | null; index: number; option: CardOption }[] = []
     for (const msg of this.chat.slice(-12)) {
       const card = msg.roll?.card
-      if (!card || card.undone_by) continue
+      if (!card || card.undone_by || this.isCountered(card)) continue
       if (round > 0 && (card.turn?.round !== round || card.turn?.entry !== entry)) continue
-      for (const [index, row] of card.rows.entries()) {
-        for (const option of row.options ?? []) {
-          if (option.cost !== 'reaction' || !option.by || option.by === card.actor_id) continue
-          if (this.dismissedReactions.includes(`${msg.id}:${index}:${option.id}`)) continue
-          const o = this.objects.get(option.by)
-          if (!o) continue
-          const mine = this.isGm ? !(o.props.controlled_by ?? []).length : this.controls(o)
-          if (mine) out.push({ msg, row, index, option })
-        }
+      const all: [CardRow | null, number, CardOption][] = [
+        ...(card.options ?? []).map((o): [null, number, CardOption] => [null, -1, o]),
+        ...card.rows.flatMap((row, index) => (row.options ?? []).map((o): [CardRow, number, CardOption] => [row, index, o])),
+      ]
+      for (const [row, index, option] of all) {
+        if (option.cost !== 'reaction' || !option.by || option.by === card.actor_id) continue
+        if (this.dismissedReactions.includes(`${msg.id}:${index}:${option.id}`)) continue
+        const o = this.objects.get(option.by)
+        if (!o) continue
+        const mine = this.isGm ? !(o.props.controlled_by ?? []).length : this.controls(o)
+        if (mine) out.push({ msg, row, index, option })
       }
     }
     return out
   }
 
-  useReaction(cardId: number, row: CardRow, index: number, optionId: string, slot?: number): void {
-    if (!row.token_id) return
-    this.send({ type: 'combat.option', card_id: cardId, target_id: row.token_id, feature_id: optionId, row: index, ...(slot ? { slot } : {}) })
+  /** Countered by a reaction (Counterspell) that wasn't undone since. */
+  isCountered(card: CombatCard): boolean {
+    return !!card.countered && !card.undone_seqs.includes(card.countered.seq)
+  }
+
+  useReaction(cardId: number, row: CardRow | null, index: number, option: CardOption, slot?: number): void {
+    const target = row ? row.token_id : option.at
+    if (!target) return
+    this.send({ type: 'combat.option', card_id: cardId, target_id: target, feature_id: option.id, ...(row ? { row: index } : {}), ...(slot ? { slot } : {}) })
   }
 
   dismissReaction(cardId: number, index: number, optionId: string): void {
@@ -1470,7 +1541,7 @@ export class GameStore {
   }
 
   /** Target mode for an attack (melee reach, ranged range, area of a save action). */
-  startAttack(actorId: string, a: SheetAttack): void {
+  startAttack(actorId: string, a: SheetAttack, readied = false): void {
     this.startTargeting({
       actorId,
       action: { kind: 'attack', id: a.id },
@@ -1478,21 +1549,22 @@ export class GameStore {
       multi: a.kind === 'save' || !!a.area,
       range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
       area: a.area ? { ...a.area, fromCaster: a.range_normal == null } : undefined,
+      readied: readied || undefined,
     })
   }
 
   /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
-  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string, meta?: { ids: string[]; retype?: string }): void {
+  startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string, meta?: { ids: string[]; retype?: string }, readied = false): void {
     const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
     if (choice === undefined) {
       void this.pickChoice(sp.effects, sp.name).then((c) => {
-        if (c !== null) this.startSpell(actorId, sp, slot, c ?? '')
+        if (c !== null) this.startSpell(actorId, sp, slot, c ?? '', meta, readied)
       })
       return
     }
     if (meta === undefined) {
       void this.pickMetamagic(sheet, sp).then((m) => {
-        if (m !== null) this.startSpell(actorId, sp, slot, choice, m ?? { ids: [] })
+        if (m !== null) this.startSpell(actorId, sp, slot, choice, m ?? { ids: [] }, readied)
       })
       return
     }
@@ -1510,6 +1582,7 @@ export class GameStore {
       choice: choice || undefined,
       metamagic: meta.ids.length ? meta.ids : undefined,
       retype: meta.retype,
+      readied: readied || undefined,
     })
   }
 

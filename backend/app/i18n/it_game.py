@@ -347,4 +347,14 @@ IT_GAME: dict[str, str] = {
     # Stage 5d: Wild Shape
     "{form}, {temp} temporary hit points": "{form}, {temp} punti ferita temporanei",
     "back in its own form": "torna nella sua forma",
+    # Stage 7b: Counterspell
+    "{action} goes on": "{action} va avanti",
+    "{action} is countered": "{action} è annullato",
+    "{name} casts {spell}: {caster} succeeds on the save": "{name} lancia {spell}: {caster} supera il tiro salvezza",
+    "{name} casts {spell}: the spell is countered": "{name} lancia {spell}: l'incantesimo è annullato",
+    # Stage 7b: Ready
+    "Ready": "Preparare",
+    "{name}, when: {trigger}": "{name}, quando: {trigger}",
+    "held with concentration until the start of the next turn": "trattenuto con la concentrazione fino all'inizio del turno successivo",
+    "the readied spell is lost": "l'incantesimo preparato è perso",
 }

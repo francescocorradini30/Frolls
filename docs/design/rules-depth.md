@@ -297,6 +297,30 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   player controls), "Let it go" per tab. Not yet: Shield against Magic Missile, a reaction
   that removes effects a hit added.
 
+- **Stage 7b (v0.9.2)**: Counterspell and Ready. `SpellDef.on` "cast_near": a spell card
+  (not hidden) gets card-level `options` for the creatures hostile to the caster within the
+  spell's range, alive, with the reaction free, able to cast and with a slot
+  (`_cast_near_options`); `card.cast.cost` = what the casting spent. Used
+  (`combat.option` routed by the card's options, `_counter_option` in the new mixin
+  `server/reactions.py`): the caster makes the counter spell's save (Con) against the
+  counterspeller's DC (+ `dc_bonus`), rolled at once; on a failure every event of the first
+  card is merged out inside the counterspell's own action (damage, effects, concentration,
+  the slot come back), then the action is spent again. The counterspeller's slot and
+  reaction are spent, a card of its own shows the save; the first card gets `countered`
+  {by, seq} and a note, and its seqs the counter event, so undoing either card works
+  (undoing the counterspell puts the spell back: `countered` is inactive once its seq is
+  undone). `_check_live`: a countered or undone card refuses saves, options, extra damage.
+  Ready: standard action "ready" with `combat.act.ready` (attack or spell, slot) and
+  `trigger`; the action is spent, the tracker entry gets `ready`; a readied spell (casting
+  time action only) spends its slot and holds concentration. `combat.act.readied` releases
+  it with the reaction (`_act_readied`: the attack, or the spell cast free; a lost
+  concentration refuses it; a non-concentration spell lets the hold go); `_lapse_ready` in
+  `_on_turn_start` drops it (a held spell's concentration ends). Importer: Counterspell
+  `on` "cast_near". Client: card options in `pendingReactions` (index -1, "X casts Y"),
+  card-level ⟲ buttons and "Countered by" in `CombatCard`, `store.startReady` (⚑ menu
+  "Ready": `ui.choose` the attack or spell, the slot, `ui.ask` the trigger),
+  `store.releaseReady` ("⏳ Use readied" in the action bar, targeting with `readied`).
+
 ## Stages
 
 | # | Stage | Content |
@@ -308,21 +332,19 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
-| 7 | Reactions and triggers (7a hit and damage reactions ✅) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
+| 7 | Reactions and triggers (7a hit and damage reactions ✅; 7b Counterspell, Ready ✅; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 7b (counterspell, readied actions)
+## Next: stage 7c (Protection and Sentinel blocks)
 
-Stage 7a done (see Done). 7b: Counterspell (`SpellDef.on` "cast_near": option on spell cards
-for enemies within range with the spell, a slot and the reaction; the caster's Con save
-against the counterspeller's DC; on a failure the spell's effects are undone by merge, the
-action stays spent and the slot comes back); attacks of opportunity triggered by other
-events as data (`Use.on` "attacked_near" with kind "disadvantage" for a Protection-like
-homebrew feature, an opportunity attack when an enemy within reach hits someone else or
-takes Disengage for a Sentinel-like one; neither is SRD, so only the blocks, tested with
-homebrew); readied actions (standard action Ready: an attack or a spell and a trigger text,
-an effect until the start of the next turn; the action bar offers "Use readied" out of turn
-with the reaction; a readied spell spends its slot and holds concentration).
+Stages 7a and 7b done (see Done). 7c: reactions triggered by other events as data, for
+homebrew features (neither is SRD, so only the blocks, tested with homebrew): `Use.on`
+"attacked_near" with kind "disadvantage" (Protection-like: an enemy within 5 ft attacks an
+ally; the attack roll is rolled again with Disadvantage, keeping the lower, and a hit that
+now misses gives its damage back), an opportunity attack when an enemy within reach hits
+someone else or takes Disengage (Sentinel-like: `Use.on` "ally_hit" / "disengage" offering
+the bearer's attack with the reaction). Also: Legendary Resistance against Counterspell's
+save, Shield against Magic Missile.

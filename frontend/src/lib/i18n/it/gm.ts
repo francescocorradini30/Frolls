@@ -62,6 +62,7 @@ export const gm: typeof en = {
   'card.rollRest': (p) => `Tira per gli altri (${p.n})`,
   'card.duration': (p) => `Durata: ${p.duration}`,
   'card.undoneBy': (p) => `Annullato da ${p.name}`,
+  'card.counteredBy': (p) => `Annullato da ${p.name} (controincantesimo)`,
   'card.healedTemp': (p) => `${p.n} temporanei`,
   'card.attack': 'Attacco',
   'card.extraDamageType': (p) => `Danni extra ${p.type}`,

@@ -406,6 +406,8 @@ def spell(s: SpellDef) -> Lines:
         add(L("Reaction when an attack hits the caster: its effects count against that attack"))
     elif s.on == "damaged":
         add(L("Reaction when a creature within range damages the caster: cast at that creature"))
+    elif s.on == "cast_near":
+        add(L("Reaction when a creature within range casts a spell: on a failed save its spell is undone"))
     if s.attack:
         add(L("Spell attack roll"))
     if s.save:
