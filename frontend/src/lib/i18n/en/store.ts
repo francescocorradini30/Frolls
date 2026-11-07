@@ -15,4 +15,7 @@ export const store = {
   'store.pickSlot': (p: { name: string }) => `${p.name}: which spell slot level?`,
   'store.slotLevel': (p: { n: number; left: number }) => `Level ${p.n} (${p.left} left)`,
   'store.noSlotFor': (p: { name: string }) => `${p.name}: no spell slot it can use`,
+  'store.pickForm': (p: { name: string }) => `${p.name}: which form?`,
+  'store.formOption': (p: { name: string; cr: string }) => `${p.name} (CR ${p.cr})`,
+  'store.noForms': (p: { name: string }) => `${p.name}: no form available at this level`,
 }

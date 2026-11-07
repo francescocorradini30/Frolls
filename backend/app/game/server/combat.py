@@ -343,6 +343,7 @@ class CombatMixin(ServerBase):
     async def _drop_effects(self, ended: dict[str, list[str]], summary: str) -> None:
         """Remove effects by id from tokens ({token id: [effect ids]})."""
         changes: dict[str, dict[str, Any]] = {}
+        shapes: list[MapObject] = []
         for obj_id, ids in ended.items():
             obj = self.objects.get(obj_id)
             if obj is None:
@@ -352,7 +353,12 @@ class CombatMixin(ServerBase):
             gone = [e for e in effects if e.id in ids]
             if gone:
                 changes[obj_id] = self._with_effects(obj, keep, gone)
+            if any(e.form for e in gone):
+                shapes.append(obj)
         await self._set_props(changes, "effect.end", summary)
+        # Wild Shape ended: the character is back in its own form.
+        for obj in shapes:
+            await self._leave_form(obj)
 
     async def _start_concentration(self, caster: MapObject, name: str) -> None:
         current = caster.props.get("concentrating")

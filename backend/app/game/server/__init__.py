@@ -14,6 +14,7 @@ from app.game.server.messaging import MessagingMixin
 from app.game.server.objects import ObjectsMixin
 from app.game.server.powers import PowersMixin
 from app.game.server.session import SessionMixin
+from app.game.server.shapes import ShapesMixin
 from app.game.server.sheets import SheetsMixin
 from app.game.server.world import WorldMixin
 
@@ -22,6 +23,7 @@ class GameServer(
     CaptureMixin,
     ActionsMixin,
     PowersMixin,
+    ShapesMixin,
     ChecksMixin,
     FlowMixin,
     SessionMixin,

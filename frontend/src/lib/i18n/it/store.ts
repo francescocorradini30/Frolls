@@ -16,5 +16,8 @@ export const store: typeof en = {
   'store.pickSlot': (p) => `${p.name}: slot di quale livello?`,
   'store.slotLevel': (p) => `Livello ${p.n} (${p.left} rimasti)`,
   'store.noSlotFor': (p) => `${p.name}: nessuno slot utilizzabile`,
+  'store.pickForm': (p) => `${p.name}: quale forma?`,
+  'store.formOption': (p) => `${p.name} (GS ${p.cr})`,
+  'store.noForms': (p) => `${p.name}: nessuna forma disponibile a questo livello`,
   'store.newHandout': 'Nuova dispensa',
 }

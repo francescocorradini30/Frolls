@@ -62,6 +62,8 @@ class Effect(BaseModel):
     # Ends when the bearer gets one of these conditions (Rage: Incapacitated).
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
     aura: Aura | None = None
+    # The bearer's shape (Wild Shape): when it ends, the bearer is back in its own form.
+    form: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -129,6 +131,11 @@ def _cond(name: str) -> dict[str, Any]:
 REPEAT_WIS = {"on": "turn_end", "save": {"ability": "wis"}, "end_on_save": True}
 
 
+# Modifier kinds whose `scale` only switches them on (non-zero) or off (zero).
+GATED = frozenset({"cant", "resist", "immune", "condition_immunity", "condition", "advantage",
+                   "disadvantage"})  # fmt: skip
+
+
 class LevelTable(BaseModel):
     """A number read from a table by level: `of` a class ("barbarian"), the character's
     level ("level"), the slot the spell is cast with ("slot") or an ability modifier
@@ -194,6 +201,7 @@ class EffectDef(BaseModel):
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
     aura: Aura | None = None
     choose: Choose | None = None
+    form: bool = False
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -241,6 +249,10 @@ def instantiate(
     modifiers = []
     for m in defn.modifiers:
         update: dict[str, Any] = {"dice": fill(m.dice, values)}
+        if m.scale and values.get(m.scale) == 0 and m.kind in GATED:
+            # A modifier without a value of its own, switched off by its variable (Wild
+            # Shape's "can't cast spells" ends at Druid 18).
+            continue
         if m.scale and m.scale in values:
             update["value"] = max(-50, min(50, values[m.scale]))
         if m.chosen and defn.choose is not None and choice:
@@ -274,6 +286,7 @@ def instantiate(
         triggers=triggers,
         unless=defn.unless,
         ends_if=defn.ends_if,
+        form=defn.form,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )

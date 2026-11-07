@@ -9,6 +9,8 @@ export const play = {
   'play.passivePerc': 'Passive Perc.',
   'play.inspirationTitle': 'Heroic Inspiration: reroll one die',
   'play.inspiration': 'Inspiration',
+  'play.inForm': (p: { name: string; cr: string }) => `Wild Shape: ${p.name} (CR ${p.cr})`,
+  'play.formTitle': 'Strength, Dexterity, Constitution, AC, Speed and attacks come from the form until it ends',
   'play.deathSaves': 'Death saves',
   'play.checkTitle': (p: { ability: string }) => `${p.ability} check (Shift: advantage, Ctrl: disadvantage)`,
   'play.saveTitle': (p: { ability: string }) => `${p.ability} saving throw`,

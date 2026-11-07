@@ -11,6 +11,8 @@ export const play: typeof en = {
   'play.passivePerc': 'Perc. passiva',
   'play.inspirationTitle': 'Ispirazione eroica: ritira un dado',
   'play.inspiration': 'Ispirazione',
+  'play.inForm': (p) => `Forma selvatica: ${p.name} (GS ${p.cr})`,
+  'play.formTitle': 'Forza, Destrezza, Costituzione, CA, velocità e attacchi vengono dalla forma finché dura',
   'play.deathSaves': 'TS contro la morte',
   'play.checkTitle': (p) => `Prova di ${p.ability} (Maiusc: vantaggio, Ctrl: svantaggio)`,
   'play.saveTitle': (p) => `Tiro salvezza di ${p.ability}`,

@@ -214,4 +214,15 @@ IT: dict[str, str] = {
         "nessuno slot di livello {level} speso da ricreare"
     ),
     "not enough Sorcery Points for {name}": "punti stregoneria insufficienti per {name}",
+    # Stage 5d: Wild Shape, Druid
+    "{name} has no forms": "{name} non ha forme",
+    "{name} can't take that form": "{name} non può assumere quella forma",
+    "{name} is not shape-shifted": "{name} non ha cambiato forma",
+    "{name} was already used; it comes back with a rest": (
+        "{name} è già stato usato; torna con un riposo"
+    ),
+    "{name} only once per turn": "{name} solo una volta per turno",
+    "{name} only when {resource} has no uses left": (
+        "{name} solo quando {resource} non ha più usi"
+    ),
 }

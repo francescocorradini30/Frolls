@@ -853,6 +853,156 @@ FEATURE_PASSIVES |= {
     },
 }
 
+# Druid (stage 5d).
+RESOURCES |= {
+    "wild_resurgence": ResourceRule(
+        "Wild Resurgence (spell slot)",
+        lambda c: c.lv("druid") >= 5,
+        lambda c: 1,
+        feature="druid_wild-resurgence",
+    ),
+    "nature_magician": ResourceRule(
+        "Nature Magician",
+        lambda c: c.lv("druid") >= 20,
+        lambda c: 1,
+        feature="druid_archdruid",
+    ),
+    "natural_recovery": ResourceRule(
+        "Natural Recovery",
+        lambda c: "circle-of-the-land" in c.subclasses and c.lv("druid") >= 6,
+        lambda c: 1,
+        feature="druid_circle-of-the-land_natural-recovery",
+    ),
+}
+_HALF_DRUID = {"of": "druid", "steps": {lv: (lv + 1) // 2 for lv in range(1, 21)}}
+# Wild Shape: a Beast form (Challenge Rating by Druid level, Fly Speed from 8), temporary
+# hit points equal to the Druid level, no spellcasting before Beast Spells (18); ends with
+# the Incapacitated condition.
+WILD_SHAPE = {
+    "name": "Wild Shape", "duration": "{hours} hours", "rounds": None, "form": True,
+    "ends_if": ["incapacitated"],
+    "modifiers": [{"kind": "cant", "types": ["cast"], "scale": "nocast"}],
+    "vars": {"hours": {"of": "druid", "steps": {lv: lv // 2 for lv in range(2, 21)}},
+             "nocast": {"of": "druid", "steps": {2: 1, 18: 0}}},
+}  # fmt: skip
+FEATURE_USES |= {
+    "druid_wild-shape": (
+        {"kind": "shape", "formula": "@druid", "cost": "bonus", "target": "self",
+         "forms": {"of": "druid", "types": ["beast"], "max_cr": {2: "1/4", 4: "1/2", 8: "1"},
+                   "fly_at": 8},
+         "effects": [{"to": "self", "effect": WILD_SHAPE}]},
+        "wild_shape",
+    ),
+    # Wild Companion: Find Familiar for a use of Wild Shape (or a spell slot, from the spell).
+    "druid_wild-companion": (
+        {"kind": "spell", "spell": "srd-2024_find-familiar", "cost": "action", "target": "self"},
+        "wild_shape",
+    ),
+    # Wild Resurgence: a spell slot into a use of Wild Shape, once per turn, only with none
+    # left.
+    "druid_wild-resurgence": (
+        {"kind": "convert", "into": "resource", "resource": "wild_shape", "formula": "1",
+         "once": "turn", "if_empty": True, "cost": "other", "target": "self"},
+        "",
+    ),
+    # Land's Aid: a use of Wild Shape, Constitution save against 2d6 Necrotic (half on a
+    # success) in a 10-foot-radius Sphere.
+    "druid_circle-of-the-land_lands-aid": (
+        {"kind": "save", "save": "con", "dc_ability": "wis", "formula": "{dice}d6",
+         "damage_type": "necrotic", "cost": "action",
+         "vars": {"dice": {"of": "druid", "steps": {3: 2, 10: 3, 14: 4}}}},
+        "wild_shape",
+    ),
+    # Natural Recovery: spell slots back whose levels add up to half the Druid level (round
+    # up), none of level 6 or higher; once per Long Rest.
+    "druid_circle-of-the-land_natural-recovery": (
+        {"kind": "recover", "slots": "spell", "formula": "{n}", "max_level": 5, "cost": "other",
+         "target": "self", "vars": {"n": _HALF_DRUID}},
+        "natural_recovery",
+    ),
+}  # fmt: skip
+FEATURE_EXTRAS |= {
+    "druid_wild-shape": [
+        ("Leave Wild Shape",
+         {"kind": "unshape", "cost": "bonus", "target": "self", "consume": False},
+         ""),
+    ],
+    # Wild Resurgence: a use of Wild Shape into a level 1 spell slot, once per Long Rest.
+    "druid_wild-resurgence": [
+        ("Wild Resurgence: spell slot",
+         {"kind": "convert", "into": "slot", "costs": {"1": 1}, "limit": "wild_resurgence",
+          "cost": "other", "target": "self"},
+         "wild_shape"),
+    ],
+    # Nature Magician: uses of Wild Shape into one spell slot, 2 levels each, once per Long
+    # Rest.
+    "druid_archdruid": [
+        ("Nature Magician",
+         {"kind": "convert", "into": "slot", "costs": {"2": 1, "4": 2, "6": 3, "8": 4},
+          "limit": "nature_magician", "cost": "other", "target": "self"},
+         "wild_shape"),
+    ],
+}  # fmt: skip
+FEATURE_PASSIVES |= {
+    # Evergreen Wild Shape: rolling Initiative with no uses left brings one back.
+    "druid_archdruid": {
+        "name": "Evergreen Wild Shape",
+        "rounds": None,
+        "triggers": [{"on": "initiative", "regain": "wild_shape", "up_to": 1}],
+    },
+    # Primal Order: Magician adds Wisdom to Arcana and Nature checks.
+    "druid_magician": {
+        "name": "Magician",
+        "rounds": None,
+        "modifiers": [{"kind": "roll_bonus", "value": 1, "scale": "wis",
+                       "filter": {"rolls": ["check"], "skills": ["arcana", "nature"]}}],
+        "vars": {"wis": {"of": "wis", "min": 1}},
+    },
+    "druid_potent-spellcasting": {
+        "name": "Potent Spellcasting",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_bonus", "value": 1, "scale": "wis",
+                       "filter": {"spell_levels": [0]}}],
+        "vars": {"wis": {"of": "wis"}},
+    },
+}  # fmt: skip
+# Elemental Fury: Primal Strike, one option per damage type (weapon and Beast form hits).
+PRIMAL_STRIKE = ("cold", "fire", "lightning", "thunder")
+FEATURE_PASSIVES |= {
+    f"druid_primal-strike-{t}": {
+        "name": f"Primal Strike ({t.title()})",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "{dice}d8", "types": [t], "once": "turn",
+                       "filter": {"rolls": ["attack"], "attacks": ["weapon"]}}],
+        "vars": {"dice": {"of": "druid", "steps": {7: 1, 15: 2}}},
+    }
+    for t in PRIMAL_STRIKE
+}  # fmt: skip
+# Circle of the Land: the land picked; from Druid 10 (Nature's Ward) immunity to Poisoned
+# and Resistance to the land's damage type.
+LANDS = {
+    "arid": ("fire", {3: ["Blur", "Burning Hands", "Fire Bolt"], 5: ["Fireball"],
+                      7: ["Blight"], 9: ["Wall of Stone"]}),
+    "polar": ("cold", {3: ["Fog Cloud", "Hold Person", "Ray of Frost"], 5: ["Sleet Storm"],
+                       7: ["Ice Storm"], 9: ["Cone of Cold"]}),
+    "temperate": ("lightning", {3: ["Misty Step", "Shocking Grasp", "Sleep"],
+                                5: ["Lightning Bolt"], 7: ["Freedom of Movement"],
+                                9: ["Tree Stride"]}),
+    "tropical": ("poison", {3: ["Acid Splash", "Ray of Sickness", "Web"],
+                            5: ["Stinking Cloud"], 7: ["Polymorph"], 9: ["Insect Plague"]}),
+}  # fmt: skip
+FEATURE_PASSIVES |= {
+    f"druid_land-{land}": {
+        "name": f"Nature's Ward ({land.title()})",
+        "rounds": None,
+        "modifiers": [{"kind": "condition_immunity", "types": ["poisoned"], "scale": "ward"},
+                      {"kind": "resist", "types": [t], "scale": "ward"}],
+        "vars": {"ward": {"of": "druid", "steps": {10: 1}}},
+    }
+    for land, (t, _) in LANDS.items()
+}  # fmt: skip
+
+
 # --- Class choices beyond the SRD table (options that give features) ---------------------------
 @dataclass(frozen=True)
 class OptionRule:
@@ -949,6 +1099,42 @@ CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
         ChoiceRule("lore:skills", "Bonus Proficiencies (College of Lore)", 3,
                    skills=tuple(SKILLS), count=3, proficiency=True, subclass="college-of-lore"),
     ],
+    "druid": [
+        ChoiceRule("order", "Primal Order", 1, (
+            OptionRule("srd-2024_druid_magician", "Magician",
+                       "One more cantrip, + Wisdom to Arcana and Nature checks",
+                       "You know one extra cantrip from the Druid spell list. In addition, "
+                       "your mystical connection to nature gives you a bonus to your "
+                       "Intelligence (Arcana or Nature) checks. The bonus equals your Wisdom "
+                       "modifier (minimum bonus of +1)."),
+            OptionRule("srd-2024_druid_warden", "Warden",
+                       "Martial weapons, Medium armor training",
+                       "Trained for battle, you gain proficiency with Martial weapons and "
+                       "training with Medium armor."),
+        ), recommended=("srd-2024_druid_magician",)),
+        ChoiceRule("fury", "Elemental Fury", 7, (
+            OptionRule("srd-2024_druid_potent-spellcasting", "Potent Spellcasting",
+                       "+ Wisdom to cantrip damage",
+                       "Add your Wisdom modifier to the damage you deal with any Druid "
+                       "cantrip."),
+            *(OptionRule(f"srd-2024_druid_primal-strike-{t}", f"Primal Strike ({t.title()})",
+                         f"Once per turn, +1d8 {t.title()} on a weapon or Beast form hit",
+                         "Once on each of your turns when you hit a creature with an attack "
+                         "roll using a weapon or a Beast form's attack in Wild Shape, you can "
+                         f"cause the target to take an extra 1d8 {t.title()} damage. At Druid "
+                         "level 15 the extra damage increases to 2d8.")
+              for t in PRIMAL_STRIKE),
+        ), recommended=("srd-2024_druid_potent-spellcasting",)),
+        ChoiceRule("land", "Circle of the Land: land", 3, tuple(
+            OptionRule(f"srd-2024_druid_land-{land}", f"{land.title()} Land",
+                       ", ".join(n for names in spells.values() for n in names),
+                       f"Your Circle Spells come from the {land.title()} Land table. From Druid "
+                       "level 10 (Nature's Ward) you are immune to the Poisoned condition and "
+                       f"have Resistance to {t.title()} damage. You can choose another land "
+                       "whenever you finish a Long Rest.")
+            for land, (t, spells) in LANDS.items()
+        ), subclass="circle-of-the-land", recommended=("srd-2024_druid_land-temperate",)),
+    ],
     "wizard": [
         ChoiceRule("scholar", "Scholar (Expertise)", 2,
                    skills=("arcana", "history", "investigation", "medicine", "nature",
@@ -957,11 +1143,15 @@ CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
 }  # fmt: skip
 
 # Option feature that changes the class's weapon training.
-WEAPON_TRAINING_OPTIONS = {"srd-2024_cleric_protector": "martial"}
+WEAPON_TRAINING_OPTIONS = {
+    "srd-2024_cleric_protector": "martial",
+    "srd-2024_druid_warden": "martial",
+}
 # Option feature that gives one more cantrip of the class.
-EXTRA_CANTRIP_OPTIONS = {"srd-2024_cleric_thaumaturge"}
+EXTRA_CANTRIP_OPTIONS = {"srd-2024_cleric_thaumaturge", "srd-2024_druid_magician"}
 
-# Spells always prepared, by class or subclass key (without prefix): {class level: names}.
+# Spells always prepared, by class, subclass or picked option key (without prefix):
+# {class level: names}.
 ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
     "paladin": ("paladin", {2: ["Divine Smite"]}),
     "ranger": ("ranger", {1: ["Hunter's Mark"]}),
@@ -979,6 +1169,9 @@ ALWAYS_SPELLS: dict[str, tuple[str, dict[int, list[str]]]] = {
         7: ["Aura of Life", "Death Ward"],
         9: ["Greater Restoration", "Mass Cure Wounds"],
     }),
+    # Wild Companion: Find Familiar, cast with a slot or a use of Wild Shape.
+    "druid": ("druid", {2: ["Find Familiar"]}),
+    **{f"druid_land-{land}": ("druid", spells) for land, (_, spells) in LANDS.items()},
     "fiend-patron": ("warlock", {
         3: ["Burning Hands", "Command", "Scorching Ray", "Suggestion"],
         5: ["Fireball", "Stinking Cloud"],

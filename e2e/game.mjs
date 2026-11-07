@@ -1255,6 +1255,46 @@ const quickened = await gm.waitForFunction(() => {
 }, null, { timeout: 4000 }).then(() => true, () => false)
 const pointsUsed = await gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.resources.find((r) => r.id === 'r-sp')?.used)
 check('Metamagic picked in the dialog: on the card, Sorcery Points spent', quickened && pointsUsed === 2, String(pointsUsed))
+// Wild Shape: the player picks a beast in a dialog; its attacks replace Bree's until she
+// leaves the form.
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.features.push({ id: 'ws', name: 'Wild Shape', cost: 'bonus',
+    use: { kind: 'shape', formula: '2', cost: 'bonus', target: 'self', forms: { of: 'level', types: ['beast'], max_cr: { 1: '1/4' } },
+      effects: [{ to: 'self', effect: { name: 'Wild Shape', rounds: null, form: true, ends_if: ['incapacitated'] } }] } })
+  sheet.features.push({ id: 'ws-off', name: 'Leave Wild Shape', cost: 'bonus', use: { kind: 'unshape', cost: 'bonus', target: 'self', consume: false } })
+  s.updateCharacter('ab-hero', { sheet })
+})
+await pl.waitForFunction(() => (window.__store.character('ab-hero')?.derived?.forms?.ws ?? []).length > 0, null, { timeout: 3000 }).catch(() => {})
+await pl.evaluate(() => {
+  const s = window.__store
+  const f = s.character('ab-hero').sheet.features.find((x) => x.id === 'ws')
+  s.startUse('ab-h', 'feature', f.id, f.use, f.name)
+})
+await pl.getByTestId('choice-srd-2024_wolf').click({ timeout: 3000 }).catch(() => {})
+const wolf = await gm.waitForFunction(() => {
+  const sh = window.__store.character('ab-hero')?.sheet
+  return sh?.form?.name === 'Wolf' && sh.attacks.some((a) => a.name === 'Bite') && !sh.attacks.some((a) => a.name === 'Battleaxe')
+}, null, { timeout: 4000 }).then(() => true, () => false)
+check('Wild Shape: the beast picked in the dialog replaces the attacks', wolf)
+await pl.evaluate(() => {
+  const s = window.__store
+  const f = s.character('ab-hero').sheet.features.find((x) => x.id === 'ws-off')
+  s.startUse('ab-h', 'feature', f.id, f.use, f.name)
+})
+const unshaped = await gm.waitForFunction(() => {
+  const sh = window.__store.character('ab-hero')?.sheet
+  return sh && !sh.form && sh.attacks.some((a) => a.name === 'Battleaxe') && !(window.__store.objects.get('ab-h')?.props.effects ?? []).length
+}, null, { timeout: 4000 }).then(() => true, () => false)
+check('leaving Wild Shape gives the character back', unshaped)
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.hp.temp = 0
+  s.updateCharacter('ab-hero', { sheet })
+})
+await gm.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.temp === 0, null, { timeout: 3000 }).catch(() => {})
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 

@@ -410,8 +410,16 @@ def monster(m: dict) -> dict:
         "cr": cr_text(cr),
         "type": m["type"]["name"].lower(),
         "size": m["size"]["key"],
+        # Only creatures that fly, swim, climb or burrow (Wild Shape reads it).
+        **({"speeds": speeds(m)} if speeds(m) else {}),
         "sheet": sheet,
     }
+
+
+def speeds(m: dict) -> dict[str, int]:
+    """Speeds other than walking (fly, swim, climb, burrow), in feet."""
+    raw = m.get("speed") or {}
+    return {k: int(v) for k, v in raw.items() if k in ("fly", "swim", "climb", "burrow") and v}
 
 
 def upcast(s: dict) -> str:

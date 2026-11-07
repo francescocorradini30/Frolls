@@ -20,7 +20,7 @@ from typing import Any
 
 from app import compendium
 from app.rules5e import class_rules as rules
-from app.rules5e import inventory
+from app.rules5e import forms, inventory
 from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
 from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import (
@@ -450,8 +450,10 @@ def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
             entry = _spell_by_name(name)
             if entry:
                 out.append(_spell_from(entry, sheet.build.lineage, True))
+    picked = [short(k) for keys in sheet.build.choices.values() for k in keys]
     for cl in sheet.build.classes:
-        for key in (short(cl.key), short(cl.subclass)):
+        # Class, subclass and options picked (Circle of the Land: the land).
+        for key in (short(cl.key), short(cl.subclass), *picked):
             cls, by_level = rules.ALWAYS_SPELLS.get(key, ("", {}))
             if cls != short(cl.key):
                 continue
@@ -593,6 +595,13 @@ def _built(sheet: Sheet) -> Sheet:
 def normalize(sheet: Sheet) -> Sheet:
     if sheet.kind != "pc":
         return sheet
+    if sheet.form is not None:
+        # Wild Shape: rebuilt from the character's own statistics, then the form again.
+        return forms.lay(_normalize(forms.restore(sheet)))
+    return _normalize(sheet)
+
+
+def _normalize(sheet: Sheet) -> Sheet:
     unarmored = None
     martial = ""
     if sheet.build.classes:
@@ -687,6 +696,12 @@ def quick_build(
                 picks[c.id] = [next(k for k in ["perception", *keys] if k not in used)]
             elif c.id == "human:feat":
                 picks[c.id] = ["srd-2024_skilled" if "srd-2024_skilled" in keys else keys[0]]
+    build.choices = picks
+    # Options that give one more cantrip (Magician) count only once picked: top up.
+    for c in choices(build):
+        if c.id.endswith(":cantrips") and len(picks.get(c.id, [])) < c.count:
+            have = picks.get(c.id, [])
+            picks[c.id] = (have + [o["key"] for o in c.options if o["key"] not in have])[: c.count]
     build.choices = picks
     # Expertise must be in proficient skills: fix after the skills are known.
     proficient = set(_skills(build))

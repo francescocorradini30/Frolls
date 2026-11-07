@@ -341,4 +341,7 @@ IT_GAME: dict[str, str] = {
     "{feature}: {result}: hits": "{feature}: {result}: colpisce",
     "{feature}: {result}: still misses": "{feature}: {result}: manca ancora",
     "{total} (d20 again: {die})": "{total} (d20 di nuovo: {die})",
+    # Stage 5d: Wild Shape
+    "{form}, {temp} temporary hit points": "{form}, {temp} punti ferita temporanei",
+    "back in its own form": "torna nella sua forma",
 }

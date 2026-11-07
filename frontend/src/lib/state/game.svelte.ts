@@ -1453,6 +1453,19 @@ export class GameStore {
       })
       return
     }
+    if (use.kind === 'shape' && !choice) {
+      // Wild Shape: the creature first, among those the Druid level allows.
+      const forms = this.character(this.objects.get(actorId)?.props.represents)?.derived?.forms?.[id] ?? []
+      if (!forms.length) {
+        this.toast(t('store.noForms', { name: label }), 'error')
+        return
+      }
+      const options = forms.map((f) => ({ value: f.key, label: t('store.formOption', { name: f.name, cr: f.cr }) }))
+      void ui.choose(t('store.pickForm', { name: label }), options).then((key) => {
+        if (key) this.startUse(actorId, kind, id, use, label, amount, key)
+      })
+      return
+    }
     if (use.kind === 'convert' && amount === undefined) {
       // Font of Magic: the spell slot level first.
       const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
@@ -1461,7 +1474,7 @@ export class GameStore {
       })
       return
     }
-    const self = use.target === 'self' || ['standard', 'recover', 'grant', 'convert'].includes(use.kind)
+    const self = use.target === 'self' || ['standard', 'recover', 'grant', 'convert', 'shape', 'unshape'].includes(use.kind)
     if (self) return this.act(actorId, { kind, id }, [], { amount, choice: choice || undefined })
     this.startTargeting({
       actorId,

@@ -1036,8 +1036,8 @@ class CombatAct(_Msg):
     # Points spent from a feature's pool (Lay on Hands).
     amount: Annotated[int, Field(ge=1, le=999)] | None = None
     # What the user picked for an effect that asks (Hex: an ability; Fiendish Resilience: a
-    # damage type).
-    choice: Annotated[str, Field(max_length=20)] | None = None
+    # damage type; Wild Shape: the creature).
+    choice: Annotated[str, Field(max_length=80)] | None = None
     # Spell: Metamagic options (feature ids) and the damage type Transmuted Spell changes to.
     metamagic: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=2)] = []
     retype: Annotated[str, Field(max_length=20)] | None = None

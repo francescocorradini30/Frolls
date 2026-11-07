@@ -162,6 +162,24 @@ def table_column(rows: list[dict]) -> list[str]:
 
 # Mistakes of the Open5e rows: levels to correct, features missing from the source.
 FEATURE_LEVELS = {"srd-2024_monk_stunning-strike": [5]}
+# Texts the source puts under the wrong feature (Circle of the Land: Nature's Ward has
+# Nature's Sanctuary's text, which has Natural Recovery's).
+FEATURE_TEXTS = {
+    "srd-2024_druid_circle-of-the-land_natures-ward": (
+        "You are immune to the Poisoned condition, and you have Resistance to a damage type "
+        "associated with your current land choice in the Circle Spells feature, as shown in "
+        "the table below.\n\n|Land Type|Resistance Type|\n|---|---|\n|Arid|Fire|\n"
+        "|Polar|Cold|\n|Temperate|Lightning|\n|Tropical|Poison|"
+    ),
+    "srd-2024_druid_circle-of-the-land_natures-sanctuary": (
+        "As a Magic action, you can expend a use of your Wild Shape and cause spectral trees "
+        "and vines to appear in a 15-foot Cube on the ground within 120 feet of yourself. "
+        "They last there for 1 minute or until you have the Incapacitated condition or die. "
+        "You and your allies have Half Cover while in that area, and your allies gain the "
+        "current Resistance of your Nature's Ward while there.\n\nAs a Bonus Action, you "
+        "can move the Cube up to 60 feet to ground within 120 feet of yourself."
+    ),
+}
 MISSING_FEATURES = {
     "srd-2024_monk": [
         {
@@ -191,7 +209,8 @@ def fix_features(class_key: str, feats: list[dict]) -> list[dict]:
     out = []
     for f in feats:
         levels = FEATURE_LEVELS.get(f["key"])
-        out.append({**f, "level": levels[0], "levels": levels} if levels else f)
+        f = {**f, "level": levels[0], "levels": levels} if levels else f
+        out.append({**f, "text": FEATURE_TEXTS[f["key"]]} if f["key"] in FEATURE_TEXTS else f)
     have = {f["key"] for f in out}
     out += [f for f in MISSING_FEATURES.get(class_key, []) if f["key"] not in have]
     return sorted(out, key=lambda f: (f["level"], f["name"]))
@@ -286,7 +305,8 @@ def parse_class(c: dict, subclasses: list[dict], index: dict[str, str]) -> dict:
         "features": fix_features(c["key"], features(c["features"])),
         "options": options(c),
         "subclasses": [
-            {"key": s["key"], "name": s["name"], "features": features(s["features"])}
+            {"key": s["key"], "name": s["name"],
+             "features": fix_features(s["key"], features(s["features"]))}
             for s in sorted(subclasses, key=lambda s: s["name"])
         ],
     }

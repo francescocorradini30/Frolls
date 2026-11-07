@@ -154,6 +154,9 @@
         <small>{t('play.inspiration')}</small><b>★</b></button>
     {/if}
   </div>
+  {#if sheet.form}
+    <div class="form badge" title={t('play.formTitle')}>{t('play.inForm', { name: sheet.form.name, cr: sheet.form.cr })}</div>
+  {/if}
   {#if sheet.kind === 'pc' && sheet.hp.current === 0}
     <div class="death">
       {t('play.deathSaves')}
@@ -374,6 +377,9 @@
   }
   .star.on b {
     color: var(--highlight);
+  }
+  .form {
+    align-self: flex-start;
   }
   .death {
     display: flex;

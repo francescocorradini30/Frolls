@@ -313,6 +313,52 @@ class Metamagic(BaseModel):
     combines: bool = False
 
 
+class FormRule(BaseModel):
+    """Which creatures a shape-shifting feature turns into (Wild Shape): of these types, up
+    to a Challenge Rating by the level of class `of`, with a Fly Speed only from `fly_at`."""
+
+    of: Annotated[str, Field(min_length=1, max_length=30)] = "druid"
+    types: Annotated[list[Text], Field(max_length=14)] = ["beast"]
+    # Class level -> highest Challenge Rating ("1/4").
+    max_cr: dict[int, Annotated[str, Field(max_length=4)]] = {}
+    fly_at: Annotated[int, Field(ge=1, le=20)] | None = None
+
+
+Size = Literal["tiny", "small", "medium", "large", "huge", "gargantuan"]
+
+
+class Saved(BaseModel):
+    """A character's own statistics while in a form, put back when it ends."""
+
+    abilities: dict[Literal["str", "dex", "con"], Score] = {}
+    size: Size = "medium"
+    ac: Annotated[int, Field(ge=0, le=40)] = 10
+    speed: Annotated[int, Field(ge=0, le=500)] = 30
+    attacks: Annotated[list[Attack], Field(max_length=50)] = []
+    multiattack: Annotated[list[MultiattackStep], Field(max_length=6)] = []
+    multiattack_note: Text = ""
+
+
+class Form(BaseModel):
+    """The creature a character has turned into (Wild Shape): its game statistics replace
+    the character's (Strength, Dexterity, Constitution, Armor Class, Speed, size, attacks)
+    until the form ends."""
+
+    ref: Key = ""
+    name: Text = "Form"
+    cr: Annotated[str, Field(max_length=4)] = "0"
+    size: Size = "medium"
+    ac: Annotated[int, Field(ge=0, le=40)] = 10
+    speed: Annotated[int, Field(ge=0, le=500)] = 30
+    # Other speeds ("fly", "swim", "climb", "burrow") in feet.
+    speeds: dict[Annotated[str, Field(max_length=10)], Feet] = {}
+    abilities: dict[Literal["str", "dex", "con"], Score] = {}
+    attacks: Annotated[list[Attack], Field(max_length=10)] = []
+    multiattack: Annotated[list[MultiattackStep], Field(max_length=6)] = []
+    multiattack_note: Text = ""
+    saved: Saved | None = None
+
+
 class Use(BaseModel):
     """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
     feature's definition. With `on`, it is offered on a combat card instead of the action
@@ -332,10 +378,14 @@ class Use(BaseModel):
     # spell slot of the level the user picks into `formula` uses of `resource` (`{slot}`:
     # its level; Font of Magic, Font of Inspiration), or (`into` "slot") uses of the
     # feature's resource into a spell slot, `costs` by slot level (Creating Spell Slots).
-    # metamagic: picked when casting a spell (`on` "cast"), see `Metamagic`.
+    # metamagic: picked when casting a spell (`on` "cast"), see `Metamagic`. shape: turn
+    # into a creature the user picks among those `forms` allows (Wild Shape), with `formula`
+    # temporary hit points and the `effects` on the user (the one marked `form` ends it);
+    # unshape: back to the user's own form.
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
         "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
+        "shape", "unshape",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -389,6 +439,12 @@ class Use(BaseModel):
         Literal["1", "2", "3", "4", "5", "6", "7", "8", "9"], Annotated[int, Field(ge=1, le=20)]
     ] = {}
     metamagic: Metamagic | None = None
+    forms: FormRule | None = None
+    # One use of this resource (key) is spent too: a limit of once per rest (Wild
+    # Resurgence's spell slot).
+    limit: Annotated[str, Field(max_length=40)] = ""
+    # Only when the resource it fills has no uses left (Wild Resurgence).
+    if_empty: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -579,6 +635,8 @@ class Sheet(BaseModel):
     languages: Annotated[str, Field(max_length=300)] = ""
     # Armor, weapons, tools (hand-made sheets).
     proficiencies: Annotated[str, Field(max_length=1000)] = ""
+    # Wild Shape: the creature it has turned into.
+    form: Form | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -694,10 +752,16 @@ def initiative(sheet: Sheet) -> int:
 
 def derive(raw: dict[str, Any]) -> dict[str, Any]:
     """Every computed value the sheet shows, from the stored base values."""
-    from app.rules5e import build, inventory
+    from app.rules5e import build, forms, inventory
     from app.rules5e.class_rules import XP_TABLE
 
     sheet = Sheet.model_validate(raw)
+    # Forms a shape-shifting feature allows now (feature id -> creatures).
+    shapes = {
+        f.id: forms.eligible(f.use.forms, class_levels(sheet))
+        for f in sheet.features
+        if f.use is not None and f.use.kind == "shape" and f.use.forms is not None
+    }
     weight, capacity = inventory.carrying(sheet)
     return {
         "ac_formula": inventory.armor_class(sheet).formula
@@ -730,4 +794,5 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
             for a in sheet.attacks
         },
         "hit_dice_total": sheet.level if sheet.kind == "pc" else 0,
+        "forms": shapes,
     }

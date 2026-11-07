@@ -701,6 +701,8 @@ export interface Sheet {
   senses: string
   languages: string
   proficiencies: string
+  /** Wild Shape: the creature it turned into. */
+  form?: SheetForm | null
 }
 
 /** What using a consumable or a feature does. */
@@ -711,7 +713,8 @@ export interface SheetUse {
    *  spell: the sheet's `spell` without a slot (Favored Enemy); cure: end `types` conditions;
    *  recover: spell slots back (Arcane Recovery) or uses of `resource`; boost: + `formula` to a
    *  failed save or attack roll; convert: a spell slot into uses of `resource`, or (`into`
-   *  "slot") uses into a spell slot (Font of Magic); metamagic: picked when casting a spell. */
+   *  "slot") uses into a spell slot (Font of Magic); metamagic: picked when casting a spell;
+   *  shape: turn into a creature `forms` allows (Wild Shape); unshape: back to your own form. */
   kind:
     | 'heal'
     | 'temp'
@@ -730,6 +733,8 @@ export interface SheetUse {
     | 'boost'
     | 'convert'
     | 'metamagic'
+    | 'shape'
+    | 'unshape'
   formula: string
   /** Numbers by level for `{name}` in the formula. */
   vars?: Record<string, LevelTable>
@@ -770,6 +775,31 @@ export interface SheetUse {
   /** Slot level -> uses it costs (into "slot"). */
   costs?: Record<string, number>
   metamagic?: Metamagic | null
+  /** One use of this resource (key) is spent too: once per rest. */
+  limit?: string
+  /** Only when the resource it fills has no uses left (Wild Resurgence). */
+  if_empty?: boolean
+}
+
+/** A creature a shape-shifting feature allows (derived.forms). */
+export interface FormOption {
+  key: string
+  name: string
+  cr: string
+  size: string
+  speed: number
+  speeds: Record<string, number>
+}
+
+/** Mirror of Form in backend/app/rules5e/sheet.py: the creature a character turned into. */
+export interface SheetForm {
+  ref: string
+  name: string
+  cr: string
+  size: string
+  ac: number
+  speed: number
+  speeds: Record<string, number>
 }
 
 /** Mirror of Metamagic in backend/app/rules5e/sheet.py. */
@@ -871,6 +901,8 @@ export interface SheetDerived {
   carrying: [number, number]
   attuned: number
   pending: number
+  /** Feature id -> creatures its shape-shifting allows now (Wild Shape). */
+  forms?: Record<string, FormOption[]>
 }
 
 /** A homebrew entry of the game (players get only the visible ones). */

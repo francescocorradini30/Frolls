@@ -207,24 +207,33 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Discoveries, Peerless Skill kept on a failure, Bardic Inspiration on ability checks from
   check cards, Font of Magic's created slots beyond the maximum.
 
-## Next: stage 5d (Druid)
-
-- **Wild Shape, simplified**: `Use.kind` "shape": the player picks a Beast from the compendium
-  (CR 1/4 at level 2, 1/2 at 4, 1 at 8; no Fly Speed before 8). A `Form` on the sheet (beast
-  ref and name, AC, Str/Dex/Con, speed, attacks) used by `derive`, the action bar and attacks;
-  temporary hit points equal to the Druid level; an effect on the token as marker (`ends_if`
-  incapacitated, `cant` cast) whose removal clears the form; leaving = Bonus Action. Known
-  forms not tracked (any eligible beast).
-- **Primal Order** as a class choice (Magician: one more cantrip + Wisdom to Arcana/Nature;
-  Warden: Martial weapons, Medium armor), like Divine Order.
-- **Elemental Fury** (7) choice: Potent Spellcasting (+ Wisdom to Druid cantrip damage) or
-  Primal Strike (once per turn +1d8 on weapon or beast hits, 2d8 at 15), one option per
-  damage type (cold, fire, lightning, thunder).
-- **Circle of the Land**: land type choice with always-prepared spells (ALWAYS_SPELLS keyed by
-  the option), Land's Aid (Wild Shape use, Con save 2d6 necrotic, 3d6 at 10, 4d6 at 14),
-  Natural Recovery (slots back like Arcane Recovery, once per Long Rest), Nature's Ward text.
-- **Wild Companion** (Find Familiar for a Wild Shape use), **Wild Resurgence** (slot into a
-  Wild Shape use: `convert`), **Archdruid** (`Trigger.on` "initiative" regain 1 Wild Shape).
+- **Stage 5d (v0.8.0)**: Druid; stage 5 closed. Wild Shape, simplified: `Use.kind` "shape"
+  with a `FormRule` (`forms`: creature types, highest Challenge Rating by Druid level 1/4,
+  1/2, 1; Fly Speed from 8; `monsters.json` entries now carry `speeds`) and "unshape". The
+  form lives on the sheet (`Sheet.form`: `rules5e/forms.py` `eligible` / `make` / `lay` /
+  `restore` / `leave`); `normalize()` puts the character's own statistics back first
+  (`Form.saved`: Strength, Dexterity, Constitution, size, AC, Speed, attacks, Multiattack)
+  and lays the form over again last, so rebuilds keep it and hand-made sheets lose nothing.
+  `derived.forms` lists the creatures allowed (feature id -> summaries); the client picks one
+  with `ui.choose` (`combat.act.choice` up to 80 characters). Temporary hit points = Druid
+  level; tokens take the form's size. An effect marked `form` on the token (`EffectDef.form`,
+  `ends_if` incapacitated, `cant` cast) ends the shape whenever it ends (`_drop_effects` ->
+  `_leave_form`, new mixin `server/shapes.py`). Modifiers with a `scale` variable of 0 whose
+  kind only switches on or off (`effects.GATED`: cant, resist, condition immunity…) are left
+  out: Beast Spells lifts "can't cast" at 18, Nature's Ward starts at 10. Primal Order
+  (Magician: one more cantrip, + Wisdom to Arcana/Nature; Warden: Martial weapons), Elemental
+  Fury (Potent Spellcasting or Primal Strike, one option per damage type, 2d8 at 15),
+  Wild Companion (Find Familiar always prepared, free for a Wild Shape use), Wild
+  Resurgence (`Use.if_empty` + `once` "turn": a slot into a use; a use into a level 1 slot,
+  `Use.limit` = a once-per-Long-Rest resource), Archdruid (Evergreen Wild Shape: Initiative
+  trigger; Nature Magician: uses into a slot). Circle of the Land: land as a class choice
+  (`ALWAYS_SPELLS` keyed by the picked option too), Land's Aid (Constitution save, a Wild
+  Shape use), Natural Recovery (slots like Arcane Recovery, once per Long Rest), Nature's
+  Ward. Quick build tops up cantrips an option adds. Importer: Nature's Ward and Nature's
+  Sanctuary texts were shifted in the source (`FEATURE_TEXTS`, subclass features fixed too).
+  Not yet: known forms (any eligible beast), the beast's skills and senses, Land's Aid's
+  healing, Natural Recovery's free Circle spell, Nature's Sanctuary, Improved Elemental
+  Fury's Potent range, Wild Companion's Fey familiar, choosing Primal Strike's type per hit.
 
 ## Stages
 
@@ -235,7 +244,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 2 | Spell and feature definitions ✅ | `SpellDef`/`FeatureDef` from the SRD data, per-slot scaling, effects on targets/caster, resource costs. Cones and lines back (toolbar area tool and spell areas: casting a spell shows its shape to aim). |
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
-| 5 | Class features II (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
+| 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |

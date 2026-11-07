@@ -174,6 +174,9 @@ class PowersMixin(ServerBase):
         res = next((r for r in data["resources"] if r.get("source") == use.resource), None)
         if res is None:
             raise GameError("{name} has nothing to fill", name=feature.name)
+        if use.if_empty and res["used"] < res["max"]:
+            raise GameError("{name} only when {resource} has no uses left", name=feature.name,
+                            resource=res["name"])  # fmt: skip
         if slot is None or slot["used"] >= slot["max"]:
             raise GameError("no level {slot} spell slots left", slot=level)
         gain = int(use.formula.replace("{slot}", str(level)) or 0)

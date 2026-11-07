@@ -221,6 +221,17 @@ class ActionsMixin(ServerBase):
                 if res is None or res["used"] + spend > res["max"]:
                     raise GameError("no uses of {name} left", name=feature.name)
                 res["used"] += spend
+            if use.limit:
+                # Once per rest (Wild Resurgence's spell slot): its own resource too.
+                res = next((r for r in data["resources"] if r.get("source") == use.limit), None)
+                if res is None or res["used"] >= res["max"]:
+                    raise GameError("{name} was already used; it comes back with a rest",
+                                    name=feature.name)  # fmt: skip
+                res["used"] += 1
+            if use.once and feature.name in self._spent_once(actor):
+                raise GameError("{name} only once per turn", name=feature.name)
+            if use.once:
+                self._mark_once(actor, [feature.name])
         await self._set_sheet(character, data, f"{character.name} used {title}")
         sheet = Sheet.model_validate(character.sheet)
         self.capture.summary = f"{name} uses {title}"
@@ -254,6 +265,10 @@ class ActionsMixin(ServerBase):
             card["rows"].append(_simple_row(self, t, "affected", effect=L("not affected")))
         if use.kind == "recover":
             card["rows"].append(await self._recover(actor, character, use, sheet))
+        if use.kind == "shape":
+            card["rows"].append(await self._shape(actor, character, use, msg.choice, title))
+        if use.kind == "unshape":
+            card["rows"].append(await self._unshape(actor, title))
         if use.kind == "convert" and feature is not None:
             done = await self._convert(actor, character, use, feature, msg.amount)
             card["rows"].append(_simple_row(self, actor, "affected", effect=done["effect"]))
