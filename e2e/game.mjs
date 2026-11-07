@@ -891,6 +891,50 @@ check('back to the SRD, on the sheet too', (await ariaFireball()) === '8d6', awa
 await gm.keyboard.press('Escape')
 await rulesEd.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {})
 
+// 43c. The GM gives a homebrew feature to a character; conditions edited for the game
+const ward = await gm.evaluate(() => window.__store.request({ type: 'homebrew.save', kind: 'feature', name: 'Ember Ward',
+  data: { name: 'Ember Ward', text: 'Fire bites less.', uses: 2, uses_reset: 'short', use: { kind: 'heal', cost: 'bonus', dice: '1d4' } } }, 'homebrew.saved'))
+const ariaId6c = await gm.evaluate(() => window.__store.characters.find((c) => c.name === 'Aria the Ranger').id)
+await gm.evaluate((id) => (window.__store.openCharacterId = id), ariaId6c)
+const giveDialog = gm.getByRole('dialog', { name: 'Character' })
+await giveDialog.waitFor({ timeout: 3000 }).catch(() => {})
+const giveTab = giveDialog.getByRole('button', { name: '5e sheet' })
+if (await giveTab.count()) await giveTab.first().click()
+const backToPlay = giveDialog.getByTitle('Back to play mode (E)')
+if (await backToPlay.count()) await backToPlay.click()
+const giveSheet = gm.locator('.play')
+await giveSheet.waitFor({ timeout: 3000 }).catch(() => {})
+await giveSheet.locator('.tabs').getByText('Features').click()
+await giveSheet.getByRole('button', { name: '＋ Give a feature' }).click()
+await giveSheet.getByLabel('Search features').fill('ember')
+await giveSheet.locator('.give .row', { hasText: 'Ember Ward' }).click()
+const granted6c = () => gm.evaluate((id) => {
+  const sh = window.__store.character(id).sheet
+  const f = sh.features.find((x) => x.name === 'Ember Ward')
+  return { granted: sh.granted ?? [], source: f?.source, uses: sh.resources.find((r) => r.id === f?.resource_id)?.max }
+}, ariaId6c)
+await gm.waitForFunction((id) => window.__store.character(id).sheet.features.some((f) => f.name === 'Ember Ward'), ariaId6c, { timeout: 4000 }).catch(() => {})
+const g6 = await granted6c()
+check('a homebrew feature given by the GM lands on the sheet with its own uses', g6.granted.includes(ward.key) && g6.source === 'granted' && g6.uses === 2, JSON.stringify(g6))
+check('…under "Given by the GM"', (await giveSheet.getByText('Given by the GM').count()) === 1)
+await gm.screenshot({ path: `${OUT}/gm-granted-feature.png` })
+await giveSheet.getByRole('button', { name: 'Take away Ember Ward' }).click()
+await gm.waitForFunction((id) => !window.__store.character(id).sheet.features.some((f) => f.name === 'Ember Ward'), ariaId6c, { timeout: 4000 }).catch(() => {})
+check('the GM takes it away', !(await granted6c()).source)
+await gm.evaluate(() => { window.__store.openCharacterId = null })
+await gm.evaluate(() => window.__store.editRules('condition', 'grappled'))
+check('conditions are in the rules editor', await rulesEd.getByLabel('What it does').getByText('Speed becomes 0 ft').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.keyboard.press('Escape')
+await rulesEd.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {})
+const plGrappled = () => pl.evaluate(() => window.__store.conditions.find((c) => c.key === 'grappled').modifiers.map((m) => m.kind).join(','))
+await gm.evaluate(() => window.__store.request({ type: 'homebrew.save', kind: 'condition', key: 'grappled', name: 'Grappled',
+  data: { implies: [], modifiers: [{ kind: 'speed_bonus', value: -10 }], per_level: [] } }, 'homebrew.saved'))
+await pl.waitForFunction(() => window.__store.conditions.find((c) => c.key === 'grappled').modifiers[0]?.kind === 'speed_bonus', null, { timeout: 4000 }).catch(() => {})
+check("the game's version of a condition reaches the players", (await plGrappled()) === 'speed_bonus', await plGrappled())
+await gm.evaluate(() => window.__store.request({ type: 'homebrew.remove', key: 'grappled' }, 'homebrew.removed'))
+await pl.waitForFunction(() => window.__store.conditions.find((c) => c.key === 'grappled').modifiers[0]?.kind === 'speed_set', null, { timeout: 4000 }).catch(() => {})
+check('…and back to the SRD', (await plGrappled()).startsWith('speed_set'), await plGrappled())
+
 // 44. Fog of war: on, the player loses the monster under it; a revealed rectangle brings it back
 const plSees = (id) => pl.evaluate((oid) => window.__store.objects.has(oid), id)
 await gm.keyboard.press('Escape')

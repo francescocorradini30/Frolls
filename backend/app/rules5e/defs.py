@@ -1,4 +1,5 @@
-"""The game's own definitions: SRD spells, features and effects the GM edited, and new ones.
+"""The game's own definitions: SRD spells, features, effects and conditions the GM edited, and
+new ones.
 
 The rules read definitions through this module instead of the SRD tables directly, so a
 game's homebrew overrides them. The server sets the game's definitions around every message
@@ -24,6 +25,7 @@ class Defs:
     spells: Data = field(default=_EMPTY)
     features: Data = field(default=_EMPTY)
     effects: Data = field(default=_EMPTY)
+    conditions: Data = field(default=_EMPTY)
 
 
 SRD = Defs()
@@ -61,3 +63,8 @@ def feature(key: str) -> Mapping[str, Any] | None:
 def effect(key: str) -> Mapping[str, Any] | None:
     """The game's definition of an effect (EffectDef data), None = the preset's."""
     return get().effects.get(key)
+
+
+def conditions() -> Data:
+    """The conditions the GM edited (ConditionDef data by condition key)."""
+    return get().conditions

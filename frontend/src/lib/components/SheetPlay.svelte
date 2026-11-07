@@ -56,6 +56,27 @@
 
   const token = () => store.tokenFor(character.id)
 
+  // GM: give the character a feature (homebrew or SRD), kept when the sheet is rebuilt.
+  let giving = $state(false)
+  let giveQuery = $state('')
+  let giveRows = $state<{ key: string; name: string; sub: string; homebrew?: boolean }[]>([])
+
+  async function searchGive() {
+    const q = giveQuery
+    const m = await store.request({ type: 'defs.list', kind: 'feature', query: q, limit: 12 }, 'defs.list')
+    if (q === giveQuery) giveRows = m.items
+  }
+
+  function give(key: string) {
+    patch((s) => (s.granted = [...new Set([...(s.granted ?? []), key])]))
+    giving = false
+    giveQuery = ''
+  }
+
+  function ungive(key: string) {
+    patch((s) => (s.granted = (s.granted ?? []).filter((k) => k !== key)))
+  }
+
   function attack(e: MouseEvent, a: SheetAttack) {
     const tok = token()
     if (tok) store.startAttack(tok, a)
@@ -130,7 +151,7 @@
   const spellLevels = $derived([...new Set(spells.map((s) => s.level))])
   const TIME: Record<string, string> = { action: 'A', bonus: 'BA', reaction: 'R', long: '1 min+' }
 
-  const SOURCES = ['class', 'subclass', 'species', 'background', 'feat', 'custom', 'monster'] as const
+  const SOURCES = ['class', 'subclass', 'species', 'background', 'feat', 'granted', 'custom', 'monster'] as const
   const features = $derived(SOURCES.map((src) => [src, sheet.features.filter((f) => f.source === src)] as const).filter(([, fs]) => fs.length))
 
   function expand(id: string, ref: string) {
@@ -309,6 +330,9 @@
               </button>
               {#if r}<small class="muted">{r.max - r.used}/{r.max}</small>{/if}
               {#if f.use && !f.use.on}<button class="chip" disabled={!editable} onclick={() => use('feature', f.id, f.use!, f.name)}>{t('play.use')}</button>{/if}
+              {#if f.source === 'granted' && store.isGm && f.ref}
+                <button class="chip" aria-label={t('play.ungive', { name: f.name })} title={t('play.ungive', { name: f.name })} onclick={() => ungive(f.ref!)}>✕</button>
+              {/if}
             </div>
             {#if open === f.id}
               <div class="text md">
@@ -319,6 +343,24 @@
         {:else}
           <p class="muted">{t('play.noFeatures')}</p>
         {/each}
+        {#if store.isGm}
+          <div class="give">
+            {#if giving}
+              <!-- svelte-ignore a11y_autofocus -->
+              <input type="search" autofocus placeholder={t('play.giveSearch')} aria-label={t('play.giveSearch')} bind:value={giveQuery}
+                oninput={() => void searchGive()} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (giving = false))} />
+              <ul>
+                {#each giveRows as r (r.key)}
+                  <li><button class="row" onclick={() => give(r.key)}>{#if r.homebrew}🏠 {/if}{r.name}{#if r.sub}<small class="muted"> {r.sub}</small>{/if}</button></li>
+                {:else}
+                  <li class="muted">{t('play.giveNone')}</li>
+                {/each}
+              </ul>
+            {:else}
+              <button class="btn small" onclick={() => ((giving = true), void searchGive())}>{t('play.give')}</button>
+            {/if}
+          </div>
+        {/if}
         {#if sheet.notes}<h5>{t('play.notes')}</h5><div class="text md">{@html minimd(sheet.notes)}</div>{/if}
       {/if}
     </main>
@@ -542,6 +584,32 @@
   .resource .name,
   .feature .fname {
     flex: 1;
+  }
+  .give {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .give ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 220px;
+    overflow: auto;
+  }
+  .give .row {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: none;
+    color: var(--text);
+    padding: 3px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .give .row:hover {
+    background: var(--surface-2);
   }
   .pip {
     width: 11px;

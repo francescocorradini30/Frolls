@@ -49,4 +49,9 @@ export const play = {
   'featSrc.feat': 'Feats',
   'featSrc.custom': 'Custom',
   'featSrc.monster': 'Monster',
+  'featSrc.granted': 'Given by the GM',
+  'play.give': '＋ Give a feature',
+  'play.giveSearch': 'Search features',
+  'play.giveNone': 'No feature found.',
+  'play.ungive': (p: { name: string }) => `Take away ${p.name}`,
 }

@@ -1,9 +1,10 @@
 """GameServer handlers: homebrew and the rules editor.
 
-A homebrew row is a game's own item, spell, monster, effect or feature. With an `hb-…` key it
-is a new entry, searched together with the SRD compendium; with an SRD key (a spell, an item,
-a feature, a preset effect) it is the game's version of that entry, used by the rules in its
-place (`rules5e/defs.py`). Removing it brings the SRD entry back.
+A homebrew row is a game's own item, spell, monster, effect, feature or condition. With an
+`hb-…` key it is a new entry, searched together with the SRD compendium; with an SRD key (a
+spell, an item, a feature, a preset effect, a condition) it is the game's version of that
+entry, used by the rules in its place (`rules5e/defs.py`). Removing it brings the SRD entry
+back. Conditions have only the game's versions: a new condition would have no status.
 """
 
 from __future__ import annotations
@@ -20,13 +21,14 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.i18n import localize
 from app.models import Homebrew, Player
 from app.rules5e import build as build5e
+from app.rules5e import conditions as cond5e
 from app.rules5e import describe as describe5e
 from app.rules5e import editor_docs, inventory
 from app.rules5e import effects as effects5e
 from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import FeatureDef, Item, Sheet, Spell, SpellDef
 
-KINDS = {"item", "spell", "monster", "effect", "feature"}
+KINDS = {"item", "spell", "monster", "effect", "feature", "condition"}
 # Spell fields that say where a spell on a sheet comes from, kept when its definition changes.
 SPELL_OWN = ("id", "prepared", "ref", "always_prepared", "source", "auto")
 # Fields of an item that belong to the copy on a sheet, not to its definition.
@@ -42,6 +44,9 @@ def srd_name(kind: str, key: str) -> str | None:
     if kind == "effect":
         d = effects5e.PRESETS.get(key)
         return d.name if d else None
+    if kind == "condition":
+        c = cond5e.CONDITIONS.get(key)
+        return c.name if c else None
     if kind == "feature":
         f = compendium.features().get(key)
         return f["name"] if f else None
@@ -56,6 +61,9 @@ def srd_data(kind: str, key: str) -> dict[str, Any] | None:
     if kind == "effect":
         d = effects5e.PRESETS.get(key)
         return d.model_dump() if d else None
+    if kind == "condition":
+        c = cond5e.CONDITIONS.get(key)
+        return c.model_dump(exclude={"key"}) if c else None
     if kind == "feature":
         f = compendium.features().get(key)
         if f is None:
@@ -77,8 +85,13 @@ def srd_data(kind: str, key: str) -> dict[str, Any] | None:
     return None
 
 
-def validated(kind: str, data: dict[str, Any]) -> dict[str, Any]:
-    """The data checked and completed for its kind (raises ValidationError)."""
+def validated(kind: str, data: dict[str, Any], key: str = "") -> dict[str, Any]:
+    """The data checked and completed for its kind (raises ValidationError). A condition
+    keeps its SRD key and name (the statuses on the tokens name it)."""
+    if kind == "condition":
+        srd = cond5e.CONDITIONS.get(key)
+        fixed = {"key": key, "name": srd.name} if srd else {"key": "x", "name": "x"}
+        return cond5e.ConditionDef.model_validate({**data, **fixed}).model_dump(exclude={"key"})
     if kind == "item":
         return Item.model_validate({**data, "id": "x"}).model_dump(exclude=ITEM_OWN)
     if kind == "spell":
@@ -111,6 +124,7 @@ def schemas(locale: str | None = None) -> dict[str, dict[str, Any]]:
         "spell": _schema(SpellDef, locale=locale),
         "effect": _schema(EffectDef, {"preset"}, locale),
         "feature": _schema(FeatureDef, locale=locale),
+        "condition": _schema(cond5e.ConditionDef, {"key", "name"}, locale),
         "item": _schema(Item, ITEM_OWN, locale),
     }
 
@@ -148,7 +162,7 @@ def entry(h: Homebrew) -> dict[str, Any]:
             "classes": srd.get("classes", []),
             "spell": h.data,
         }
-    if h.kind in ("effect", "feature"):
+    if h.kind in ("effect", "feature", "condition"):
         return base | {"data": h.data}
     sheet = h.data
     return base | {
@@ -220,8 +234,16 @@ class HomebrewMixin(ServerBase):
             if c.player:
                 c.send({"type": "homebrew.list", "entries": self._homebrew_for(c.player)})
 
+    def _broadcast_conditions(self) -> None:
+        """Everyone gets the game's condition table (speed and what a creature can do)."""
+        for c in self.connections:
+            if c.player:
+                c.send({"type": "conditions", "conditions": cond5e.dump()})
+
     async def on_homebrew_save(self, conn: Connection, msg: p.HomebrewSave) -> None:
         player = self._require_gm(conn)
+        if msg.kind == "condition" and not msg.key:
+            raise GameError("only the SRD conditions can be edited")
         existing = self.homebrew.get(msg.key or "")
         if existing is not None and existing.kind != msg.kind:
             raise GameError("homebrew not found")
@@ -237,7 +259,7 @@ class HomebrewMixin(ServerBase):
             data = existing.data
         else:
             try:
-                data = validated(msg.kind, msg.data)
+                data = validated(msg.kind, msg.data, msg.key or "")
             except ValidationError as e:
                 raise GameError("invalid data: {detail}", detail=e.errors()[0]["msg"]) from e
         name = msg.name.strip() or "Homebrew"
@@ -266,6 +288,8 @@ class HomebrewMixin(ServerBase):
             self.homebrew[h.key] = h
         self._refresh_defs()
         self._broadcast_homebrew()
+        if h.kind == "condition":
+            self._broadcast_conditions()
         if msg.update_sheets:
             await self._refresh_sheets(h.kind, h.key)
         conn.send({"type": "homebrew.saved", "rid": msg.rid, "key": h.key})
@@ -283,10 +307,13 @@ class HomebrewMixin(ServerBase):
             # Back to the SRD: the sheets take its definition again.
             await self._refresh_sheets(h.kind, h.key)
         self._broadcast_homebrew()
+        if h.kind == "condition":
+            self._broadcast_conditions()
         conn.send({"type": "homebrew.removed", "rid": msg.rid, "key": h.key})
 
     async def _refresh_sheets(self, kind: str, key: str) -> None:
-        """The sheets that have this spell or feature take its current definition."""
+        """The sheets that have this spell or feature (from their class or given by the GM)
+        take its current definition."""
         if kind not in ("spell", "feature"):
             return
         h = self.homebrew.get(key)
@@ -305,7 +332,9 @@ class HomebrewMixin(ServerBase):
                     else s
                     for s in sheet.spells
                 ]
-            elif not sheet.build.classes or not any(f.ref == key for f in sheet.features):
+            elif key not in sheet.granted and (
+                not sheet.build.classes or not any(f.ref == key for f in sheet.features)
+            ):
                 continue
             await self._set_sheet(
                 character, build5e.normalize(sheet).model_dump(), f'rules of "{character.name}"'
@@ -331,6 +360,8 @@ class HomebrewMixin(ServerBase):
             rows = [{"key": k, "name": d.name, "sub": ""} for k, d in effects5e.PRESETS.items()]
         elif msg.kind == "feature":
             rows = list(compendium.features().values())
+        elif msg.kind == "condition":
+            rows = [{"key": k, "name": d.name, "sub": ""} for k, d in cond5e.CONDITIONS.items()]
         elif msg.kind == "spell":
             rows = [{"key": e["key"], "name": e["name"], "sub": str(e["level"])}
                     for e in compendium.entries("spell").values()]  # fmt: skip
@@ -385,7 +416,7 @@ class HomebrewMixin(ServerBase):
     async def on_defs_check(self, conn: Connection, msg: p.DefsCheck) -> None:
         self._require_gm(conn)
         try:
-            data = validated(msg.kind, msg.data)
+            data = validated(msg.kind, msg.data, msg.key)
         except ValidationError as e:
             conn.send(
                 {"type": "defs.checked", "rid": msg.rid, "errors": errors_of(e), "preview": []}

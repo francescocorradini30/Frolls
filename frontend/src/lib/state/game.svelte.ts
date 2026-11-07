@@ -669,6 +669,10 @@ export class GameStore {
       case 'homebrew.list':
         this.homebrew = msg.entries
         break
+      case 'conditions':
+        // The GM edited a condition: speeds and what creatures can do follow it.
+        this.conditions = msg.conditions
+        break
       case 'homebrew.saved':
         this.toast(t('store.savedHomebrew'), 'success')
         break

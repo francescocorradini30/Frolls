@@ -687,6 +687,8 @@ export interface Sheet {
   vulnerabilities: string[]
   condition_immunities: string[]
   features: SheetFeature[]
+  /** Features the GM gave (homebrew `hb-…` or SRD keys); players can't change it. */
+  granted?: string[]
   /** Free text (the old "features"). */
   notes: string
   build: SheetBuild
@@ -855,7 +857,7 @@ export interface SheetFeature {
   id: string
   ref: string
   name: string
-  source: 'class' | 'subclass' | 'species' | 'background' | 'feat' | 'custom' | 'monster'
+  source: 'class' | 'subclass' | 'species' | 'background' | 'feat' | 'custom' | 'monster' | 'granted'
   level: number
   text: string
   cost: 'action' | 'bonus' | 'reaction' | 'other' | 'passive'
@@ -905,9 +907,9 @@ export interface SheetDerived {
   forms?: Record<string, FormOption[]>
 }
 
-export type HomebrewKind = 'item' | 'spell' | 'monster' | 'effect' | 'feature'
+export type HomebrewKind = 'item' | 'spell' | 'monster' | 'effect' | 'feature' | 'condition'
 /** What the rules editor edits. */
-export type DefKind = 'item' | 'spell' | 'effect' | 'feature'
+export type DefKind = 'item' | 'spell' | 'effect' | 'feature' | 'condition'
 
 /** A homebrew entry of the game (players get only the visible ones). `override`: the game's
  * version of an SRD entry (same key). Effects say what the effect dialog needs. */
@@ -1361,7 +1363,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'defs.schemas'; rid?: string }
   | { type: 'defs.list'; rid?: string; kind: DefKind; query?: string; limit?: number }
   | { type: 'defs.get'; rid?: string; kind: DefKind; key: string }
-  | { type: 'defs.check'; rid?: string; kind: DefKind; data: Record<string, unknown> }
+  | { type: 'defs.check'; rid?: string; kind: DefKind; key?: string; data: Record<string, unknown> }
   | { type: 'homebrew.remove'; rid?: string; key: string }
   | { type: 'item.add'; character_id?: string | null; token_id?: string | null; ref?: string | null; base?: string | null; item?: SheetItem | null; qty?: number }
   | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id: string }
@@ -1500,6 +1502,7 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'char.roll_abilities.result'; rid?: string; values: number[] }
   | { type: 'char.built'; rid?: string; character_id: string }
   | { type: 'homebrew.list'; entries: HomebrewEntry[] }
+  | { type: 'conditions'; conditions: ConditionDef[] }
   | { type: 'homebrew.saved'; rid?: string; key: string }
   | { type: 'homebrew.removed'; rid?: string; key: string }
   | { type: 'defs.schemas'; rid?: string; schemas: Record<DefKind, JsonSchema> }

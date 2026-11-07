@@ -30,7 +30,7 @@
   // Characters with a 5e sheet I may change: where a spell can go.
   const sheets = $derived(store.characters.filter((c) => c.sheet && store.canEditCharacter(c)))
 
-  const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑' } as const
+  const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑', condition: '🩹' } as const
 
   function choose(k: CompendiumKind | 'homebrew') {
     kind = k

@@ -5,6 +5,7 @@ export const editor = {
   'ed.spells': 'Spells',
   'ed.features': 'Features',
   'ed.effects': 'Effects',
+  'ed.conditions': 'Conditions',
   'ed.items': 'Items',
   'ed.search': 'Search',
   'ed.new': '+ New',

@@ -439,12 +439,17 @@ class ServerBase:
     def _refresh_defs(self) -> None:
         """The game's definitions from its homebrew, for the rules (set for the current
         message too)."""
-        by_kind: dict[str, dict[str, Any]] = {"spell": {}, "feature": {}, "effect": {}}
+        by_kind: dict[str, dict[str, Any]] = {
+            "spell": {}, "feature": {}, "effect": {}, "condition": {}
+        }
         for h in self.homebrew.values():
             if h.kind in by_kind:
                 by_kind[h.kind][h.key] = h.data
         self.defs = defs5e.Defs(
-            spells=by_kind["spell"], features=by_kind["feature"], effects=by_kind["effect"]
+            spells=by_kind["spell"],
+            features=by_kind["feature"],
+            effects=by_kind["effect"],
+            conditions=by_kind["condition"],
         )
         defs5e.replace(self.defs)
 

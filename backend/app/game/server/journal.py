@@ -288,6 +288,9 @@ class JournalMixin(ServerBase):
         player = conn.player
         assert player is not None
         character = self._get_character(msg.id)
+        if msg.patch.sheet is not None and not player.is_gm:
+            # The features the GM gave stay as the GM left them.
+            msg.patch.sheet.granted = list((character.sheet or {}).get("granted") or [])
         values = self._character_values(msg.patch)
         if not player.is_gm:
             if character.player_id != player.id:

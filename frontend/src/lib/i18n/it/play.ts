@@ -51,4 +51,9 @@ export const play: typeof en = {
   'featSrc.feat': 'Talenti',
   'featSrc.custom': 'Personalizzati',
   'featSrc.monster': 'Mostro',
+  'featSrc.granted': 'Dati dal GM',
+  'play.give': '＋ Dai un privilegio',
+  'play.giveSearch': 'Cerca privilegi',
+  'play.giveNone': 'Nessun privilegio trovato.',
+  'play.ungive': (p: { name: string }) => `Togli ${p.name}`,
 }

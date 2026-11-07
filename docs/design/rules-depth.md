@@ -268,6 +268,19 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   8000 characters (Wizard's Spellcasting). Tests: every SRD definition has a summary, every
   editor text has its Italian.
 
+- **Stage 6c (v0.9.0)**: features given to characters, conditions edited; stage 6 closed.
+  `Sheet.granted` (feature keys, homebrew `hb-…` or SRD) = the features the GM gave:
+  `normalize()` makes their cards (source `granted`, a new feature's text on the card) on
+  every sheet, built, hand-made or NPC; a player's sheet save keeps the GM's list.
+  `FeatureDef.uses`/`uses_reset`: a feature's own uses without a class resource (resource
+  with source `feature:<key>`, uses spent kept through rebuilds). `_refresh_sheets` also
+  updates the sheets that were given the feature. Conditions: homebrew kind `condition`
+  (SRD keys only, key and name fixed), `defs.conditions`, `conditions.current()` (the game's
+  table, cached by the GM's data) used by every rule that read `CONDITIONS`; saving or
+  removing one sends `conditions` to everyone (client speeds follow). Editor: Conditions
+  tab, `defs.check.key`, summary `describe.condition`. Client: "＋ Give a feature" search and
+  ✕ in the sheet's Features tab (GM), group "Given by the GM".
+
 ## Stages
 
 | # | Stage | Content |
@@ -278,42 +291,15 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
-| 6 | GM editor (6a editor ✅; 6b summary and help ✅) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
+| 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 6 (GM editor)
+## Next: stage 7 (reactions and triggers)
 
-Split in two parts. 6a done (see Done).
-
-**6a: overrides and the editor.**
-- Homebrew kinds `spell`, `effect`, `feature` (plus `item`, `monster` as today). A row whose
-  key is an SRD key (`srd-2024_fireball`, a feature key, a preset key such as `bless`)
-  overrides that entry for the game; `hb-…` keys are new entries (clones or made from
-  scratch). Removing an override = back to the SRD.
-- `rules5e/defs.py`: the game's definitions (`Defs`: spells, features, effects) in a
-  `ContextVar`, set by the server around every message. `spell(key)`, `feature(key)`,
-  `effect(key)` give the override or the SRD data. `build.py` reads features and spells
-  through it, `effect.apply` reads effects through it. `FeatureDef` = name, text, cost, use,
-  resource, passive, extras: the data `class_rules` tables give for a feature today.
-- Saving an override of a spell or feature updates the sheets that have it (spells by
-  `ref`, features by rebuilding built sheets); effects already on tokens stay as they are.
-- Messages `defs.schemas` (JSON schemas of SpellDef, EffectDef, FeatureDef, Item),
-  `defs.list` (SRD + homebrew entries of a kind, with `edited`), `defs.get` (the data, the
-  SRD data if overridden), `defs.check` (validation errors by field path, the normalized
-  data); `homebrew.save` takes the new kinds and SRD keys.
-- Client: `SchemaForm.svelte` renders any schema (objects, lists, literals, optional,
-  maps), `RulesEditor.svelte` (GM, from the Homebrew tab and from a compendium entry):
-  list by kind, form, errors next to the fields, JSON view, Save / Clone / Reset to SRD /
-  Delete, players see it or not. The effect dialog offers the game's effects.
-
-**6b: preview and help** ✅ (see Done).
-
-**6c: features to characters and conditions.** Homebrew features (`hb-…`) given to a
-character by the GM (kept by `normalize()` on built sheets, from the sheet's features tab);
-conditions editable per game (homebrew kind `condition`, SRD keys only: `ConditionDef`
-read through `defs`, the welcome's condition table and the speed rules follow the game's
-version).
+Stage 6 done (see Done). Next: a reaction per round tracked for every creature; Shield,
+Counterspell, Hellish Rebuke, Protection, Sentinel and readied actions offered when their
+trigger happens; Uncanny Dodge and Deflect Attacks moved onto the same mechanism.

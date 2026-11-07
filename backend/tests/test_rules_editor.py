@@ -1,10 +1,13 @@
 """Rules editor (rules depth stage 6a): the game's own versions of SRD spells, effects and
 features, new ones, and the sheets that follow them."""
 
+import copy
+
 from fastapi.testclient import TestClient
 
 from app.game.server import server
 from app.rules5e import build as build5e
+from app.rules5e import conditions as cond5e
 from app.rules5e import defs
 from app.rules5e.sheet import Sheet
 from tests.test_class_features import built, feature
@@ -123,7 +126,8 @@ def test_check_list_schemas_and_permissions(client: TestClient) -> None:
         join(pl, "p1", "Aria")
         gm.send_json({"type": "defs.schemas", "rid": "x"})
         schemas = recv(gm, "defs.schemas")["schemas"]
-        assert set(schemas) == {"spell", "effect", "feature", "item"}
+        assert set(schemas) == {"spell", "effect", "feature", "item", "condition"}
+        assert "key" not in schemas["condition"]["properties"]
         assert "preset" not in schemas["effect"]["properties"]
         assert "id" not in schemas["item"]["properties"]
         gm.send_json(
@@ -159,6 +163,7 @@ def test_every_srd_definition_has_a_summary() -> None:
         ("feature", list(compendium.features())),
         ("spell", list(compendium.entries("spell"))),
         ("item", list(compendium.entries("item"))),
+        ("condition", list(cond5e.CONDITIONS)),
     ):
         for key in keys:
             lines = preview(kind, srd_data(kind, key), "it")
@@ -215,3 +220,85 @@ def test_schemas_carry_labels_and_help_in_the_players_language(client: TestClien
         assert {"t": "+2 alla CA", "d": 0} in checked["preview"]
         gm.send_json({"type": "defs.get", "rid": "g", "kind": "spell", "key": FIREBALL})
         assert recv(gm, "defs.entry")["preview"][0]["t"] == "Evocation di livello 3"
+
+
+# --- Stage 6c: features given to characters, conditions edited ----------------------------
+
+WARD = {
+    "name": "Ember Ward",
+    "text": "Fire can't hurt you much.",
+    "uses": 2,
+    "uses_reset": "short",
+    "use": {"kind": "heal", "cost": "bonus", "dice": "1d4"},
+    "passive": {"name": "Ember Ward", "modifiers": [{"kind": "resist", "types": ["fire"]}]},
+}
+
+
+def test_gm_gives_a_homebrew_feature_and_players_cant(client: TestClient) -> None:
+    with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
+        join(gm, "gm", "Master", gm=True)
+        join(pl, "p1", "Aria")
+        key = save(gm, "feature", None, "Ember Ward", WARD)
+        create_character(gm, "pc", name="Hero", sheet=built("fighter", 2), player_id="p1")
+        sheet = server.characters["pc"].sheet | {"granted": [key]}
+        gm.send_json({"type": "char.update", "id": "pc", "patch": {"sheet": sheet}})
+        recv(gm, "journal.upsert")
+        ward = feature(server.characters["pc"].sheet, "Ember Ward")
+        assert ward.source == "granted" and ward.auto and ward.cost == "bonus"
+        assert ward.text == "Fire can't hurt you much." and ward.passive is not None
+        [res] = [r for r in Sheet.model_validate(server.characters["pc"].sheet).resources
+                 if r.id == ward.resource_id]  # fmt: skip
+        assert (res.max, res.reset) == (2, "short")
+        # A use spent stays through a rebuild and a new definition.
+        sheet = copy.deepcopy(server.characters["pc"].sheet)
+        sheet["resources"] = [
+            r | {"used": 1} if r["id"] == res.id else r for r in sheet["resources"]
+        ]
+        sheet["granted"] = []  # the player tries to drop it (and spends a use)
+        pl.send_json({"type": "char.update", "id": "pc", "patch": {"sheet": sheet}})
+        recv(pl, "journal.upsert")
+        now = Sheet.model_validate(server.characters["pc"].sheet)
+        assert now.granted == [key] and any(f.name == "Ember Ward" for f in now.features)
+        save(gm, "feature", key, "Ember Ward", WARD | {"uses": 3}, update_sheets=True)
+        [res] = [r for r in Sheet.model_validate(server.characters["pc"].sheet).resources
+                 if r.id == ward.resource_id]  # fmt: skip
+        assert (res.max, res.used) == (3, 1)
+        # Taken away by the GM: the card and its uses go.
+        sheet = server.characters["pc"].sheet | {"granted": []}
+        gm.send_json({"type": "char.update", "id": "pc", "patch": {"sheet": sheet}})
+        recv(gm, "journal.upsert")
+        now = Sheet.model_validate(server.characters["pc"].sheet)
+        assert all(f.source != "granted" for f in now.features)
+        assert all(r.id != res.id for r in now.resources)
+
+
+def test_granted_feature_on_a_hand_made_sheet() -> None:
+    sheet = pc(10)
+    sheet["granted"] = ["srd-2024_barbarian_rage", "hb-nothing"]
+    out = build5e.normalize(Sheet.model_validate(sheet))
+    assert [f.name for f in out.features if f.source == "granted"] == ["Rage"]
+
+
+def test_conditions_edited_for_the_game(client: TestClient) -> None:
+    with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
+        join(gm, "gm", "Master", gm=True)
+        join(pl, "p1", "Aria")
+        entry = get(gm, "condition", "grappled")
+        assert entry["name"] == "Grappled" and "key" not in entry["data"]
+        assert {"t": "Speed becomes 0 ft", "d": 0} in entry["preview"]
+        data = entry["data"] | {"modifiers": [{"kind": "speed_bonus", "value": -10}]}
+        save(gm, "condition", "grappled", "Grappled", data | {"name": "Held"})
+        table = {c["key"]: c for c in recv(pl, "conditions")["conditions"]}
+        assert table["grappled"]["name"] == "Grappled"
+        assert [m["kind"] for m in table["grappled"]["modifiers"]] == ["speed_bonus"]
+        with defs.using(server.defs):
+            assert cond5e.current()["grappled"].modifiers[0].value == -10
+            assert cond5e.cant({"stunned"}, "actions") == "stunned"
+        # No new conditions: a status needs an SRD key.
+        gm.send_json({"type": "homebrew.save", "kind": "condition", "name": "X", "data": {}})
+        assert recv(gm, "error")["detail"] == "only the SRD conditions can be edited"
+        gm.send_json({"type": "homebrew.remove", "key": "grappled"})
+        table = {c["key"]: c for c in recv(pl, "conditions")["conditions"]}
+        assert table["grappled"]["modifiers"][0]["kind"] == "speed_set"
+    with defs.using(defs.SRD):
+        assert cond5e.current() is cond5e.CONDITIONS

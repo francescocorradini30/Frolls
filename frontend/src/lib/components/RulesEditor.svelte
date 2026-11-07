@@ -20,6 +20,7 @@
     { kind: 'feature', label: () => t('ed.features') },
     { kind: 'effect', label: () => t('ed.effects') },
     { kind: 'item', label: () => t('ed.items') },
+    { kind: 'condition', label: () => t('ed.conditions') },
   ]
 
   // svelte-ignore state_referenced_locally
@@ -132,7 +133,7 @@
 
   async function check() {
     if (!current) return
-    const m = await store.request({ type: 'defs.check', kind: current.kind, data: $state.snapshot(data) as Record<string, unknown> }, 'defs.checked')
+    const m = await store.request({ type: 'defs.check', kind: current.kind, key: current.key, data: $state.snapshot(data) as Record<string, unknown> }, 'defs.checked')
     const out: Record<string, string> = {}
     for (const e of m.errors) out[e.loc.join('.')] ??= e.msg
     errors = out
@@ -232,7 +233,7 @@
       </div>
       <div class="search">
         <input bind:this={searchEl} type="search" placeholder={t('ed.search')} aria-label={t('ed.search')} bind:value={query} />
-        <button class="btn small" onclick={() => void makeNew()} disabled={!schemas}>{t('ed.new')}</button>
+        {#if kind !== 'condition'}<button class="btn small" onclick={() => void makeNew()} disabled={!schemas}>{t('ed.new')}</button>{/if}
       </div>
       <ul class="rows">
         {#each rows as r (r.key)}
@@ -298,7 +299,7 @@
           {:else if current.homebrew && current.key}
             <button class="btn small danger" onclick={() => void remove()}>{t('ed.delete')}</button>
           {/if}
-          {#if current.key}<button class="btn small" disabled={busy || errorCount > 0} onclick={() => void save(true)}>{t('ed.saveCopy')}</button>{/if}
+          {#if current.key && current.kind !== 'condition'}<button class="btn small" disabled={busy || errorCount > 0} onclick={() => void save(true)}>{t('ed.saveCopy')}</button>{/if}
           <button class="btn small primary" disabled={busy || errorCount > 0 || jsonBad} onclick={() => void save(false)}>{t('ed.save')}</button>
         </footer>
       {/if}
@@ -321,7 +322,7 @@
   }
   .seg {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;

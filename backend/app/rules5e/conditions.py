@@ -18,6 +18,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
+from app.rules5e import defs
 from app.rules5e import modifiers as mods5e
 from app.rules5e.modifiers import Modifier, Sourced
 
@@ -91,6 +92,24 @@ CONDITIONS: dict[str, ConditionDef] = {d.key: d for d in [
 ]}  # fmt: skip
 
 Table = dict[str, ConditionDef]
+# The last game table made: (the GM's data it was made from, the table).
+_made: tuple[Any, Table] | None = None
+
+
+def current() -> Table:
+    """The game's conditions: the SRD ones with the GM's versions (`defs`)."""
+    global _made
+    edited = defs.conditions()
+    if not edited:
+        return CONDITIONS
+    if _made is not None and _made[0] is edited:
+        return _made[1]
+    table = dict(CONDITIONS)
+    for key, data in edited.items():
+        if key in CONDITIONS:
+            table[key] = ConditionDef.model_validate({**data, "key": key})
+    _made = (edited, table)
+    return table
 
 
 def expand(
@@ -98,7 +117,7 @@ def expand(
 ) -> list[str]:
     """The statuses with every condition they include, each once, in order; without the
     conditions one of them makes the creature immune to (Petrified: Poisoned)."""
-    table = table or CONDITIONS
+    table = table or current()
     out: list[str] = []
 
     def add(key: str, depth: int = 0) -> None:
@@ -149,7 +168,7 @@ def sourced(
     """Every modifier of the bearer's conditions, named after the condition. `sources`:
     who gave each condition (token ids); `other`: the other creature of the roll, for the
     blocks filtered on the source. Exhaustion counts `exhaustion` levels."""
-    table = table or CONDITIONS
+    table = table or current()
     items: list[tuple[str, Modifier, set[str]]] = []
     origin = _origins(statuses, table)
     for key in expand(statuses, table):
@@ -180,7 +199,7 @@ def sources_of(effects: list[Any]) -> dict[str, set[str]]:
 
 def exhaustion_penalty(level: int, table: Table | None = None) -> int:
     """What Exhaustion takes off every d20 test at this level."""
-    table = table or CONDITIONS
+    table = table or current()
     defn = table.get("exhaustion")
     if defn is None:
         return 0
@@ -195,4 +214,4 @@ def cant(statuses: frozenset[str] | set[str] | list[str], what: str) -> str | No
 
 def dump(table: Table | None = None) -> list[dict[str, Any]]:
     """The table for the clients (speed, what a creature can do, the condition list)."""
-    return [d.model_dump() for d in (table or CONDITIONS).values()]
+    return [d.model_dump() for d in (table or current()).values()]

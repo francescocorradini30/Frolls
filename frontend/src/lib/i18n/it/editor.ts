@@ -7,6 +7,7 @@ export const editor: typeof en = {
   'ed.spells': 'Incantesimi',
   'ed.features': 'Privilegi',
   'ed.effects': 'Effetti',
+  'ed.conditions': 'Condizioni',
   'ed.items': 'Oggetti',
   'ed.search': 'Cerca',
   'ed.new': '+ Nuovo',

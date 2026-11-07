@@ -530,9 +530,9 @@ class Feature(BaseModel):
     id: Annotated[str, Field(min_length=1, max_length=36)]
     ref: Key = ""
     name: Text = "Feature"
-    source: Literal["class", "subclass", "species", "background", "feat", "custom", "monster"] = (
-        "custom"
-    )
+    source: Literal[
+        "class", "subclass", "species", "background", "feat", "custom", "monster", "granted"
+    ] = "custom"
     level: Annotated[int, Field(ge=0, le=20)] = 0
     # Custom and monster text; SRD text comes from `ref`.
     text: Annotated[str, Field(max_length=4000)] = ""
@@ -566,6 +566,9 @@ class FeatureDef(BaseModel):
     use: Use | None = None
     # Resource (class rules key: "rage", "focus_points") one use spends.
     resource: Annotated[str, Field(max_length=40)] = ""
+    # Its own uses (without a class resource): how many, and when they come back.
+    uses: Annotated[int, Field(ge=0, le=99)] = 0
+    uses_reset: Literal["short", "long", "none"] = "long"
     # Always on while the feature is on the sheet.
     passive: EffectDef | None = None
     extras: Annotated[list[FeatureExtra], Field(max_length=8)] = []
@@ -646,6 +649,8 @@ class Sheet(BaseModel):
     vulnerabilities: Annotated[list[Text], Field(max_length=20)] = []
     condition_immunities: Annotated[list[Text], Field(max_length=20)] = []
     features: Annotated[list[Feature], Field(max_length=150)] = []
+    # Features the GM gave the character (keys: homebrew `hb-…` or SRD), kept by normalize().
+    granted: Annotated[list[Key], Field(max_length=30)] = []
     # Free text (was `features` before version 2).
     notes: Annotated[str, Field(max_length=20_000)] = ""
     build: Build = Build()

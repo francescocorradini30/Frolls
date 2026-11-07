@@ -11,6 +11,7 @@ from typing import Any
 
 from app.i18n import L, Msg, damage_name, join, status_name
 from app.rules5e import editor_docs
+from app.rules5e.conditions import ConditionDef
 from app.rules5e.data import ABILITY_NAMES
 from app.rules5e.effects import EffectDef, LevelTable
 from app.rules5e.modifiers import Filter, Modifier, Trigger
@@ -560,6 +561,8 @@ def feature(d: FeatureDef) -> Lines:
     out: Lines = []
     if d.resource:
         out.append({"t": L("Each use spends {resource}", resource=d.resource), "d": 0})
+    elif d.uses:
+        out.append({"t": L("{n} own uses, back at {reset}", n=d.uses, reset=_value("reset", d.uses_reset)), "d": 0})
     if d.use:
         out += use(d.use)
     if d.passive:
@@ -622,8 +625,21 @@ def item(i: Item) -> Lines:
     return out
 
 
+def condition(d: ConditionDef) -> Lines:
+    out: Lines = []
+    if d.implies:
+        out.append({"t": L("Includes: {conditions}", conditions=_conditions(d.implies)), "d": 0})
+    out += [{"t": modifier(m), "d": 0} for m in d.modifiers]
+    if d.per_level:
+        out.append({"t": L("For each level:"), "d": 0})
+        out += [{"t": modifier(m), "d": 1} for m in d.per_level]
+    if not out:
+        out.append({"t": L("Nothing automatic: the GM decides"), "d": 0})
+    return out
+
+
 def describe(kind: str, data: dict[str, Any]) -> Lines:
-    """The summary of validated data of a kind (spell, effect, feature, item)."""
+    """The summary of validated data of a kind (spell, effect, feature, item, condition)."""
     if kind == "spell":
         return spell(SpellDef.model_validate(data))
     if kind == "effect":
@@ -632,4 +648,6 @@ def describe(kind: str, data: dict[str, Any]) -> Lines:
         return feature(FeatureDef.model_validate(data))
     if kind == "item":
         return item(Item.model_validate({**data, "id": "x"}))
+    if kind == "condition":
+        return condition(ConditionDef.model_validate({"key": "x", "name": "x", **data}))
     return []

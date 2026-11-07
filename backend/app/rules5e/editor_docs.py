@@ -47,6 +47,9 @@ LABELS: dict[str, str] = {
     "ends_if": "Ends if the bearer is",
     "extra_damage": "Extra damage",
     "extras": "Extra uses",
+    "implies": "Includes",
+    "uses": "Own uses",
+    "uses_reset": "Own uses come back",
     "filter": "Which rolls",
     "fly_at": "Fly Speed from level",
     "form": "Shape (Wild Shape)",
@@ -229,6 +232,11 @@ HELP: dict[str, str] = {
     "FeatureDef.resource": "Resource (class rules key: rage, focus_points) one use spends.",
     "FeatureDef.passive": "An effect always on while the feature is on the sheet.",
     "FeatureDef.extras": "More uses shown as features of their own (Monk's Focus: Flurry of Blows).",
+    "FeatureDef.uses": "Uses of its own, without a class resource: how many (0 = no limit).",
+    "FeatureDef.uses_reset": "When its own uses come back.",
+    "ConditionDef.implies": "Conditions it includes (Unconscious includes Incapacitated and Prone).",
+    "ConditionDef.modifiers": "What the condition does: the same blocks effects are made of.",
+    "ConditionDef.per_level": "Blocks multiplied by the level (Exhaustion: -2 to d20 tests per level).",
     # Items
     "Item.proficient": "Empty = from the class training.",
     "Item.use": "What using it does (a potion).",
@@ -393,6 +401,8 @@ VALUES: dict[str, str] = {
     "dawn": "Dawn",
     "short": "Short rest",
     "reset:long": "Long rest",
+    "uses_reset:long": "Long rest",
+    "uses_reset:none": "Only by hand",
 }
 
 

@@ -693,9 +693,9 @@ class CharLevelUp(_Msg):
     ] = {}
 
 
-HomebrewKind = Literal["item", "spell", "monster", "effect", "feature"]
+HomebrewKind = Literal["item", "spell", "monster", "effect", "feature", "condition"]
 # What the rules editor edits (monsters are edited as sheets).
-DefKind = Literal["item", "spell", "effect", "feature"]
+DefKind = Literal["item", "spell", "effect", "feature", "condition"]
 
 
 class HomebrewSave(_Msg):
@@ -746,6 +746,8 @@ class DefsCheck(_Msg):
     type: Literal["defs.check"]
     rid: Annotated[str, Field(max_length=36)] = ""
     kind: DefKind
+    # The entry's key, "" for a new one (a condition keeps its SRD key and name).
+    key: Annotated[str, Field(max_length=80)] = ""
     data: dict[str, Any]
 
 

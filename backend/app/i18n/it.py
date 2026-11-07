@@ -106,6 +106,7 @@ IT: dict[str, str] = {
     "not in the compendium": "non è nel compendio",
     "too many saved encounters": "troppi incontri salvati",
     "homebrew not found": "homebrew non trovato",
+    "only the SRD conditions can be edited": "si possono modificare solo le condizioni dell'SRD",
     "invalid data: {detail}": "dati non validi: {detail}",
     "too many homebrew entries": "troppe voci homebrew",
     "nothing to save": "niente da salvare",

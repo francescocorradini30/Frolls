@@ -395,10 +395,54 @@ def _feature_cards(
             cost=use.cost if use else "passive",
         )
 
-    first = card(key, fd.name or name, fd.use, fd.resource)
+    first = card(key, fd.name or name, fd.use, fd.resource or (OWN_USES + key if fd.uses else ""))
     first.passive = fd.passive
+    if key.startswith("hb-"):
+        # A new feature has no compendium text: the card carries it.
+        first.text = fd.text[:4000]
     extras = [card(f"{key}:{x.name}", x.name, x.use, x.resource) for x in fd.extras]
     return [first, *extras]
+
+
+# Source of the resource of a feature's own uses (`FeatureDef.uses`): this + the feature key.
+OWN_USES = "feature:"
+
+
+def feature_name(key: str) -> str | None:
+    """A feature's name in this game (None = no such feature)."""
+    data = defs.feature(key)
+    if data is not None:
+        return str(data.get("name") or "") or (compendium.features().get(key) or {}).get(
+            "name", "Feature"
+        )
+    f = compendium.features().get(key)
+    return f["name"] if f else None
+
+
+def _granted(sheet: Sheet) -> Sheet:
+    """The features the GM gave (`Sheet.granted`) as cards, and the resources of the features
+    with their own uses; the uses spent stay."""
+    cards: list[Feature] = []
+    for key in dict.fromkeys(sheet.granted):
+        name = feature_name(key)
+        if name is not None:
+            cards += _feature_cards(key, name, "granted", 0, feature_def(key))
+    features = [f for f in sheet.features if f.source != "granted"] + cards
+    used = {r.source: r.used for r in sheet.resources if r.source.startswith(OWN_USES)}
+    resources = [r for r in sheet.resources if not r.source.startswith(OWN_USES)]
+    for ref in dict.fromkeys(f.ref for f in features if f.ref and f.auto):
+        fd = feature_def(ref)
+        if not fd.uses:
+            continue
+        source = OWN_USES + ref
+        resources.append(
+            Resource(id=stable_id("r", source), name=(fd.name or feature_name(ref) or ref)[:120],
+                     max=fd.uses, used=min(fd.uses, used.get(source, 0)), reset=fd.uses_reset,
+                     source=source[:80])
+        )  # fmt: skip
+    if features == sheet.features and resources == sheet.resources:
+        return sheet
+    return sheet.model_copy(update={"features": features[:150], "resources": resources[:50]})
 
 
 def _auto_features(sheet: Sheet) -> list[Feature]:
@@ -621,12 +665,24 @@ def _built(sheet: Sheet) -> Sheet:
 
 
 def normalize(sheet: Sheet) -> Sheet:
+    # Uses spent of the features' own uses (the rebuild of a built sheet drops them).
+    own = [r for r in sheet.resources if r.source.startswith(OWN_USES)]
     if sheet.kind != "pc":
-        return sheet
+        return _granted(sheet)
     if sheet.form is not None:
         # Wild Shape: rebuilt from the character's own statistics, then the form again.
-        return forms.lay(_normalize(forms.restore(sheet)))
-    return _normalize(sheet)
+        return forms.lay(_with_own(_normalize(forms.restore(sheet)), own))
+    return _with_own(_normalize(sheet), own)
+
+
+def _with_own(sheet: Sheet, own: list[Resource]) -> Sheet:
+    """The granted features and own uses on a normalized sheet, `own` = the resources of own
+    uses before the rebuild."""
+    have = {r.source for r in sheet.resources}
+    lost = [r for r in own if r.source not in have]
+    if lost:
+        sheet = sheet.model_copy(update={"resources": [*sheet.resources, *lost][:50]})
+    return _granted(sheet)
 
 
 def _normalize(sheet: Sheet) -> Sheet:
