@@ -58,6 +58,7 @@ export const panels = {
   'prompt.reactHit': (p: { actor: string; target: string; action: string }) => `${p.actor} hits ${p.target} (${p.action})`,
   'prompt.reactDamaged': (p: { actor: string; target: string }) => `${p.actor} damages ${p.target}`,
   'prompt.reactCast': (p: { actor: string; action: string }) => `${p.actor} casts ${p.action}`,
+  'prompt.reactDisengage': (p: { actor: string }) => `${p.actor} takes the Disengage action`,
   'prompt.readied': (p: { name: string; trigger: string }) => `Readied: ${p.name} · when ${p.trigger}`,
   'prompt.initiative': 'Roll initiative',
   'prompt.surprised': (p: { name: string }) => `${p.name} · surprised (disadvantage)`,

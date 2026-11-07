@@ -226,6 +226,8 @@ def modifier(m: Modifier) -> Msg:
         text = L("A missed or saved cantrip still deals half damage")
     elif k == "dc_bonus":
         text = L("{value} to the spell save DC", value=value)
+    elif k == "ward":
+        text = L("No damage from these rolls")
     else:  # boost
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
@@ -408,6 +410,10 @@ def spell(s: SpellDef) -> Lines:
         add(L("Reaction when a creature within range damages the caster: cast at that creature"))
     elif s.on == "cast_near":
         add(L("Reaction when a creature within range casts a spell: on a failed save its spell is undone"))
+    if s.on == "hit_by" and any(
+        m.kind == "ward" for a in s.effects if a.to == "self" for m in a.effect.modifiers
+    ):
+        add(L("Also a reaction when a spell it stops damages the caster"))
     if s.attack:
         add(L("Spell attack roll"))
     if s.save:
@@ -532,6 +538,10 @@ def use(u: Use, depth: int = 0) -> Lines:
             add(L("Highest CR by {of} level: {list}", of=f.of, list=crs), 1)
     elif k == "ac":
         add(L("Adds {formula} to the user's AC against the attack that hit it", formula=formula))
+    elif k == "disadvantage":
+        add(L("The attack roll is rolled again with Disadvantage: the lower die counts"))
+    elif k == "strike":
+        add(L("An opportunity attack against that creature, with the user's melee attack"))
     else:  # unshape
         add(L("Back to the user's own form"))
     if u.save and k in ("save", "effect", "damage"):

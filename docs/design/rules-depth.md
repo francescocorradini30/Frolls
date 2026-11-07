@@ -320,6 +320,35 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   card-level ⟲ buttons and "Countered by" in `CombatCard`, `store.startReady` (⚑ menu
   "Ready": `ui.choose` the attack or spell, the slot, `ui.ask` the trigger),
   `store.releaseReady` ("⏳ Use readied" in the action bar, targeting with `readied`).
+- **Stage 7c (v0.10.0)**: reactions to other creatures' actions; stage 7 closed. `Use.on`
+  "attacked_near" with `Use.kind` "disadvantage" (Protection-like: an enemy hits a creature
+  other than the bearer within `range_ft`, 5 ft by default, of the bearer; the attack roll
+  is made again with Disadvantage and the lower die counts, an attack rolled with Advantage
+  becomes a straight roll (its first die), one already at Disadvantage does not change; a
+  hit that now misses gives its damage back, a critical hit that no longer is one deals its
+  damage rolled again from the plain parts: attack rows of critical hits keep `plain`,
+  `crit_on`, `auto_crit`, from `AttackResult.crit_on/auto_crit` and `hit_parts`). `Use.kind`
+  "strike" with `on` "ally_hit" (an enemy within `range_ft`, the bearer's reach by default,
+  hits someone else: offered on that hit's row with `at`) or "disengage" (an enemy within
+  that distance takes Disengage: card-level option on its Disengage card,
+  `_disengage_options`): `_reaction_attack` in `server/reactions.py` makes the bearer's
+  longest-reach melee attack at the creature with its reaction, on a card of its own; the
+  feature's `targets` effects go on the creature if it hits (Halt). `_near_hit_options` now
+  serves `hit_near`, `attacked_near`, `ally_hit` (`NEAR_HIT`). Shield against Magic Missile:
+  modifier kind `ward` (no damage from the rolls of its filter, the filter sees the damaging
+  spell; Shield's preset and spells.json copy have it for Magic Missile); `Capture.spell`
+  (set by `_cast`, by `_roll_pending` and `apply_row` from `card.spell`) lets `_hurt` stop
+  warded damage and offer `_ward_options` (spells `on` "hit_by" whose own effects ward the
+  damaging spell, option `ward`: `_ward_spell` gives the damage back). Spells without an
+  attack roll or a save now hurt their targets (Magic Missile: darts beyond the creatures
+  picked go round them again; importer `upcast_targets` 1). Legendary Resistance against
+  Counterspell: a failed counter save of a caster with LR left gets `lr` on the counter row
+  and `counters` on the counter card; `combat.legendary_resistance` on it runs
+  `_resist_counter` (the counterspell's event merged out, its slot and reaction spent again,
+  `lr_used` + 1; `countered.resisted` = that seq, `_countered` and the client's
+  `isCountered` honour it unless it is undone). Client: Disengage text in the prompt tray;
+  pending saves of a countered card no longer show. e2e: the Ready step re-centres the view
+  (the camera follows the turn), the area spell waits for the goblins' damage.
 
 ## Stages
 
@@ -332,19 +361,15 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
-| 7 | Reactions and triggers (7a hit and damage reactions ✅; 7b Counterspell, Ready ✅; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
+| 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 7c (Protection and Sentinel blocks)
+## Next: stage 8 (zones)
 
-Stages 7a and 7b done (see Done). 7c: reactions triggered by other events as data, for
-homebrew features (neither is SRD, so only the blocks, tested with homebrew): `Use.on`
-"attacked_near" with kind "disadvantage" (Protection-like: an enemy within 5 ft attacks an
-ally; the attack roll is rolled again with Disadvantage, keeping the lower, and a hit that
-now misses gives its damage back), an opportunity attack when an enemy within reach hits
-someone else or takes Disengage (Sentinel-like: `Use.on` "ally_hit" / "disengage" offering
-the bearer's attack with the reaction). Also: Legendary Resistance against Counterspell's
-save, Shield against Magic Missile.
+Stage 7 done (see Done). Stage 8: persistent areas (Spirit Guardians, Moonbeam, Cloud of
+Daggers, Web…) as map objects tied to an effect: triggers on entering and at the start or
+end of a turn inside, areas that follow the caster, every creature in the area as a target,
+the zone gone when the effect or concentration ends. Plan in detail when the owner says go.

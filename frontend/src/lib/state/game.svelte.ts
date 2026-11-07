@@ -1347,7 +1347,10 @@ export class GameStore {
 
   /** Countered by a reaction (Counterspell) that wasn't undone since. */
   isCountered(card: CombatCard): boolean {
-    return !!card.countered && !card.undone_seqs.includes(card.countered.seq)
+    const c = card.countered
+    if (!c || card.undone_seqs.includes(c.seq)) return false
+    // Legendary Resistance against it, unless that was undone.
+    return !c.resisted || card.undone_seqs.includes(c.resisted)
   }
 
   useReaction(cardId: number, row: CardRow | null, index: number, option: CardOption, slot?: number): void {
@@ -1369,7 +1372,7 @@ export class GameStore {
     const out: { msg: ChatMessage; row: CardRow }[] = []
     for (const msg of this.chat) {
       const card = msg.roll?.card
-      if (!card || card.undone_by) continue
+      if (!card || card.undone_by || this.isCountered(card)) continue
       for (const row of card.rows) {
         if (row.outcome !== 'pending' || !row.token_id) continue
         const o = this.objects.get(row.token_id)

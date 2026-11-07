@@ -653,8 +653,9 @@ class ActionsMixin(ServerBase):
         return out
 
     def _near_hit_options(self, actor: MapObject, target: MapObject) -> list[dict[str, Any]]:
-        """Reactions of other creatures to an enemy's hit within their range (Cutting
-        Words)."""
+        """Reactions of other creatures to an enemy's hit: within their range of the attacker
+        (Cutting Words), near the creature hit (Protection), or within reach of the attacker
+        (Sentinel: an opportunity attack at it)."""
         out: list[dict[str, Any]] = []
         side: str | None = None
         for o in self.objects.values():
@@ -663,7 +664,7 @@ class ActionsMixin(ServerBase):
             character = self.characters.get(o.props.get("represents") or "")
             raw = (character.sheet or {}) if character else {}
             if not any(
-                (f.get("use") or {}).get("on") == "hit_near" for f in raw.get("features") or []
+                (f.get("use") or {}).get("on") in NEAR_HIT for f in raw.get("features") or []
             ):
                 continue
             side = side or self.disposition(actor)
@@ -672,14 +673,27 @@ class ActionsMixin(ServerBase):
             if self._cant(o, "reactions") or self._reaction_used(o):
                 continue
             sheet = self._sheet_for_token(o)
-            gap = geometry.distance_ft(self._box(o), self._box(actor), self._cell(actor))
-            for f in sheet.features if sheet else []:
+            if sheet is None:
+                continue
+            cell = self._cell(actor)
+            gap = geometry.distance_ft(self._box(o), self._box(actor), cell)
+            near = geometry.distance_ft(self._box(o), self._box(target), cell)
+            for f in sheet.features:
                 u = f.use
-                if u is None or u.on != "hit_near" or not self._has_uses(sheet, f):  # type: ignore[arg-type]
+                if u is None or u.on not in NEAR_HIT or not self._has_uses(sheet, f):
                     continue
-                if u.range_ft is not None and gap > u.range_ft:
+                if u.on == "hit_near" and u.range_ft is not None and gap > u.range_ft:
                     continue
-                out.append({"id": f.id, "name": f.name, "by": o.id, "cost": u.cost})
+                if u.on == "attacked_near" and near > (u.range_ft or 5):
+                    continue
+                option = {"id": f.id, "name": f.name, "by": o.id, "cost": u.cost, "on": u.on}
+                if u.on == "ally_hit":
+                    melee = _melee(sheet)
+                    reach = u.range_ft or max((a.reach or 5 for a in melee), default=0)
+                    if not melee or gap > reach:
+                        continue
+                    option["at"] = actor.id
+                out.append(option)
         return out
 
     # --- Standard actions ------------------------------------------------------------
@@ -757,6 +771,11 @@ class ActionsMixin(ServerBase):
         card = self._new_card(player, actor, "standard", label, rows, msg.hidden)
         card["notes"] = self.capture.fold
         self.capture.fold = None
+        if what == "disengage" and not msg.hidden:
+            # Sentinel: enemies within reach may still strike.
+            options = self._disengage_options(actor)
+            if options:
+                card["options"] = options
         if cost == "bonus":
             card["notes"] = [*card["notes"], L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
@@ -1175,6 +1194,10 @@ class ActionsMixin(ServerBase):
         """GM: a monster that failed its save uses Legendary Resistance and succeeds: the
         effect goes, damage becomes half (if the save halves it). Part of the card's undo."""
         self._require_gm(conn)
+        if (await self._load_card(msg.card_id)).roll["card"].get("counters"):
+            # Against Counterspell: the spell comes back.
+            await self._resist_counter(msg.card_id, msg.target_id)
+            return
         row, roll, card, rows, r, target = await self._failed_save_row(msg.card_id, msg.target_id)
         if not self._legendary_resistance_left(target):
             raise GameError("no Legendary Resistance left")
@@ -1223,9 +1246,14 @@ class ActionsMixin(ServerBase):
         player = conn.player
         assert player is not None
         whole = (await self._load_card(msg.card_id)).roll["card"]
-        if any(o["id"] == msg.feature_id for o in whole.get("options") or []):
-            # A reaction to the whole card (Counterspell).
-            await self._counter_option(conn, msg)
+        on_card = next((o for o in whole.get("options") or [] if o["id"] == msg.feature_id), None)
+        if on_card is not None:
+            # A reaction to the whole card: Counterspell, or an opportunity attack at a
+            # creature that takes Disengage (Sentinel).
+            if on_card.get("on") == "disengage":
+                await self._reaction_attack(conn, msg)
+            else:
+                await self._counter_option(conn, msg)
             return
         self._check_live(whole)
         card_rows = whole["rows"]
@@ -1236,6 +1264,12 @@ class ActionsMixin(ServerBase):
         chosen = next((o for o in first.get("options") or [] if o["id"] == msg.feature_id), {})
         if chosen.get("on") == "damaged":
             await self._damaged_option(conn, msg)
+            return
+        if chosen.get("on") == "ally_hit":
+            await self._reaction_attack(conn, msg)
+            return
+        if chosen.get("ward"):
+            await self._hit_option(player, msg)
             return
         if first.get("outcome") in ("hit", "critical hit"):
             await self._hit_option(player, msg)
@@ -1357,6 +1391,8 @@ class ActionsMixin(ServerBase):
             elif use.kind == "ac":
                 bonus = int(_roll(_use_formula(use.formula, sheet, use.vars) or "0")["total"])
                 note = await self._recheck_hit(target, r, bonus, feature.name, summary)
+            elif use.kind == "disadvantage":
+                note = await self._impose_disadvantage(target, r, roll, feature.name, summary)
             elif use.kind == "save" and use.save:
                 note = await self._option_save(user, target, r, feature, sheet, roll)
             else:
@@ -1581,6 +1617,68 @@ class ActionsMixin(ServerBase):
         r.pop("before", None)
         return L("{source}: AC {ac}, the attack misses", source=source, ac=ac)
 
+    async def _impose_disadvantage(
+        self, target: MapObject, r: dict[str, Any], roll: dict[str, Any], source: str, summary: str
+    ) -> str:
+        """A hit's attack roll made again with Disadvantage (Protection): the lower die
+        counts. Rolled with Advantage, the two cancel out (the first die counts); already
+        with Disadvantage, nothing changes. A hit that now misses gives its damage back; a
+        critical hit that no longer is one deals its damage rolled again without doubling."""
+        inline = roll.get("inline") or []
+        index = r.get("d20")
+        d20 = inline[index] if isinstance(index, int) and index < len(inline) else None
+        term = next((t for t in (d20 or {}).get("terms", []) if t.get("sides") == 20), None)
+        natural = int(r.get("natural") or 0)
+        if term is None or not natural:
+            raise GameError("this attack roll can't be made again")
+        dice = [int(d["value"]) for d in term.get("dice") or []]
+        if len(dice) >= 2 and natural == min(dice) < max(dice):
+            return L("{source}: already rolled with Disadvantage", source=source)
+        if len(dice) >= 2:
+            low = dice[0]
+        else:
+            again = _roll("1d20")
+            roll["inline"] = [*inline, again]
+            low = min(natural, int(again["total"]))
+        total = int(r.get("total") or 0) - natural + low
+        r["natural"], r["total"] = low, total
+        ac = int(r.get("ac") or 0)
+        crit = r.get("outcome") == "critical hit"
+        still = L("{source}: rolled again, {total}: the attack still hits", source=source,
+                  total=total)  # fmt: skip
+        if crit and low >= int(r.get("crit_on") or 20):
+            return still
+        if crit and r.get("auto_crit") and low != 1 and total >= ac:
+            return still
+        if low == 1 or total < ac:
+            r["outcome"] = "critical miss" if low == 1 else "miss"
+            if "pending_apply" in r:
+                r.pop("pending_apply")
+                r.pop("proposed", None)
+                r["damage"] = []
+            else:
+                r["damage"] = []
+                await self._deal_again(target, r, summary)
+            r.pop("options", None)
+            r.pop("before", None)
+            return L("{source}: rolled again, {total}: the attack misses", source=source,
+                     total=total)  # fmt: skip
+        if crit:
+            # No longer a critical hit: the damage without the doubled dice.
+            r["outcome"] = "hit"
+            plain = [(str(f), str(t)) for f, t in r.get("plain") or []]
+            parts = resolve.roll_parts(plain, False, "double", _roll)  # type: ignore[arg-type]
+            start = len(roll.get("inline") or [])
+            roll["inline"] = [*(roll.get("inline") or []), *(d.roll for d in parts)]
+            r["damage"] = [
+                {"roll": start + i, "formula": d.formula, "type": d.type, "total": d.total}
+                for i, d in enumerate(parts)
+            ]
+            await self._deal_again(target, r, summary)
+            return L("{source}: rolled again, {total}: a hit, no longer critical", source=source,
+                     total=total)  # fmt: skip
+        return still
+
     async def _ward_spell(
         self,
         player: Player,
@@ -1628,8 +1726,18 @@ class ActionsMixin(ServerBase):
             for e in self._made(spell.effects, "self", user, spell.concentration, dc, levels):
                 await self._add_effect(effects5e.Effect.model_validate(e), [user], user)
             user = self.objects[user.id]
-            gained = (resolve.target_ac(self._combatant(user), 0) or 0) - ac_before
-            note = await self._recheck_hit(user, r, gained, spell.name, summary)
+            if option.get("ward"):
+                # Shield against Magic Missile: the damage of the spell is given back.
+                shown = r.get("damage")
+                r["damage"] = []
+                await self._deal_again(user, r, summary)
+                r["damage"] = shown
+                r.pop("options", None)
+                r.pop("before", None)
+                note = L("{spell}: no damage", spell=spell.name)
+            else:
+                gained = (resolve.target_ac(self._combatant(user), 0) or 0) - ac_before
+                note = await self._recheck_hit(user, r, gained, spell.name, summary)
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1
         self._used_option(r, option["id"], option["by"], "reaction")
@@ -1776,6 +1884,7 @@ class ActionsMixin(ServerBase):
             cap.card_ids.append(row.id)
             cap.fold = []
             cap.dealer = card.get("actor_id")
+            cap.spell = card.get("spell")
             for r in todo:
                 target = self.objects.get(r["token_id"])
                 if target is None:
@@ -1873,6 +1982,9 @@ class ActionsMixin(ServerBase):
             if p_.formula.strip() and not p_.vs
         ]
         info = self._spell_info(spell)
+        card["spell"] = {k: info[k] for k in ("spell", "spell_level", "school")}
+        if self.capture is not None:
+            self.capture.spell = card["spell"]
         mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
         dc = sheet5e.spell_dc(sheet) or 10
         raised, why = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
@@ -1990,6 +2102,19 @@ class ActionsMixin(ServerBase):
                     "notes": out.notes,
                 }
                 self._row_health(caster, row)
+                card["rows"].append(row)
+        elif damage and targets:
+            # No attack roll, no save: each target takes it; with fewer creatures than the
+            # spell has targets (Magic Missile's darts), the rest go round them again.
+            hits = dict.fromkeys((t.id for t in targets), 0)
+            for i in range(max(limit, len(hits))):
+                hits[list(hits)[i % len(hits)]] += 1
+            for t in {t.id: t for t in targets}.values():
+                row = self._rolled_row(inline, parts * hits[t.id], meta)
+                row.update(token_id=t.id, name=t.props.get("name") or "Token",
+                           monster=self._is_monster(t), outcome="hit")  # fmt: skip
+                await self._hurt(t, row, [(d["total"], d["type"]) for d in row["damage"]],
+                                 False, False)  # fmt: skip
                 card["rows"].append(row)
         elif damage:
             card["rows"].append(self._rolled_row(inline, parts, meta))
@@ -2409,6 +2534,14 @@ class ActionsMixin(ServerBase):
     ) -> None:
         """Damage parts to a target, with its defenses, concentration and death; fills the
         card row. With results applied by the GM (or by hand), only remembered on the row."""
+        spell = self.capture.spell if self.capture else None
+        if spell and parts:
+            stops = mods5e.ward(
+                effects5e.sourced(self._modded(target)), mods5e.Roll("damage", **spell)
+            )
+            if stops:
+                parts = []
+                row["notes"] = [*row.get("notes", []), L("{source}: no damage", source=stops)]
         if self.option_or("auto_apply", "auto") != "auto" and not row.get("applying"):
             row["pending_apply"] = {
                 "parts": [list(x) for x in parts],
@@ -2421,6 +2554,7 @@ class ActionsMixin(ServerBase):
             row["proposed"] = preview.taken
             return
         health, defenses = self._health(target)
+        before = self._before(target)
         out = damage5e.apply_parts(health, parts, defenses, half, critical)
         name = target.props.get("name") or "Token"
         await self._write_health(target, out, f'damage to "{name}"')
@@ -2443,10 +2577,38 @@ class ActionsMixin(ServerBase):
             ]
             if new:
                 row["options"] = [*row.get("options", []), *new]
+        wards = self._ward_options(self.objects[target.id]) if out.taken and spell else []
+        if wards:
+            # Shield against Magic Missile: the damage can still be given back.
+            row["options"] = [*row.get("options", []), *wards]
+            row.setdefault("before", before)
         was = bool(target.props.get("concentrating"))
         await self._concentration_save(self.objects[target.id], out.taken)
         if was:
             row["conc"] = "kept" if self.objects[target.id].props.get("concentrating") else "lost"
+
+    def _ward_options(self, target: MapObject) -> list[dict[str, Any]]:
+        """Spells with `on` "hit_by" whose effects on the caster stop the damage of the spell
+        being dealt (Shield against Magic Missile), with the reaction free and slots left."""
+        spell = self.capture.spell if self.capture else None
+        sheet = self._sheet_for_token(target)
+        if not spell or sheet is None or not self._can_react(target) or self._cant(target, "cast"):
+            return []
+        roll = mods5e.Roll("damage", **spell)
+        out = []
+        for sp in sheet.spells:
+            if sp.on != "hit_by" or not sp.prepared:
+                continue
+            mods = [m for a in sp.effects if a.to == "self" for m in a.effect.modifiers]
+            if not any(m.kind == "ward" and m.filter.matches(roll) for m in mods):
+                continue
+            slots = self._free_slots(sheet, sp.level) if sp.level else [0]
+            if slots:
+                out.append(
+                    {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
+                     "slots": slots, "on": "hit_by", "ward": True}
+                )  # fmt: skip
+        return out
 
     async def _on_kill(self, target: MapObject) -> None:
         """An enemy dropped to 0 hit points: triggers "kill" of whoever dealt the damage
@@ -2493,6 +2655,7 @@ class ActionsMixin(ServerBase):
             cap.card_ids.append(row.id)
             cap.fold = []
             cap.dealer = card.get("actor_id")
+            cap.spell = card.get("spell")
             for r in targets:
                 obj = self.objects.get(r["token_id"] or "")
                 pending = r.pop("pending_apply")
@@ -2654,7 +2817,13 @@ class ActionsMixin(ServerBase):
                 for d in result.damage
             ],
             "distance": result.distance_ft,
-        }
+            **(
+                {"plain": [list(x) for x in result.hit_parts], "crit_on": result.crit_on,
+                 "auto_crit": result.auto_crit}
+                if result.critical
+                else {}
+            ),
+        }  # fmt: skip
 
     def _untargeted_row(self, sheet: Sheet, attack: Attack, roll: resolve.Roller) -> dict[str, Any]:
         test = rolls5e.d20_test("attack")
@@ -2865,6 +3034,15 @@ class ActionsMixin(ServerBase):
             card["seqs"] = [*card.get("seqs", []), seq]
         roll["inline"], roll["card"] = inline, card
         await self._save_card(row, roll)
+
+
+# Reactions of other creatures offered on an enemy's hit.
+NEAR_HIT = ("hit_near", "attacked_near", "ally_hit")
+
+
+def _melee(sheet: Sheet) -> list[Attack]:
+    """The sheet's melee attacks, for opportunity attacks."""
+    return [a for a in sheet.attacks if a.kind == "attack" and a.melee]
 
 
 STANDARD = {

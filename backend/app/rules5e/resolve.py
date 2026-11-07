@@ -87,6 +87,10 @@ class AttackResult:
     # On a miss: the damage parts a hit would have rolled, for a miss turned into a hit
     # (Bardic Inspiration).
     hit_parts: list[tuple[str, str]] = field(default_factory=list)
+    # Critical hits: the lowest natural roll that is one, and whether the target's state made
+    # it one (Paralyzed), for a roll made again (Protection).
+    crit_on: int = 20
+    auto_crit: bool = False
 
     @property
     def hit(self) -> bool:
@@ -186,6 +190,7 @@ def attack(
     ac = target_ac(target, ctx.cover)
 
     crit_on = mods5e.crit_range(sheet.crit_range, effects5e.sourced(actor.effects), roll_)
+    auto_crit = False
     if natural is not None and natural >= crit_on:
         outcome = "critical hit"
     elif natural == 1:
@@ -195,6 +200,7 @@ def attack(
     elif total >= ac:
         auto = rolls5e.auto_crit(target.conditions, effects5e.sourced(target.effects), roll_)
         outcome = "critical hit" if auto else "hit"
+        auto_crit = bool(auto)
         if auto:
             reasons.append(crit_reason(auto))
     else:
@@ -222,13 +228,15 @@ def attack(
             if outcome != "miss":
                 reasons += [why for _, _, why, _ in extra]
             once = [name for _, _, _, name in extra if name]
+        if outcome in ("miss", "critical hit"):
+            hit_parts = parts
         if outcome == "miss":
-            hit_parts, once = parts, []
+            once = []
         else:
             damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance, once,
-        sorted(roll_.attack), hit_parts,
+        sorted(roll_.attack), hit_parts, crit_on, auto_crit,
     )  # fmt: skip
 
 

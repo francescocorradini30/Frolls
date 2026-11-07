@@ -1404,7 +1404,11 @@ check('Counterspell from the tray: a card of its own, the first spell countered 
 // Ready: in combat the player readies the Battleaxe from the ⚑ menu, then uses it out of turn.
 await gm.evaluate(() => window.__store.send({ type: 'combat.initiative', token_ids: ['ab-h', 'ab-g'] }))
 await pl.waitForFunction(() => window.__store.game?.turn_order.some((e) => e.object_id === 'ab-h'), null, { timeout: 3000 })
-await pl.mouse.click(heroAt.x, heroAt.y)
+// The view may follow whoever's turn it is: look at the two again.
+await pl.evaluate(() => window.__engine.centerOn(1540, 1645))
+const heroNow = await toClient(pl, 1505, 1645)
+const gobNow = await toClient(pl, 1575, 1645)
+await pl.mouse.click(heroNow.x, heroNow.y)
 await pl.getByRole('button', { name: /Actions ▾/ }).click()
 await pl.locator('.pop .spell', { hasText: 'Ready' }).click({ timeout: 3000 }).catch(() => {})
 await pl.getByTestId('choice-attack:axe').click({ timeout: 3000 }).catch(() => {})
@@ -1414,7 +1418,7 @@ const readied = await pl.waitForFunction(() => window.__store.game?.turn_order.f
 check('Ready from the ⚑ menu: the attack is held with its trigger', readied)
 await pl.getByRole('button', { name: /Use readied: Battleaxe/ }).click({ timeout: 3000 }).catch(() => {})
 await pl.waitForFunction(() => window.__store.targeting?.readied, null, { timeout: 3000 }).catch(() => {})
-await pl.mouse.click(gobAt.x, gobAt.y)
+await pl.mouse.click(gobNow.x, gobNow.y)
 const released = await gm.waitForFunction(() => {
   const e = window.__store.game?.turn_order.find((x) => x.object_id === 'ab-h')
   return !e?.ready && !!e?.used?.reaction
@@ -1422,6 +1426,27 @@ const released = await gm.waitForFunction(() => {
 check('…released with the reaction at the goblin', released)
 await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
 await gm.waitForFunction(() => !(window.__store.game?.settings.round > 0), null, { timeout: 3000 }).catch(() => {})
+// Sentinel-like homebrew feature: the goblin takes Disengage next to Bree; her player strikes
+// it from the prompt tray, and it is halted.
+await gm.evaluate(() => {
+  const s = window.__store
+  const sheet = JSON.parse(JSON.stringify(s.character('ab-hero').sheet))
+  sheet.features.push({ id: 'sent', name: 'Sentinel', cost: 'reaction',
+    use: { kind: 'strike', cost: 'reaction', on: 'disengage',
+      effects: [{ to: 'targets', effect: { name: 'Halted', rounds: 1, modifiers: [{ kind: 'speed_set', value: 0 }] } }] } })
+  s.updateCharacter('ab-hero', { sheet })
+})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.features.some((f) => f.id === 'sent'), null, { timeout: 3000 }).catch(() => {})
+await gm.evaluate(() => window.__store.act('ab-g', { kind: 'standard', id: 'disengage' }, []))
+const sentinelPrompt = pl.locator('.tray .prompt', { hasText: 'Disengage' })
+check('Disengage next to a Sentinel-like feature: the prompt tray offers the strike', await sentinelPrompt.getByRole('button', { name: /Sentinel/ }).waitFor({ timeout: 4000 }).then(() => true, () => false))
+await sentinelPrompt.getByRole('button', { name: /Sentinel/ }).click({ timeout: 4000 }).catch(() => {})
+const struck = await gm.waitForFunction(() => {
+  const card = window.__store.chat.findLast((m) => m.roll?.card?.actor_id === 'ab-h')?.roll.card
+  const disengage = window.__store.chat.findLast((m) => m.roll?.card?.actor_id === 'ab-g')?.roll.card
+  return !!card && card.rows[0]?.token_id === 'ab-g' && !disengage?.options?.length
+}, null, { timeout: 4000 }).then(() => true, () => false)
+check('…an opportunity attack card of its own at the goblin', struck)
 await gm.evaluate(() => window.__store.deleteObjects(['ab-h', 'ab-g']))
 
 
@@ -1463,7 +1488,7 @@ await gm.keyboard.press('Enter')
 const prompt = pl.locator('.tray .prompt')
 await prompt.first().waitFor({ timeout: 4000 }).catch(() => {})
 check('the player gets a saving throw prompt', (await prompt.count()) === 1 && (await prompt.first().textContent())?.includes('DEX save'))
-const gobsHurt = await gm.evaluate(() => ['ar-g1', 'ar-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80))
+const gobsHurt = await gm.waitForFunction(() => ['ar-g1', 'ar-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80), null, { timeout: 3000 }).then(() => true, () => false)
 check('the goblins saved at once and took the damage', gobsHurt)
 check('the player has not been hurt yet', await gm.evaluate(() => window.__store.character('ar-pc')?.sheet?.hp.current === 60))
 await pl.screenshot({ path: `${OUT}/pl-save-prompt.png` })

@@ -299,7 +299,7 @@ export interface CombatCard {
   /** Reactions to the whole card: Counterspell ("cast_near", by `by` at the caster `at`). */
   options?: CardOption[]
   /** Countered by a reaction; inactive once its `seq` is undone. */
-  countered?: { by: string; seq: number } | null
+  countered?: { by: string; seq: number; resisted?: number } | null
 }
 
 export interface CardOption {
@@ -308,7 +308,9 @@ export interface CardOption {
   by?: string
   cost?: string
   slots?: number[]
-  on?: 'hit_by' | 'damaged' | 'cast_near'
+  on?: 'hit_by' | 'damaged' | 'cast_near' | 'hit_near' | 'attacked_near' | 'ally_hit' | 'disengage'
+  /** A Shield-like spell that stops the damage of the spell that hit. */
+  ward?: boolean
   at?: string
 }
 
@@ -550,6 +552,7 @@ export interface Modifier {
     | 'potent'
     | 'dc_bonus'
     | 'boost'
+    | 'ward'
   /** Empty lists match any roll; every attack tag must match. */
   filter: {
     rolls: ('attack' | 'check' | 'save' | 'initiative' | 'damage' | 'heal')[]
@@ -755,6 +758,9 @@ export interface SheetUse {
     | 'metamagic'
     | 'shape'
     | 'unshape'
+    | 'ac'
+    | 'disadvantage'
+    | 'strike'
   formula: string
   /** Numbers by level for `{name}` in the formula. */
   vars?: Record<string, LevelTable>
@@ -770,7 +776,7 @@ export interface SheetUse {
   /** Offered on a combat card instead of the action bar: save_failed (Indomitable), miss
    *  (Peerless Skill), hit_by (Uncanny Dodge), hit (Stunning Strike), hit_near (Cutting
    *  Words); cast: picked when casting a spell (Metamagic). */
-  on?: '' | 'save_failed' | 'miss' | 'hit_by' | 'hit' | 'hit_near' | 'cast'
+  on?: '' | 'save_failed' | 'miss' | 'hit_by' | 'hit' | 'hit_near' | 'cast' | 'damaged' | 'attacked_near' | 'ally_hit' | 'disengage'
   range_ft?: number | null
   grants?: Partial<Record<'action' | 'bonus_action' | 'reaction', number>>
   dc_ability?: AbilityKey | null

@@ -76,7 +76,9 @@
         <div class="what">
           <strong>{t('prompt.reaction', { name: who })}</strong>
           <span class="muted">{!row
-            ? t('prompt.reactCast', { actor: card?.actor_name ?? '', action: card?.action ?? '' })
+            ? option.on === 'disengage'
+              ? t('prompt.reactDisengage', { actor: card?.actor_name ?? '' })
+              : t('prompt.reactCast', { actor: card?.actor_name ?? '', action: card?.action ?? '' })
             : option.on === 'damaged'
               ? t('prompt.reactDamaged', { actor: card?.actor_name ?? '', target: row.name })
               : t('prompt.reactHit', { actor: card?.actor_name ?? '', target: row.name, action: row.attack ?? card?.action ?? '' })}</span>

@@ -389,11 +389,14 @@ class Use(BaseModel):
     # into a creature the user picks among those `forms` allows (Wild Shape), with `formula`
     # temporary hit points and the `effects` on the user (the one marked `form` ends it);
     # unshape: back to the user's own form. ac: + `formula` to the user's AC against the
-    # attack that hit it, which may then miss (a monster's Parry).
+    # attack that hit it, which may then miss (a monster's Parry). disadvantage: the attack
+    # roll that hit is rolled again with Disadvantage, the lower die counts (Protection).
+    # strike: an opportunity attack with the user's melee attack against the creature, its
+    # `effects` on that creature if it hits (Sentinel: Halt).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
         "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
-        "shape", "unshape", "ac",
+        "shape", "unshape", "ac", "disadvantage", "strike",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -413,8 +416,15 @@ class Use(BaseModel):
     # save_failed: a save the bearer failed; miss: an attack roll of the bearer that missed;
     # hit_by: an attack that hits the bearer; hit: the bearer's own hit; hit_near: an
     # enemy within `range_ft` of the bearer hits (Cutting Words); cast: casting a spell;
-    # damaged: a creature within `range_ft` damages the bearer (used at that creature).
-    on: Literal["", "save_failed", "miss", "hit_by", "hit", "hit_near", "cast", "damaged"] = ""
+    # damaged: a creature within `range_ft` damages the bearer (used at that creature);
+    # attacked_near: an enemy hits a creature other than the bearer within `range_ft` (5 ft
+    # if unset) of the bearer (Protection); ally_hit: an enemy within `range_ft` (the
+    # bearer's reach if unset) hits a creature other than the bearer; disengage: an enemy
+    # within that distance takes the Disengage action (Sentinel: used at that creature).
+    on: Literal[
+        "", "save_failed", "miss", "hit_by", "hit", "hit_near", "cast", "damaged",
+        "attacked_near", "ally_hit", "disengage",
+    ] = ""  # fmt: skip
     range_ft: Feet | None = None
     grants: dict[
         Literal["action", "bonus_action", "reaction"], Annotated[int, Field(ge=1, le=3)]

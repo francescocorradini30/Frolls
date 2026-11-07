@@ -60,6 +60,7 @@ export const panels: typeof en = {
   'prompt.reactHit': (p) => `${p.actor} colpisce ${p.target} (${p.action})`,
   'prompt.reactDamaged': (p) => `${p.actor} ferisce ${p.target}`,
   'prompt.reactCast': (p) => `${p.actor} lancia ${p.action}`,
+  'prompt.reactDisengage': (p) => `${p.actor} usa l'azione Disimpegno`,
   'prompt.readied': (p) => `Preparato: ${p.name} · quando ${p.trigger}`,
   'prompt.initiative': "Tira l'iniziativa",
   'prompt.surprised': (p) => `${p.name} · sorpreso (svantaggio)`,

@@ -236,4 +236,5 @@ IT: dict[str, str] = {
     "{name} is not in the turn order": "{name} non è nell'ordine di iniziativa",
     "{name} has nothing readied": "{name} non ha niente di preparato",
     "the readied spell was lost: concentration ended": "l'incantesimo preparato è perso: la concentrazione è finita",
+    "this attack roll can't be made again": "questo tiro per colpire non si può ripetere",
 }

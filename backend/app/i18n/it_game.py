@@ -357,4 +357,11 @@ IT_GAME: dict[str, str] = {
     "{name}, when: {trigger}": "{name}, quando: {trigger}",
     "held with concentration until the start of the next turn": "trattenuto con la concentrazione fino all'inizio del turno successivo",
     "the readied spell is lost": "l'incantesimo preparato è perso",
+    "{source}: already rolled with Disadvantage": "{source}: già tirato con svantaggio",
+    "{source}: rolled again, {total}: the attack still hits": "{source}: ritirato, {total}: l'attacco colpisce ancora",
+    "{source}: rolled again, {total}: the attack misses": "{source}: ritirato, {total}: l'attacco manca",
+    "{source}: rolled again, {total}: a hit, no longer critical": "{source}: ritirato, {total}: colpisce, ma non è più critico",
+    "{spell}: no damage": "{spell}: nessun danno",
+    "{source}: no damage": "{source}: nessun danno",
+    "{name} uses Legendary Resistance: the spell goes on": "{name} usa la Resistenza leggendaria: l'incantesimo resta",
 }

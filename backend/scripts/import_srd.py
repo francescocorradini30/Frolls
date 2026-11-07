@@ -94,6 +94,8 @@ SPELL_FIXES: dict[str, dict] = {
     "Shield": {"on": "hit_by"},
     "Hellish Rebuke": {"on": "damaged", "targets": 1},
     "Counterspell": {"on": "cast_near", "targets": 1},
+    # One more dart per slot level above 1 (each dart = one target pick).
+    "Magic Missile": {"upcast_targets": 1},
     "Hunter's Mark": {
         "attack": False, "damage": "", "damage_type": "",
         "effects": [{"to": "targets", "effect": {

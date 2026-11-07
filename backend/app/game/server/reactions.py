@@ -1,11 +1,19 @@
-"""GameServer handlers: reactions to a whole action (stage 7b).
+"""GameServer handlers: reactions to a whole action (stages 7b, 7c).
 
 Counterspell: a spell card offers the spell with `on` "cast_near" to the enemies within its
 range that can still react. The caster of the first spell makes that spell's save against
 the counterspeller's DC; on a failure every event of the first card is taken out by merge
 (damage, effects, concentration and the slot come back) inside the counterspell's own
 action, then the action used to cast it is spent again. One event, one undo step: undoing
-the counterspell puts the first spell back.
+the counterspell puts the first spell back. Legendary Resistance against it: the
+counterspell's event is merged out (the spell comes back), then its slot and reaction are
+spent again.
+
+Opportunity attacks as reactions (Sentinel-like features, `Use.kind` "strike"): offered on
+the row of an enemy's hit on someone else (`on` "ally_hit") or on the card of an enemy that
+takes Disengage (`on` "disengage"); used, the bearer attacks that creature with its melee
+attack and its reaction, on a card of its own, and the feature's effects go on the creature
+if it hits (Halt).
 
 Ready: the action is spent on the creature's turn, the attack or spell is held in its
 tracker entry (`ready`, with the trigger the player wrote) and released later with the
@@ -156,6 +164,12 @@ class ReactionsMixin(ServerBase):
                 r["d20"], r["total"] = 0, int(result["total"])
             else:
                 r["notes"] = [text]
+            resist = self._legendary_resistance_left(caster)
+            if not success and resist:
+                # The caster may still keep its spell (see the module doc).
+                r["lr"], r["before"] = resist, {}
+                counter["counters"] = {"card_id": row.id, "by": user.id, "spell": spell.id,
+                                       "slot": slot}  # fmt: skip
             counter["rows"].append(r)
             if spell.description:
                 counter["text"] = spell.description
@@ -180,6 +194,166 @@ class ReactionsMixin(ServerBase):
         ]  # fmt: skip
         await self._store_turned(row, roll, card, card["rows"], seq)
 
+
+    async def _resist_counter(self, card_id: int, target_id: str) -> None:
+        """GM: the caster of a countered spell uses Legendary Resistance (see the module
+        doc). One more step of both cards."""
+        row = await self._load_card(card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        self._check_live(card)
+        info = card["counters"]
+        rows = [dict(r) for r in card["rows"]]
+        r = next((x for x in rows if x.get("token_id") == target_id), None)
+        target = self.objects.get(target_id)
+        first_row = await self._load_card(info["card_id"])
+        first_roll = dict(first_row.roll or {})
+        first = dict(first_roll["card"])
+        countered = first.get("countered") or {}
+        user = self.objects.get(info["by"])
+        if r is None or target is None or user is None or r.get("outcome") != "failed":
+            raise GameError("no failed saving throw to turn around here")
+        if not _countered(first) or not self._legendary_resistance_left(target):
+            raise GameError("no Legendary Resistance left")
+        sheet = self._sheet_for_token(user)
+        character = self._represented(user)
+        spell = next((x for x in sheet.spells if x.id == info["spell"]), None) if sheet else None
+        if sheet is None or character is None or spell is None:
+            raise GameError("this feature can't be used here")
+        async with session_scope() as s:
+            event = await s.scalar(
+                select(Event).where(Event.game_id == self.game_id, Event.seq == countered["seq"])
+            )
+        if event is None or "action" not in event.data:
+            raise GameError("this action cannot be undone")
+        name = target.props.get("name") or "Token"
+        summary = f"{name} uses Legendary Resistance"
+        async with self._action("combat.legendary", summary, True) as cap:
+            cap.card_ids += [row.id, first_row.id]
+            # The counterspell comes out whole, then what it cost is spent again.
+            await self._merge_action(event.data["action"], "after")
+            if spell.level > 0:
+                await self._spend_slot(character, spell, int(info["slot"]))
+            mine = self._sheet_for_token(self.objects[user.id]) or sheet
+            await self._spend(self.objects[user.id], "reaction", mine)
+            state = self._npc(self.objects[target.id])
+            state["lr_used"] += 1
+            await self._set_props({target.id: {"npc": state}}, "combat.legendary", summary)
+            seq = self.seq + 1
+        r["outcome"] = "saved"
+        r["effect"] = L("{action} goes on", action=first.get("action") or "")
+        r.pop("before", None)
+        r["lr"] = self._legendary_resistance_left(self.objects[target.id])
+        r["notes"] = [*r.get("notes", []), L("Legendary Resistance: succeeds instead")]
+        await self._store_turned(row, roll, card, rows, seq)
+        first["countered"] = {**countered, "resisted": seq}
+        first["notes"] = [
+            *first.get("notes", []),
+            L("{name} uses Legendary Resistance: the spell goes on", name=name),
+        ]
+        await self._store_turned(first_row, first_roll, first, first["rows"], seq)
+
+    # --- Opportunity attacks as reactions ---------------------------------------
+
+    def _disengage_options(self, mover: MapObject) -> list[dict[str, Any]]:
+        """Features with `on` "disengage" of the creatures hostile to a creature that takes
+        Disengage, within their reach (or `range_ft`), with their reaction free."""
+        out: list[dict[str, Any]] = []
+        side = self.disposition(mover)
+        for o in self.objects.values():
+            if o.kind != "token" or o.id == mover.id or o.page_id != mover.page_id:
+                continue
+            if self.disposition(o) == side or not self._can_react(o):
+                continue
+            sheet = self._sheet_for_token(o)
+            if sheet is None or self._health(o)[0].current <= 0:
+                continue
+            melee = [a for a in sheet.attacks if a.kind == "attack" and a.melee]
+            gap = geometry.distance_ft(self._box(o), self._box(mover), self._cell(o))
+            for f in sheet.features:
+                u = f.use
+                if u is None or u.on != "disengage" or not melee or not self._has_uses(sheet, f):
+                    continue
+                if gap > (u.range_ft or max(a.reach or 5 for a in melee)):
+                    continue
+                out.append(
+                    {"id": f.id, "name": f.name, "by": o.id, "cost": "reaction",
+                     "on": "disengage", "at": mover.id}
+                )  # fmt: skip
+        return out
+
+    async def _reaction_attack(self, conn: Connection, msg: p.CombatOption) -> None:
+        """An opportunity attack used from a card (see the module doc): on a row of an
+        enemy's hit, or on the card of an enemy that took Disengage."""
+        player = conn.player
+        assert player is not None
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        self._check_live(card)
+        r: dict[str, Any] | None = None
+        option = next((o for o in card.get("options") or [] if o["id"] == msg.feature_id), None)
+        if option is None:
+            if msg.row is not None and msg.row < len(rows):
+                r = rows[msg.row]
+            else:
+                r = next((x for x in rows if x.get("token_id") == msg.target_id), {})
+            option = next((o for o in r.get("options") or [] if o["id"] == msg.feature_id), None)
+        user = self.objects.get(option["by"]) if option else None
+        foe = self.objects.get(option.get("at") or "") if option else None
+        if option is None or user is None or foe is None:
+            raise GameError("this feature can't be used here")
+        name = user.props.get("name") or "Token"
+        if not permissions.controls(player, user):
+            raise GameError("only who controls {name} can do that", name=name)
+        if not self._can_react(user):
+            raise GameError("{name} can't take a reaction now", name=name)
+        sheet = self._sheet_for_token(user)
+        feature = next((f for f in sheet.features if f.id == option["id"]), None) if sheet else None
+        melee = [a for a in sheet.attacks if a.kind == "attack" and a.melee] if sheet else []
+        if sheet is None or feature is None or feature.use is None or not melee:
+            raise GameError("this feature can't be used here")
+        use = feature.use
+        attack = max(melee, key=lambda a: a.reach or 5)
+        act = p.CombatAct(
+            type="combat.act",
+            actor_id=user.id,
+            action=p.ActAction(kind="attack", id=attack.id),
+            targets=[p.ActTarget(id=foe.id)],
+            reaction=True,
+            hidden=bool(card.get("hidden")) and player.is_gm,
+        )
+        summary = f"{name} uses {feature.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            await self._spend_feature(user, feature, summary)
+            await self.on_combat_act(conn, act)
+            made = cap.chat[-1].roll if cap.chat else None
+            struck = ((made or {}).get("card") or {}).get("rows") or []
+            if struck and struck[0].get("outcome") in ("hit", "critical hit"):
+                # The row shows the effect: no message of its own.
+                cap.fold = []
+                levels = self._levels(self._sheet_for_token(user))
+                for e in self._made(use.effects, "targets", user, False, None, levels):
+                    effect = effects5e.Effect.model_validate(e)
+                    await self._add_effect(effect, [self.objects[foe.id]], user)
+                    struck[0]["added"] = sorted(
+                        set(struck[0].get("added") or []) | effects5e.conditions([effect])
+                    )
+                    struck[0]["effect"] = effect.name
+                cap.fold = None
+            seq = self.seq + 1
+        note = L("{name} reacts: {option}", name=name, option=option["name"])
+        if r is not None:
+            self._used_option(r, option["id"], user.id, "reaction")
+            r["notes"] = [*r.get("notes", []), note]
+        else:
+            card["options"] = [o for o in card.get("options") or [] if o.get("by") != user.id]
+            if not card["options"]:
+                card.pop("options")
+            card["notes"] = [*card.get("notes", []), note]
+        await self._store_turned(row, roll, card, rows, seq)
 
     # --- Ready -------------------------------------------------------------------
 
@@ -306,6 +480,10 @@ class ReactionsMixin(ServerBase):
 
 
 def _countered(card: dict[str, Any]) -> bool:
-    """Countered, and the counterspell not undone since."""
+    """Countered, the counterspell not undone since and not resisted (Legendary Resistance,
+    unless that is undone)."""
     c = card.get("countered")
-    return bool(c) and c.get("seq") not in card.get("undone_seqs", [])
+    undone = card.get("undone_seqs", [])
+    if not c or c.get("seq") in undone:
+        return False
+    return not c.get("resisted") or c["resisted"] in undone

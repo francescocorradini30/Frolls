@@ -76,8 +76,11 @@ ModKind = Literal[
     # A die the bearer may add to a d20 test of the filter it failed, from the combat card
     # (Bardic Inspiration); using it ends the effect.
     "boost",
+    # No damage from the rolls of the filter dealt to the bearer (Shield: Magic Missile; the
+    # filter sees the damaging spell).
+    "ward",
 ]
-CANT = ("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
+CANT =("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
 
 @dataclass(frozen=True)
@@ -436,6 +439,14 @@ def potent(mods: Sourced, roll: Roll) -> str | None:
     """Name of what makes a missed or saved cantrip deal half damage, if anything."""
     for name, m in mods:
         if m.kind == "potent" and not m.against and m.filter.matches(roll):
+            return name
+    return None
+
+
+def ward(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what stops the damage of this roll dealt to the bearer, if anything."""
+    for name, m in mods:
+        if m.kind == "ward" and not m.against and m.filter.matches(roll):
             return name
     return None
 
