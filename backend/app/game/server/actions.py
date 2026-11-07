@@ -22,6 +22,7 @@ from app.game.server.capture import captured
 from app.game.server.checks import group_result
 from app.i18n import L, freeze, status_name
 from app.models import ChatMessage, Event, MapObject, Player
+from app.rules5e import build as build5e
 from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
@@ -159,6 +160,10 @@ class ActionsMixin(ServerBase):
                 raise GameError("this attack is not on the sheet")
             if attack.kind == "save":
                 await self._act_save_attack(player, actor, sheet, attack, msg)
+            elif attack.kind == "spell":
+                await self._act_attack_spell(player, actor, sheet, attack, msg)
+            elif attack.kind == "other":
+                await self._act_other(player, actor, sheet, attack, msg)
             else:
                 await self._act_attack(player, actor, sheet, attack, msg)
         elif msg.action.kind == "standard":
@@ -414,6 +419,49 @@ class ActionsMixin(ServerBase):
         if attack.notes:
             card["text"] = attack.notes
         await self._post_card(player, name, card, inline, msg.hidden)
+
+    async def _act_attack_spell(
+        self, player: Player, actor: MapObject, sheet: Sheet, attack: Attack, msg: p.CombatAct
+    ) -> None:
+        """A creature's action that casts a spell (a dragon's Frightful Presence: Fear):
+        no slot, the action's DC and to-hit if it has them, else the creature's
+        spellcasting; it costs what the action costs."""
+        character = self._represented(actor)
+        entry = build5e.spell_entry(attack.spell) if attack.spell else None
+        if character is None or entry is None or "spell" not in entry:
+            raise GameError("{name}: the spell is not in the compendium", name=attack.name)
+        spell = Spell.model_validate({**entry["spell"], "id": attack.id, "ref": attack.spell})
+        own = attack.ability if attack.ability not in ("spell", "none") else "cha"
+        casting = sheet.spellcasting.model_copy(
+            update={
+                "ability": sheet.spellcasting.ability or own,
+                "dc": attack.dc or sheet.spellcasting.dc,
+                "attack": attack.to_hit if attack.to_hit is not None else sheet.spellcasting.attack,
+            }
+        )
+        warnings = self._use_limited(actor, sheet, attack)
+        cost = "reaction" if msg.reaction else attack.cost
+        await self._cast(
+            player, actor, character, sheet.model_copy(update={"spellcasting": casting}), spell,
+            attack.spell_level, False, [t for t, _ in self._targets(player, msg)], msg,
+            free=True, choice=msg.choice, spend_as=cost, warnings=warnings, title=attack.name,
+        )  # fmt: skip
+
+    async def _act_other(
+        self, player: Player, actor: MapObject, sheet: Sheet, attack: Attack, msg: p.CombatAct
+    ) -> None:
+        """An action the automation can't resolve (Deathly Teleport): its cost is spent and
+        the card shows its text, for the GM to resolve (move the token, apply the damage)."""
+        assert self.capture is not None
+        name = actor.props.get("name") or "Token"
+        self.capture.summary = f"{name}: {attack.name}"
+        warnings = self._use_limited(actor, sheet, attack)
+        await self._spend(actor, "reaction" if msg.reaction else attack.cost, sheet)
+        card = self._new_card(player, actor, "attack", attack.name, [], msg.hidden)
+        card["warnings"] = warnings
+        if attack.notes:
+            card["text"] = attack.notes
+        await self._post_card(player, name, card, [], msg.hidden)
 
     async def _act_multiattack(
         self, player: Player, actor: MapObject, sheet: Sheet, msg: p.CombatAct
@@ -889,14 +937,23 @@ class ActionsMixin(ServerBase):
             "legendary_used": int(state.get("legendary_used") or 0),
             "lr_used": int(state.get("lr_used") or 0),
             "lair": bool(state.get("lair")),
+            # Actions taken that can't be taken again until the start of its next turn.
+            "once": list(state.get("once") or []),
         }
 
     def _use_limited(self, actor: MapObject, sheet: Sheet, attack: Attack) -> list[str]:
         """Spend a recharge, an X/Day use or legendary actions; warn, never refuse."""
-        if not (attack.recharge or attack.uses or attack.cost == "legendary"):
+        if not (attack.recharge or attack.uses or attack.cost == "legendary" or attack.once):
             return []
         state = self._npc(actor)
         warnings: list[str] = []
+        if attack.once:
+            if attack.id in state["once"]:
+                warnings.append(
+                    L("{name} can't be taken again until the start of its turn", name=attack.name)
+                )
+            else:
+                state["once"].append(attack.id)
         if attack.recharge:
             if state["charged"].get(attack.id) is False:
                 warnings.append(L("{name} has not recharged", name=attack.name))
@@ -943,9 +1000,9 @@ class ActionsMixin(ServerBase):
                         else L("{face}: not yet", face=face),
                     ]
                 )
-        if not rolls and not state["legendary_used"]:
+        if not rolls and not state["legendary_used"] and not state["once"]:
             return
-        state["legendary_used"] = 0
+        state["legendary_used"], state["once"] = 0, []
         await self._set_props({obj.id: {"npc": state}}, "npc.turn", "recharge")
         if rolls:
             name = obj.props.get("name") or "Token"
@@ -1152,7 +1209,11 @@ class ActionsMixin(ServerBase):
         sheet = self._sheet_for_token(obj)
         if sheet is None or not sheet.legendary_resistance:
             return 0
-        return max(0, sheet.legendary_resistance - self._npc(obj)["lr_used"])
+        state = self._npc(obj)
+        top = sheet.legendary_resistance
+        if state["lair"] and sheet.legendary_resistance_lair:
+            top = sheet.legendary_resistance_lair
+        return max(0, top - state["lr_used"])
 
     async def _failed_save_row(
         self, card_id: int, target_id: str
@@ -1960,12 +2021,16 @@ class ActionsMixin(ServerBase):
         choice: str | None = None,
         metamagic: list[str] | None = None,
         retype: str | None = None,
+        spend_as: str | None = None,
+        warnings: list[str] | None = None,
+        title: str | None = None,
     ) -> None:
         """Cast a spell: spend the slot (not when `free`: a feature casts it), start
         concentration, then attack rolls, saving throws, healing or an effect, applied at
         once; one card. `choice`: what the caster picked for an effect that asks (Hex);
         `metamagic`: the caster's Metamagic options (feature ids), `retype` the damage type
-        Transmuted Spell changes to."""
+        Transmuted Spell changes to. A monster's action that casts it (`title`) gives its
+        own cost (`spend_as`: legendary) and the `warnings` of its limits."""
         assert self.capture is not None
         slot = spell.level if slot_level is None else slot_level
         name = caster.props.get("name") if caster else character.name
@@ -1988,7 +2053,9 @@ class ActionsMixin(ServerBase):
             cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
             if meta and meta.cast_as:
                 cost = meta.cast_as
-            if spell.casting_time != "long":
+            if spend_as:
+                cost = spend_as
+            if spell.casting_time != "long" or spend_as:
                 await self._spend(caster, "reaction" if msg and msg.reaction else cost, sheet)
             if spell.concentration:
                 await self._start_concentration(caster, spell.name)
@@ -2000,11 +2067,12 @@ class ActionsMixin(ServerBase):
                         [caster],
                         caster,
                     )
-        title = (
+        named = (
             L("{name} (cantrip)", name=spell.name)
             if spell.level == 0
             else L("{name} (level {level})", name=spell.name, level=slot)
         )
+        title = L("{action}: {spell}", action=title, spell=named) if title else named
         card = (
             self._new_card(player, caster, "spell", title, [], bool(msg and msg.hidden))
             if caster
@@ -2028,13 +2096,18 @@ class ActionsMixin(ServerBase):
         if raised and spell.save:
             dc += raised
             card["reasons"] = [L("+{n} spell save DC: {source}", n=raised, source=", ".join(why))]
+        if warnings:
+            card["warnings"] = list(warnings)
         if meta is not None:
             card["notes"] = [L("Metamagic: {names}", names=", ".join(meta.names))]
         levels = self._levels(sheet, slot)
         bonus = meta.level_bonus if meta else 0
         limit = spell.max_targets(slot + bonus, sheet.level if sheet.kind == "pc" else 0)
         if limit and len(targets) > limit:
-            card["warnings"] = [L("{name} targets up to {n} creatures", name=spell.name, n=limit)]
+            card["warnings"] = [
+                *card.get("warnings", []),
+                L("{name} targets up to {n} creatures", name=spell.name, n=limit),
+            ]
         made = self._made(
             spell.effects, "targets", caster, spell.concentration, dc, levels, choice
         )

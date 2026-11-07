@@ -1646,11 +1646,17 @@ export class GameStore {
 
   /** Target mode for an attack (melee reach, ranged range, area of a save action). */
   startAttack(actorId: string, a: SheetAttack, readied = false): void {
+    if (a.kind === 'other' && !readied) {
+      // Resolved by the GM from its text: no target to pick.
+      this.act(actorId, { kind: 'attack', id: a.id }, [])
+      return
+    }
     this.startTargeting({
       actorId,
       action: { kind: 'attack', id: a.id },
       label: a.name,
-      multi: a.kind === 'save' || !!a.area,
+      multi: a.kind === 'save' || a.kind === 'spell' || !!a.area,
+      allowNone: a.kind === 'spell' || undefined,
       range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
       area: a.area ? { ...a.area, fromCaster: a.range_normal == null } : undefined,
       readied: readied || undefined,

@@ -53,7 +53,8 @@ def test_spell_fields() -> None:
 
 def test_compendium_files_are_valid_and_small() -> None:
     data = Path(__file__).resolve().parent.parent / "app" / "compendium" / "data"
-    assert (data / "monsters.json").stat().st_size < 680_000
+    # 700 KB since stage 9b: every legendary action and spellcasting monster is data.
+    assert (data / "monsters.json").stat().st_size < 700_000
     assert (data / "spells.json").stat().st_size < 450_000
     for entry in entries("monster").values():
         Sheet.model_validate(entry["sheet"])

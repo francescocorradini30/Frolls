@@ -192,6 +192,10 @@ IT_GAME: dict[str, str] = {
     "{name} has not recharged": "{name} non si è ricaricato",
     "{name}: no uses left ({max}/{reset})": "{name}: nessun uso rimasto ({max}/{reset})",
     "no legendary actions left ({n} per round)": "nessuna azione leggendaria rimasta ({n} per round)",
+    "{name} can't be taken again until the start of its turn": (
+        "{name} non si può ripetere fino all'inizio del suo turno"
+    ),
+    "{action}: {spell}": "{action}: {spell}",
     "{name}: recharge": "{name}: ricarica",
     "{face}: recharged": "{face}: ricaricato",
     "{face}: not yet": "{face}: non ancora",

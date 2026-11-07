@@ -363,6 +363,78 @@ def riders(desc: str, kind: str) -> list[dict]:
     return out[:4]
 
 
+ONCE_RE = re.compile(r"can't take this action again until the start of its next turn")
+CAST_RE = re.compile(
+    r"\bcasts? (?P<name>[A-Z][\w']*(?: (?:of |and )?[A-Z][\w']*)*)"
+    r"(?: \(level (?P<level>\d) version\))?"
+)
+SPELL_DC_RE = re.compile(r"spell save DC (\d+)")
+SPELL_HIT_RE = re.compile(r"([+−-]\d+) to hit with spell attacks")
+CASTING_RE = re.compile(
+    r"using (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as the spellcasting"
+)
+# Compendium spells by lowercase name (filled by main(), or read from the last import).
+SPELLS: dict[str, dict] = {}
+
+
+def spell_named(name: str) -> dict | None:
+    if not SPELLS and (OUT / "spells.json").exists():
+        for s in json.loads((OUT / "spells.json").read_text(encoding="utf8")):
+            SPELLS[s["name"].lower()] = s
+    return SPELLS.get(name.lower())
+
+
+def spellcasting(actions: list[dict]) -> dict | None:
+    """A monster's Spellcasting action: its ability, save DC and spell attack bonus."""
+    found = next((a for a in actions if a["name"].startswith("Spellcasting")), None)
+    if found is None:
+        return None
+    ability = CASTING_RE.search(found["desc"])
+    dc = SPELL_DC_RE.search(found["desc"])
+    hit = SPELL_HIT_RE.search(found["desc"])
+    if not ability:
+        return None
+    out: dict = {"ability": ABILITY[ability.group(1).lower()]}
+    if dc:
+        out["dc"] = int(dc.group(1))
+    if hit:
+        out["attack"] = int(hit.group(1).replace("−", "-"))
+    return out
+
+
+def legendary_spell(action: dict, extra: dict) -> dict | None:
+    """A legendary action that casts a spell ("uses Spellcasting to cast Fear", "casts
+    Command (level 2 version)"): no slot, the stat block's DC; its area and range from the
+    compendium, to aim it."""
+    found = CAST_RE.search(action["desc"])
+    entry = spell_named(found.group("name")) if found else None
+    if found is None or entry is None:
+        return None
+    data: dict = {
+        "id": f"L-{action['name']}"[:36],
+        "name": action["name"],
+        "kind": "spell",
+        "spell": entry["key"],
+        "damage": "",
+        "damage_type": "",
+        "add_modifier": False,
+        "notes": action["desc"][:2000],
+        **extra,
+    }
+    if found.group("level"):
+        data["spell_level"] = int(found.group("level"))
+    if ability := CASTING_RE.search(action["desc"]):
+        data["ability"] = ABILITY[ability.group(1).lower()]
+    if dc := SPELL_DC_RE.search(action["desc"]):
+        data["dc"] = int(dc.group(1))
+    spell = entry["spell"]
+    if spell.get("area"):
+        data["area"] = spell["area"]
+    if spell.get("range_ft") and spell["range_ft"] > 5:
+        data["range_normal"] = spell["range_ft"]
+    return data
+
+
 def limits(action: dict) -> dict:
     """Recharge (5 = Recharge 5-6), X/Day uses and the action economy cost."""
     out: dict = {}
@@ -371,6 +443,8 @@ def limits(action: dict) -> dict:
         out["cost"] = cost
         if cost == "legendary":
             out["legendary_cost"] = max(1, min(3, action.get("legendary_action_cost") or 1))
+    if ONCE_RE.search(action["desc"]):
+        out["once"] = True
     usage = action.get("usage_limits") or {}
     if usage.get("type") in ("RECHARGE_ON_ROLL", "RECHARGE") and usage.get("param"):
         out["recharge"] = max(2, min(6, int(usage["param"])))
@@ -482,7 +556,12 @@ def monster(m: dict) -> dict:
         if not action.get("attacks"):
             save = SAVE_RE.search(action["desc"])
             damage = DAMAGE_RE.search(action["desc"])
-            if save and damage:
+            # A legendary save with conditions only (a solar's Blinding Gaze) is a button too.
+            given = (
+                save and not damage and extra.get("cost") == "legendary"
+                and bool(riders(action["desc"], "save"))
+            )  # fmt: skip
+            if save and (damage or given):
                 data = {
                     "id": f"{action['name']}-save"[:36],
                     "name": action["name"],
@@ -490,8 +569,8 @@ def monster(m: dict) -> dict:
                     "ability": "none",
                     "save": ABILITY[save.group(1).lower()],
                     "dc": int(save.group(2)),
-                    "damage": damage.group(1).replace(" ", "").replace("−", "-"),
-                    "damage_type": damage.group(2).lower(),
+                    "damage": damage.group(1).replace(" ", "").replace("−", "-") if damage else "",
+                    "damage_type": damage.group(2).lower() if damage else "",
                     "add_modifier": False,
                     "half_on_save": "Success: Half damage" in action["desc"],
                     "notes": action["desc"][:2000],
@@ -502,27 +581,55 @@ def monster(m: dict) -> dict:
                 if fx := riders(action["desc"], "save"):
                     data["effects"] = fx
                 attacks.append(data)
-    # Legendary actions that make one of the creature's attacks ("makes one Rend attack").
+    # Every legendary action is a button: one of the creature's attacks or actions ("makes
+    # one Claw or Tail attack", "uses Lightning Strike"), a spell ("uses Spellcasting to
+    # cast Fear"), or its text for the GM (Deathly Teleport).
+    made = {a["name"] for a in attacks if a.get("cost") == "legendary"}
     for action in m.get("actions") or []:
-        if action["action_type"] != "LEGENDARY_ACTION" or action.get("attacks"):
+        if (
+            action["action_type"] != "LEGENDARY_ACTION"
+            or action.get("attacks")
+            or action["name"] in made
+        ):
             continue
-        found = re.search(r"makes one ([A-Z][\w' -]*?) attack", action["desc"])
-        base = next(
-            (a for a in attacks if found and a["name"].lower() == found.group(1).lower()), None
-        )
-        if base:
+        extra = {**limits(action), "recharge": None, "uses": None}
+        names = []
+        if found := re.search(r"makes one ([A-Z][\w' -]*?) attack", action["desc"]):
+            names = re.split(r" or ", found.group(1))
+        elif found := re.match(r"The [\w ]+? uses ([A-Z][\w' -]*?)\.", action["desc"]):
+            names = [found.group(1)]
+        by_name = {}
+        for a in attacks:
+            by_name.setdefault(a["name"].lower(), a)
+        bases = [by_name[n.lower()] for n in names if n.lower() in by_name]
+        for i, base in enumerate(bases):
             attacks.append(
                 {
                     **base,
-                    "id": f"L-{action['name']}"[:36],
+                    "id": f"L-{action['name']}{f'-{i + 1}' if i else ''}"[:36],
                     "name": f"{action['name']} ({base['name']})",
-                    "cost": "legendary",
-                    "legendary_cost": max(1, min(3, action.get("legendary_action_cost") or 1)),
-                    "recharge": None,
-                    "uses": None,
+                    **extra,
                     "notes": action["desc"][:2000],
                 }
             )
+        if bases:
+            continue
+        if found := legendary_spell(action, extra):
+            attacks.append(found)
+            continue
+        attacks.append(
+            {
+                "id": f"L-{action['name']}"[:36],
+                "name": action["name"],
+                "kind": "other",
+                "ability": "none",
+                "damage": "",
+                "damage_type": "",
+                "add_modifier": False,
+                "notes": action["desc"][:2000],
+                **extra,
+            }
+        )
     names = list(dict.fromkeys(a["name"] for a in attacks))
     multi_desc = next((a["desc"] for a in m.get("actions") or [] if a["name"] == "Multiattack"), "")
     steps = []
@@ -530,14 +637,15 @@ def monster(m: dict) -> dict:
         first = next(a for a in attacks if a["name"] == step["name"])
         steps.append({"attack_id": first["id"], "count": step["count"]})
     legendary = any(a["action_type"] == "LEGENDARY_ACTION" for a in m.get("actions") or [])
-    resistance = next(
+    resistance, in_lair = next(
         (
-            int(r.group(1))
+            (int(r.group(1)), int(r.group(2) or 0))
             for t in m.get("traits") or []
-            if (r := re.match(r"Legendary Resistance \((\d+)/Day", t["name"]))
+            if (r := re.match(r"Legendary Resistance \((\d+)/Day(?:, or (\d+)/Day in Lair)?",
+                              t["name"]))
         ),
-        0,
-    )
+        (0, 0),
+    )  # fmt: skip
     # Actions that became buttons keep their text in the attack notes only.
     done = {a["name"] for a in attacks} | {a["name"].split(" (")[0] for a in attacks}
     done |= {
@@ -593,7 +701,9 @@ def monster(m: dict) -> dict:
         "multiattack": steps,
         "multiattack_note": multi_desc[:120],
         "legendary_uses": 3 if legendary else 0,
-        "legendary_resistance": min(5, resistance),
+        "legendary_resistance": min(6, resistance),
+        **({"legendary_resistance_lair": min(6, in_lair)} if in_lair else {}),
+        **({"spellcasting": casting} if (casting := spellcasting(m.get("actions") or [])) else {}),
         "resistances": keys(ri.get("damage_resistances")),
         "immunities": keys(ri.get("damage_immunities")),
         "vulnerabilities": keys(ri.get("damage_vulnerabilities")),
@@ -739,8 +849,9 @@ def spell(s: dict) -> dict:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    monsters = sorted((monster(m) for m in load("creatures")), key=lambda x: x["name"])
     spells = sorted((spell(s) for s in load("spells")), key=lambda x: (x["level"], x["name"]))
+    SPELLS.update({s["name"].lower(): s for s in spells})
+    monsters = sorted((monster(m) for m in load("creatures")), key=lambda x: x["name"])
     raw_items = load("items")
     index = item_index(raw_items)
     raw_classes = load("classes")

@@ -4,6 +4,7 @@ export const sheet: typeof en = {
   'sb.useTitle': 'Usala (sulla mappa: scegli il bersaglio)',
   'sb.recharge': (p) => `Ricarica ${p.range}`,
   'sb.costs': (p) => `Costa ${p.n} azioni`,
+  'sb.once': 'una volta fino al suo turno',
   'sb.ranged': 'A distanza',
   'sb.melee': 'In mischia',
   'sb.check': 'Prova',

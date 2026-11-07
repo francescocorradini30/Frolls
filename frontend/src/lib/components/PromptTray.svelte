@@ -33,9 +33,12 @@
       const o = e.object_id ? store.objects.get(e.object_id) : undefined
       const sheet = o ? store.character(o.props.represents)?.sheet : null
       if (!o || !sheet?.legendary_uses || o.id === current) continue
-      const npc = (o.props.npc ?? {}) as { legendary_used?: number; lair?: boolean }
+      const npc = (o.props.npc ?? {}) as { legendary_used?: number; lair?: boolean; once?: string[] }
       const left = sheet.legendary_uses + (npc.lair ? 1 : 0) - (npc.legendary_used ?? 0)
-      const actions = sheet.attacks.filter((a) => a.cost === 'legendary' && (a.legendary_cost ?? 1) <= left)
+      // Not those it can't take again until the start of its next turn.
+      const actions = sheet.attacks.filter(
+        (a) => a.cost === 'legendary' && (a.legendary_cost ?? 1) <= left && !(a.once && npc.once?.includes(a.id)),
+      )
       if (left > 0 && actions.length) out.push({ token: o, left, max: sheet.legendary_uses + (npc.lair ? 1 : 0), actions })
     }
     return out
@@ -43,13 +46,7 @@
 
   function legendaryAction(tokenId: string, a: (typeof legendary)[number]['actions'][number]) {
     store.setSelection([tokenId])
-    store.startTargeting({
-      actorId: tokenId,
-      action: { kind: 'attack', id: a.id },
-      label: a.name,
-      multi: a.kind === 'save',
-      range: { reach: a.range_normal == null ? (a.reach ?? 5) : (a.reach ?? null), normal: a.range_normal ?? null, long: a.range_long ?? null },
-    })
+    store.startAttack(tokenId, a)
   }
 
   function onKey(e: KeyboardEvent) {

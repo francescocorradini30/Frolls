@@ -110,8 +110,13 @@ class Attack(BaseModel):
 
     id: Annotated[str, Field(min_length=1, max_length=36)]
     name: Text = "Attack"
-    # Attack roll, or a saving throw the target makes (`save`).
-    kind: Literal["attack", "save"] = "attack"
+    # Attack roll, a saving throw the target makes (`save`), a spell the creature casts
+    # without a slot (`spell`: a dragon's Frightful Presence) or an action the GM resolves
+    # from its text (`other`: a lich's Deathly Teleport); the last two spend its cost only.
+    kind: Literal["attack", "save", "spell", "other"] = "attack"
+    # kind "spell": the compendium spell and the level it is cast at (None = its own).
+    spell: Key = ""
+    spell_level: Annotated[int, Field(ge=1, le=9)] | None = None
     ability: Ability | Literal["spell", "none"] = "str"
     proficient: bool = True
     # Extra bonus to hit (magic weapons…).
@@ -137,6 +142,8 @@ class Attack(BaseModel):
     # What it costs on the turn; legendary actions cost 1-3 uses.
     cost: Literal["action", "bonus", "reaction", "legendary"] = "action"
     legendary_cost: Annotated[int, Field(ge=1, le=3)] = 1
+    # "Can't take this action again until the start of its next turn".
+    once: bool = False
     # Recharge 5-6 = 5: rolled on a d6 at the start of the creature's turn.
     recharge: Annotated[int, Field(ge=2, le=6)] | None = None
     uses: Uses | None = None
@@ -293,6 +300,10 @@ class PactSlots(BaseModel):
 
 class Spellcasting(BaseModel):
     ability: Ability | None = None
+    # As written in a monster stat block ("spell save DC 17, +9 to hit with spell
+    # attacks"); None = from the ability and proficiency.
+    dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    attack: Small | None = None
     # Slot level ("1".."9") -> slots.
     slots: dict[Literal["1", "2", "3", "4", "5", "6", "7", "8", "9"], Slot] = {}
     pact: PactSlots | None = None
@@ -666,7 +677,9 @@ class Sheet(BaseModel):
     multiattack: Annotated[list[MultiattackStep], Field(max_length=6)] = []
     multiattack_note: Text = ""
     legendary_uses: Annotated[int, Field(ge=0, le=5)] = 0
-    legendary_resistance: Annotated[int, Field(ge=0, le=5)] = 0
+    legendary_resistance: Annotated[int, Field(ge=0, le=6)] = 0
+    # In its lair ("3/Day, or 4/Day in Lair"); 0 = the same as outside.
+    legendary_resistance_lair: Annotated[int, Field(ge=0, le=6)] = 0
     spellcasting: Spellcasting = Spellcasting()
     spells: Annotated[list[Spell], Field(max_length=200)] = []
     resources: Annotated[list[Resource], Field(max_length=50)] = []
@@ -797,12 +810,16 @@ def damage_formula(sheet: Sheet, attack: Attack) -> str:
 
 
 def spell_dc(sheet: Sheet) -> int | None:
+    if sheet.spellcasting.dc is not None:
+        return sheet.spellcasting.dc
     if sheet.spellcasting.ability is None:
         return None
     return 8 + proficiency(sheet) + ability_mod(sheet, "spell")
 
 
 def spell_attack(sheet: Sheet) -> int | None:
+    if sheet.spellcasting.attack is not None:
+        return sheet.spellcasting.attack
     if sheet.spellcasting.ability is None:
         return None
     return proficiency(sheet) + ability_mod(sheet, "spell")

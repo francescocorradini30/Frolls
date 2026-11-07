@@ -438,7 +438,11 @@ export type RollMode = 'normal' | 'advantage' | 'disadvantage'
 export interface SheetAttack {
   id: string
   name: string
-  kind: 'attack' | 'save'
+  /** spell: a creature's action that casts a spell without a slot; other: the GM resolves its text. */
+  kind: 'attack' | 'save' | 'spell' | 'other'
+  /** kind "spell": compendium spell key and the level it is cast at. */
+  spell?: string
+  spell_level?: number | null
   ability: AbilityKey | 'spell' | 'none'
   proficient: boolean
   bonus: number
@@ -458,6 +462,8 @@ export interface SheetAttack {
   extra_damage?: DamagePart[]
   cost?: ActionCost
   legendary_cost?: number
+  /** Can't be taken again until the start of the creature's next turn. */
+  once?: boolean
   /** Recharge 5-6 = 5. */
   recharge?: number | null
   uses?: { max: number; reset: 'day' | 'short' | 'long' } | null
@@ -738,8 +744,13 @@ export interface Sheet {
   multiattack_note?: string
   legendary_uses?: number
   legendary_resistance?: number
+  /** In its lair ("3/Day, or 4/Day in Lair"); 0 = the same. */
+  legendary_resistance_lair?: number
   spellcasting: {
     ability: AbilityKey | null
+    /** As written in a monster stat block; null = computed. */
+    dc?: number | null
+    attack?: number | null
     slots: Record<string, { max: number; used: number }>
     /** Warlock Pact Magic: all slots of one level, back on a short rest. */
     pact?: { level: number; max: number; used: number } | null

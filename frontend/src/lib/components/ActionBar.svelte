@@ -35,13 +35,14 @@
 
   /** Per-token monster state: recharge, X/Day uses, legendary actions spent (GM only). */
   const npc = $derived(
-    (token.props.npc ?? {}) as { charged?: Record<string, boolean>; uses?: Record<string, number>; legendary_used?: number; lair?: boolean },
+    (token.props.npc ?? {}) as { charged?: Record<string, boolean>; uses?: Record<string, number>; legendary_used?: number; lair?: boolean; once?: string[] },
   )
   const legendaryLeft = $derived(Math.max(0, (sheet?.legendary_uses ?? 0) + (npc.lair ? 1 : 0) - (npc.legendary_used ?? 0)))
 
   function spent(a: SheetAttack): boolean {
     if (a.recharge && npc.charged?.[a.id] === false) return true
     if (a.uses && (npc.uses?.[a.id] ?? 0) >= a.uses.max) return true
+    if (a.once && npc.once?.includes(a.id)) return true
     return a.cost === 'legendary' && legendaryLeft < (a.legendary_cost ?? 1)
   }
 
@@ -50,6 +51,7 @@
     if (a.recharge) out.push(npc.charged?.[a.id] === false ? t('ab.rechargeSpent', { n: a.recharge }) : t('ab.recharge', { n: a.recharge }))
     if (a.uses) out.push(t('ab.uses', { left: a.uses.max - (npc.uses?.[a.id] ?? 0), max: a.uses.max, reset: lookup(`reset.${a.uses.reset}`) ?? a.uses.reset }))
     if (a.cost === 'legendary') out.push(t('ab.legendaryCost', { n: a.legendary_cost ?? 1 }))
+    if (a.once) out.push(npc.once?.includes(a.id) ? t('ab.onceSpent') : t('ab.once'))
     return out.join(' · ')
   }
 
@@ -57,10 +59,14 @@
     const d = character?.derived?.attacks[a.id]
     const ranged = a.range_normal != null && a.reach == null
     const dmg = d?.parts?.map(([f, ty]) => `${f} ${damageType(ty)}`.trim()).join(' + ') || d?.damage || ''
-    const hit = a.kind === 'save' ? `${t('rr.dc')} ${d?.dc ?? '?'} ${a.save ? abilityShort(a.save) : ''}` : signed(d?.to_hit)
+    const hit =
+      a.kind === 'save' ? `${t('rr.dc')} ${d?.dc ?? '?'} ${a.save ? abilityShort(a.save) : ''}`
+      : a.kind === 'spell' ? t('ab.castsSpell')
+      : a.kind === 'other' ? t('ab.gmResolves')
+      : signed(d?.to_hit)
     return {
       key: `a:${a.id}`,
-      glyph: a.kind === 'save' ? '✷' : ranged ? '🏹' : '⚔',
+      glyph: a.kind === 'save' ? '✷' : a.kind === 'spell' ? '✦' : a.kind === 'other' ? '✎' : ranged ? '🏹' : '⚔',
       name: a.name,
       info: [hit, dmg, a.cost && a.cost !== 'action' && a.cost !== 'legendary' ? (a.cost === 'bonus' ? t('play.bonusAction') : a.cost === 'reaction' ? t('tracker.reaction') : a.cost) : '', limits(a)].filter(Boolean).join(' · '),
       dim: spent(a),

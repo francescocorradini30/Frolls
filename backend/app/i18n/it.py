@@ -47,6 +47,7 @@ IT: dict[str, str] = {
     "extra damage goes on a hit": "i danni extra si aggiungono solo a un colpo andato a segno",
     "target not found": "bersaglio non trovato",
     "this attack is not on the sheet": "questo attacco non è sulla scheda",
+    "{name}: the spell is not in the compendium": "{name}: l'incantesimo non è nel compendio",
     "this item can't be used from here": "questo oggetto non si può usare da qui",
     "this feature can't be used from here": "questo privilegio non si può usare da qui",
     "{name} needs a level {level} slot or higher": "{name} richiede uno slot di livello {level} o superiore",

@@ -15,7 +15,7 @@
     void store.objectsVersion
     return tokenId ? store.objects.get(tokenId) : undefined
   })
-  const npc = $derived((token?.props.npc ?? {}) as { charged?: Record<string, boolean>; uses?: Record<string, number>; legendary_used?: number; lair?: boolean })
+  const npc = $derived((token?.props.npc ?? {}) as { charged?: Record<string, boolean>; uses?: Record<string, number>; legendary_used?: number; lair?: boolean; once?: string[] })
   const hp = $derived(token?.props.bar1 ?? null)
 
   const signed = (n: number | null | undefined) => (n == null ? '—' : n >= 0 ? `+${n}` : `${n}`)
@@ -45,7 +45,7 @@
     if (!token) return false
     if (a.recharge && npc.charged?.[a.id] === false) return true
     if (a.uses && (npc.uses?.[a.id] ?? 0) >= a.uses.max) return true
-    return false
+    return !!a.once && !!npc.once?.includes(a.id)
   }
 </script>
 
@@ -59,6 +59,7 @@
         {#if a.recharge}<small>({t('sb.recharge', { range: a.recharge === 6 ? '6' : `${a.recharge}–6` })})</small>{/if}
         {#if a.uses}<small>({a.uses.max}/{a.uses.reset === 'day' ? 'Day' : a.uses.reset})</small>{/if}
         {#if a.cost === 'legendary' && (a.legendary_cost ?? 1) > 1}<small>({t('sb.costs', { n: a.legendary_cost ?? 1 })})</small>{/if}
+        {#if a.once}<small>({t('sb.once')})</small>{/if}
         {#if a.kind === 'attack'}
           <span class="hit">{a.range_normal && a.reach == null ? t('sb.ranged') : t('sb.melee')} {signed(da?.to_hit)}</span>
           <span class="muted">{a.range_normal ? `${dist(a.range_normal)}/${dist(a.range_long ?? a.range_normal)}` : dist(a.reach ?? 5)}.</span>

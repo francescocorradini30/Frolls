@@ -1670,6 +1670,55 @@ await pl.waitForFunction(() => !document.querySelector('.ribbon'), null, { timeo
 check('End combat removes the ribbon', (await pl.locator('.ribbon').count()) === 0)
 await gm.evaluate(() => window.__store.deleteObjects(['fl-p', 'fl-g']))
 
+// 58b. Legendary actions: between other creatures' turns the GM's tray offers the wyrm's
+// legendary actions; a text-only one posts its card at once and, usable once until the
+// wyrm's next turn, leaves the tray; a spell one aims like the spell and casts it without
+// a slot, with the stat block's DC.
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'lg-wyrm', character: { name: 'Wyrm', sheet: { kind: 'npc', legendary_uses: 3, hp: { current: 150, max: 150, temp: 0 },
+    spellcasting: { ability: 'cha', dc: 15 },
+    attacks: [
+      { id: 'tele', name: 'Teleport', kind: 'other', damage: '', cost: 'legendary', once: true, notes: 'The wyrm teleports up to 60 feet.' },
+      { id: 'boom', name: 'Boom', kind: 'spell', spell: 'srd-2024_shatter', spell_level: 3, damage: '', cost: 'legendary', area: { shape: 'sphere', size_ft: 10 }, range_normal: 60 },
+    ] } } })
+  s.send({ type: 'char.create', id: 'lg-gob', character: { name: 'Lg Goblin', sheet: { kind: 'npc', hp: { current: 80, max: 80, temp: 0 } } } })
+})
+await gm.waitForFunction(() => ['lg-wyrm', 'lg-gob'].every((id) => window.__store.characters.some((c) => c.id === id)), null, { timeout: 3000 })
+await gm.evaluate(() => {
+  const s = window.__store
+  const t = (id, x, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y: 2205, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([t('lg-w', 1295, { name: 'Wyrm', represents: 'lg-wyrm' }), t('lg-g', 1575, { name: 'Lg Goblin', represents: 'lg-gob' })])
+  window.__engine.centerOn(1435, 2205)
+})
+await gm.waitForFunction(() => window.__store.objects.has('lg-g'), null, { timeout: 3000 })
+await gm.evaluate(() => window.__store.send({ type: 'combat.start', token_ids: ['lg-w', 'lg-g'] }))
+await gm.waitForFunction(() => window.__store.game.turn_order.length === 2 && !window.__store.game.turn_order.some((e) => e.awaiting), null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => window.__store.send({ type: 'combat.begin' }))
+await gm.waitForFunction(() => (window.__store.game.settings.round ?? 0) >= 1, null, { timeout: 4000 }).catch(() => {})
+if (await gm.evaluate(() => window.__store.game.turn_order[0]?.object_id === 'lg-w')) {
+  await gm.evaluate(() => window.__store.send({ type: 'turn.next' }))
+  await gm.waitForFunction(() => window.__store.game.turn_order[0]?.object_id === 'lg-g', null, { timeout: 4000 }).catch(() => {})
+}
+const tele = gm.locator('.tray').getByRole('button', { name: 'Teleport' })
+check('the GM tray offers the legendary actions on another creature\'s turn', await tele.waitFor({ timeout: 4000 }).then(() => true, () => false))
+await tele.click()
+const teleCard = await gm.waitForFunction(() => window.__store.chat.some((m) => m.roll?.card?.action === 'Teleport' && m.roll.card.text?.includes('teleports')), null, { timeout: 4000 }).then(() => true, () => false)
+check('a legendary action for the GM posts its text at once', teleCard)
+check('…spends one use and leaves the tray until the wyrm\'s next turn', await gm.evaluate(() => window.__store.objects.get('lg-w')?.props.npc?.legendary_used === 1) && await tele.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false))
+await gm.locator('.tray').getByRole('button', { name: 'Boom' }).click({ timeout: 3000 }).catch(() => {})
+await gm.waitForFunction(() => window.__store.targeting?.action.id === 'boom', null, { timeout: 3000 }).catch(() => {})
+const boomAt = await toClient(gm, 1575, 2205)
+await gm.mouse.move(boomAt.x, boomAt.y)
+await gm.mouse.click(boomAt.x, boomAt.y)
+await gm.keyboard.press('Enter')
+const boom = await gm.waitForFunction(() => window.__store.chat.find((m) => m.roll?.card?.action === 'Boom: Shatter (level 3)')?.roll.card.rows.some((r) => r.token_id === 'lg-g' && r.dc === 15), null, { timeout: 4000 }).then(() => true, () => false)
+check('a legendary spell aims like the spell and uses the stat block DC', boom)
+await gm.screenshot({ path: `${OUT}/gm-legendary.png` })
+await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
+await gm.waitForFunction(() => (window.__store.game?.turn_order.length ?? 1) === 0, null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => window.__store.deleteObjects(['lg-w', 'lg-g']))
+
 
 // 59. Sheet in play mode: the player adds a Potion of Healing from the inventory picker,
 // drinks it (Enter = on yourself), and Undo on the card gives back both the potion and the HP.

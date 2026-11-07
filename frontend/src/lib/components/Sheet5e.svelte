@@ -289,8 +289,16 @@
       {#if editingAttack === a.id && editable}
         <div class="attack-edit">
           <label>{t('common.name')} <input value={a.name} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.name = e.currentTarget.value))} /></label>
-          <label>{t('s5.kind')} <select value={a.kind} onchange={(e) => setAttack(a.id, (x) => (x.kind = e.currentTarget.value as 'attack' | 'save'))}>
-            <option value="attack">{t('s5.attackRoll')}</option><option value="save">{t('sb.saveTitle')}</option></select></label>
+          <label>{t('s5.kind')} <select value={a.kind} onchange={(e) => setAttack(a.id, (x) => (x.kind = e.currentTarget.value as SheetAttack['kind']))}>
+            <option value="attack">{t('s5.attackRoll')}</option><option value="save">{t('sb.saveTitle')}</option>
+            <option value="spell">{t('s5.castsSpell')}</option><option value="other">{t('s5.gmResolves')}</option></select></label>
+          {#if a.kind === 'spell'}
+            <label title={t('s5.spellKeyTitle')}>{t('s5.spellKey')} <input value={a.spell ?? ''} maxlength="80" placeholder="srd-2024_fear"
+              onchange={(e) => setAttack(a.id, (x) => (x.spell = e.currentTarget.value.trim()))} /></label>
+            <label>{t('s5.spellLevel')} <input type="number" min="1" max="9" value={a.spell_level ?? ''}
+              onchange={(e) => setAttack(a.id, (x) => (x.spell_level = e.currentTarget.value === '' ? null : int(e.currentTarget.value, 1, 9, 1)))} /></label>
+          {/if}
+          <label class="check" title={t('s5.onceTitle')}><input type="checkbox" checked={!!a.once} onchange={(e) => setAttack(a.id, (x) => (x.once = e.currentTarget.checked))} /> {t('s5.once')}</label>
           <label>{t('s5.ability')} <select value={a.ability} onchange={(e) => setAttack(a.id, (x) => (x.ability = e.currentTarget.value as SheetAttack['ability']))}>
             {#each ABILITIES as ab (ab.key)}<option value={ab.key}>{ab.short}</option>{/each}
             <option value="spell">{t('s5.spellcasting')}</option><option value="none">{t('common.none')}</option></select></label>

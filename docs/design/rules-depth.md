@@ -426,6 +426,25 @@ fields: `_roll_save(..., spell=)` from `card.spell`, smites, `spell.saves`, Coun
 and `ally_near` (set before the d20 in `resolve.attack`). Editor labels/help/values and
 summary lines with Italian.
 
+Stage 9b (legendary actions): every legendary action of the SRD is a button. `Attack.kind`
+gains "spell" (`spell` = compendium key, `spell_level`; `_act_attack_spell` casts it with
+`_cast(free=True, spend_as=cost, warnings=, title=)`: no slot, the action's DC/ability if
+the text gives them, else the creature's spellcasting) and "other" (`_act_other`: the cost
+is spent, the card shows the text for the GM: Deathly Teleport, Weight of Years).
+`Attack.once` = "can't take this action again until the start of its next turn" (monster
+state `npc.once`, warned not refused, cleared in `_npc_turn_start`). Saves without damage
+whose conditions the importer reads (Blinding Gaze, Toxic Ink) are save actions.
+`Spellcasting.dc`/`attack` = fixed values from the stat block (`spell_dc`/`spell_attack`
+read them first); `legendary_resistance_lair` ("3/Day, or 4/Day in Lair", used when the
+token's lair switch is on; `legendary_resistance` up to 6 for the Tarrasque). Importer:
+"makes one Claw or Tail attack" = one button each, "uses Lightning Strike" = a copy of
+that action, "casts Command (level 2 version)" / "uses Spellcasting to cast Fear" = a
+spell action with the spell's area and range, the rest = text; every Spellcasting action
+gives the monster's ability, DC and to-hit (47 monsters). Client: `store.startAttack`
+acts at once for "other" and aims spells (none allowed); the GM's tray hides actions used
+until the next turn; ✦ / ✎ glyphs and "once until its next turn" in the action bar, stat
+block and Edit mode (kind, spell key, level, once).
+
 ## Stages
 
 | # | Stage | Content |
@@ -439,24 +458,19 @@ summary lines with Italian.
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
-| 9 | Monsters (9a riders and traits ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
+| 9 | Monsters (9a riders and traits ✅; 9b legendary actions ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 9b (legendary actions)
+## Next: stage 9c (spellcasting monsters)
 
-Stage 9 split: 9a riders and traits ✅; 9b legendary actions; 9c spellcasting monsters;
-9d auras and turn traits.
+Stage 9 split: 9a riders and traits ✅; 9b legendary actions ✅; 9c spellcasting
+monsters; 9d auras and turn traits.
 
-- 9b: every legendary action as an action (also those without an attack: Deathly
-  Teleport = move, Frightening Gaze = cast a spell, from the stat block text), offered to
-  the GM after each other creature's turn (prompt tray), "can't take this action again
-  until the start of its next turn" as a once-per-round limit, lair uses; Bonus Actions
-  and Reactions still only in the notes.
-- 9c: Spellcasting actions as data (ability, DC, attack bonus; at will / X per day lists
-  linked to compendium spells), cast with `_cast` without slots, uses per day on the
-  monster state; legendary actions and reactions that cast (Protective Magic: Shield,
-  Counterspell).
+- 9c: the Spellcasting lists as data (at will / X per day, linked to compendium spells;
+  ability, DC and to-hit are already on the sheet since 9b), cast like a legendary
+  spell (`_act_attack_spell`) with uses per day on the monster state; reactions that
+  cast (Protective Magic: Shield, Counterspell).
 - 9d: Fire Aura, Stench and similar emanations as zones that follow the monster;
   Regeneration (unless damaged by a type), Undead Fortitude, Bloodied traits; escape from
   a grapple as an action (check against the escape DC).

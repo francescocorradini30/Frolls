@@ -2,6 +2,7 @@ export const sheet = {
   'sb.useTitle': 'Use it (on the map: pick the target)',
   'sb.recharge': (p: { range: string }) => `Recharge ${p.range}`,
   'sb.costs': (p: { n: number }) => `Costs ${p.n} Actions`,
+  'sb.once': 'once until its next turn',
   'sb.ranged': 'Ranged',
   'sb.melee': 'Melee',
   'sb.check': 'Check',
