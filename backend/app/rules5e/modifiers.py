@@ -136,6 +136,11 @@ class Filter(BaseModel):
     concentration: bool = False
     # Only spells or attacks that deal one of these damage types (Elemental Affinity).
     damage_types: Annotated[list[Name], Field(max_length=13)] = []
+    # Only rolls against a spell (a monster's Magic Resistance).
+    magical: bool = False
+    # Only attack rolls with an ally of the attacker within 5 feet of the target, known
+    # before the d20 (Pack Tactics).
+    ally_near: bool = False
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -156,6 +161,8 @@ class Filter(BaseModel):
                 not self.damage_types
                 or bool({t.lower() for t in self.damage_types} & roll.damage_types)
             )
+            and (not self.magical or bool(roll.spell) or roll.spell_level is not None)
+            and (not self.ally_near or bool(roll.ally_near))
         )
 
 

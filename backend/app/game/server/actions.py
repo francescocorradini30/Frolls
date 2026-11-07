@@ -31,6 +31,8 @@ from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.sheet import Area, Attack, Sheet, Spell
 
+SIZE_ORDER = ["tiny", "small", "medium", "large", "huge", "gargantuan"]
+
 
 def _roll(formula: str) -> dict[str, Any]:
     try:
@@ -501,6 +503,8 @@ class ActionsMixin(ServerBase):
                 await self._hurt(
                     target, row, [(d.total, d.type) for d in result.damage], False, result.critical
                 )
+            if result.hit and attack.effects:
+                await self._attack_effects(actor, sheet, attack, self.objects[target.id], row)
             if result.hit:
                 options = self._hit_options(actor, self.objects[target.id], row)
                 if options:
@@ -965,14 +969,18 @@ class ActionsMixin(ServerBase):
         self.capture.summary = f"{name}: {attack.name}"
         targets = [t for t, _ in self._targets(player, msg)]
         inline: list[dict[str, Any]] = []
+        dc = sheet5e.save_dc(sheet, attack)
+        riders = [a for a in attack.effects if a.to == "targets"]
         save = {
             "ability": attack.save or "dex",
-            "dc": sheet5e.save_dc(sheet, attack),
+            "dc": dc,
             "half": attack.half_on_save,
             "effect": None,
             "source_id": actor.id,
             "concentrate": False,
             "name": attack.name,
+            "effects": self._made(riders, "targets", actor, False, dc, self._levels(sheet)),
+            "max_sizes": [a.max_size for a in riders],
         }
         warnings = self._use_limited(actor, sheet, attack)
         await self._spend(actor, "reaction" if msg.reaction else attack.cost, sheet)
@@ -1054,7 +1062,9 @@ class ActionsMixin(ServerBase):
                 *row.get("notes", []),
                 L("disadvantage: {source}", source=save.get("disadvantage_by") or ""),
             ]
-        success, text, result = self._roll_save(target, save["ability"], save["dc"], mode)
+        success, text, result = self._roll_save(
+            target, save["ability"], save["dc"], mode, spell=card.get("spell")
+        )
         resist = self._legendary_resistance_left(target)
         options = self._save_options(target, save["ability"]) if not success else []
         if not success and (resist or options):
@@ -1101,8 +1111,33 @@ class ActionsMixin(ServerBase):
                     save["effect"], source.id if source else None, save["concentrate"], save["dc"]
                 )
             )
-        for effect in made:
+        sizes = save.get("max_sizes") or []
+        for i, effect in enumerate(made):
+            if i < len(sizes) and not self._fits(target, sizes[i]):
+                continue
             await self._add_effect(effect, [self.objects[target.id]], source)
+            row["added"] = sorted(set(row.get("added", [])) | effects5e.gives(effect))
+            row["effect"] = effect.name
+
+    def _fits(self, target: MapObject, max_size: str | None) -> bool:
+        """The target is of `max_size` or smaller (None: any size)."""
+        if not max_size:
+            return True
+        sheet = self._sheet_for_token(target)
+        size = sheet.size if sheet else "medium"
+        return SIZE_ORDER.index(size) <= SIZE_ORDER.index(max_size)
+
+    async def _attack_effects(
+        self, actor: MapObject, sheet: Sheet, attack: Attack, target: MapObject, row: dict[str, Any]
+    ) -> None:
+        """What a hit also does to the target (a monster's grab, its venom), on the row."""
+        applies = [
+            a for a in attack.effects if a.to == "targets" and self._fits(target, a.max_size)
+        ]
+        dc = attack.dc or (sheet5e.save_dc(sheet, attack) if attack.save else None)
+        for e in self._made(applies, "targets", actor, False, dc, self._levels(sheet)):
+            effect = effects5e.Effect.model_validate(e)
+            await self._add_effect(effect, [self.objects[target.id]], actor)
             row["added"] = sorted(set(row.get("added", [])) | effects5e.gives(effect))
             row["effect"] = effect.name
 
@@ -1310,7 +1345,7 @@ class ActionsMixin(ServerBase):
             else:
                 bonus = int(formula or 0)
                 success, text, result = self._roll_save(
-                    target, save["ability"], save["dc"], "normal", bonus
+                    target, save["ability"], save["dc"], "normal", bonus, spell=card.get("spell")
                 )
             if result is not None:
                 roll["inline"] = [*(roll.get("inline") or []), result]
@@ -1497,7 +1532,9 @@ class ActionsMixin(ServerBase):
             failed = True
             note = L("{spell} (level {slot})", spell=spell.name, slot=slot)
             if spell.save:
-                failed, text, result = self._roll_save(self.objects[target.id], spell.save, dc)
+                failed, text, result = self._roll_save(
+                    self.objects[target.id], spell.save, dc, spell=self._spell_info(spell)
+                )
                 failed = not failed
                 if result is not None:
                     roll["inline"] = [*(roll.get("inline") or []), result]

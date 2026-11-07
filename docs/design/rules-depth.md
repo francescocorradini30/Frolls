@@ -408,6 +408,24 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   Italian. Client: `zoneAffects` mirror, `ui.pick` (checkbox prompt in `ConfirmHost`),
   `store.sparingZones`/`spareZone`, «🛡 … spared» in the `ActionBar`.
 
+Stage 9a (monster riders and traits): `Attack.effects` = `Apply` list (now also on
+monster attacks): on a hit (`_attack_effects` in `_resolve_attacks`) or on a failed save
+(`save["effects"]` of `_act_save_attack`) the target gets the effects, source = the
+monster (Grappled's `other: source` works). `Apply.max_size` (`_fits`): only targets of
+that size or smaller. The importer reads the riders from the SRD text (`riders()` in
+`scripts/import_srd.py`: "has the X condition", "(escape DC N)", "until the start/end of
+the X's next turn", "until the end of its next turn" = bearer, "for 1 minute", "While
+Grappled…" merged, repeat saves; Prone as a lasting status; charges, swallows, saves after
+the hit and staged roars left to the GM): 99 attacks, monsters.json patched in place.
+Traits as data: `rules5e/monster_rules.py` (`trait_key` = `monster-<slug>`, `TRAITS`:
+Magic Resistance, Pack Tactics, Evasion; `passive(name)` = the game's homebrew of the key
+or the SRD's), read by `sheet.passive_effects` for features with source "monster"; every
+trait name of the compendium is a feature (`compendium._traits`, sub "Monster trait")
+the GM can edit in the rules editor. Filters `magical` (saves get the spell's `Roll`
+fields: `_roll_save(..., spell=)` from `card.spell`, smites, `spell.saves`, Counterspell)
+and `ally_near` (set before the d20 in `resolve.attack`). Editor labels/help/values and
+summary lines with Italian.
+
 ## Stages
 
 | # | Stage | Content |
@@ -421,11 +439,24 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
-| 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
+| 9 | Monsters (9a riders and traits ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 9 (monsters)
+## Next: stage 9b (legendary actions)
 
-Stage 8 done (see Done). Stage 9: legendary actions, recharge, spellcasting monsters,
-resistances from stat blocks, auras; plan to be split into parts when it starts.
+Stage 9 split: 9a riders and traits ✅; 9b legendary actions; 9c spellcasting monsters;
+9d auras and turn traits.
+
+- 9b: every legendary action as an action (also those without an attack: Deathly
+  Teleport = move, Frightening Gaze = cast a spell, from the stat block text), offered to
+  the GM after each other creature's turn (prompt tray), "can't take this action again
+  until the start of its next turn" as a once-per-round limit, lair uses; Bonus Actions
+  and Reactions still only in the notes.
+- 9c: Spellcasting actions as data (ability, DC, attack bonus; at will / X per day lists
+  linked to compendium spells), cast with `_cast` without slots, uses per day on the
+  monster state; legendary actions and reactions that cast (Protective Magic: Shield,
+  Counterspell).
+- 9d: Fire Aura, Stench and similar emanations as zones that follow the monster;
+  Regeneration (unless damaged by a type), Undead Fortitude, Bloodied traits; escape from
+  a grapple as an action (check against the escape DC).

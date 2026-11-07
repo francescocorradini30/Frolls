@@ -127,7 +127,7 @@ class ReactionsMixin(ServerBase):
             raised, _ = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
             dc += raised
             ability = spell.save or "con"
-            success, text, result = self._roll_save(caster, ability, dc)
+            success, text, result = self._roll_save(caster, ability, dc, spell=info)
             if not success:
                 # The first spell dissipates: everything it did comes back out.
                 for e in events:

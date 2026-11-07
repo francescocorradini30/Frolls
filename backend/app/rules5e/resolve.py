@@ -149,6 +149,10 @@ def attack(
     roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
     if ctx.spell:
         roll_ = replace(roll_, **ctx.spell)
+    # Known before the d20: an ally of the attacker next to the target (Pack Tactics).
+    roll_ = replace(
+        roll_, ally_near=any(geometry.gap(a, target.box, ctx.cell) == 0 for a in ctx.allies)
+    )
     own = effects5e.roll_mods(actor.effects, roll_)
     # The target's effects on attacks against it; those of a mark only for its source.
     toward = effects5e.toward(target.effects, actor.id)

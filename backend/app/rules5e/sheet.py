@@ -91,6 +91,20 @@ RANGE_RE = re.compile(r"range\s+(\d+)(?:\s*/\s*(\d+))?")
 REACH_RE = re.compile(r"reach\s+(\d+)")
 
 
+Size = Literal["tiny", "small", "medium", "large", "huge", "gargantuan"]
+
+
+class Apply(BaseModel):
+    """An effect a spell, a feature or a monster's attack puts on its targets (those it
+    hits, or who fail the save) or on whoever uses it."""
+
+    # saved: the targets that succeed on the save (Stunning Strike's lesser effect).
+    to: Literal["targets", "self", "saved"] = "targets"
+    effect: EffectDef
+    # Only targets of this size or smaller (a monster's grab: "Large or smaller").
+    max_size: Size | None = None
+
+
 class Attack(BaseModel):
     """A weapon attack, an NPC action, or an effect that forces a saving throw."""
 
@@ -134,6 +148,8 @@ class Attack(BaseModel):
     tags: Annotated[list[AttackTag], Field(max_length=8)] = []
     # Inventory item this attack comes from (made by normalize(), not edited by hand).
     source: Key = ""
+    # What a hit (or a failed save) also does to the target: a monster's grab, its venom.
+    effects: Annotated[list[Apply], Field(max_length=4)] = []
 
     @model_validator(mode="before")
     @classmethod
@@ -161,15 +177,6 @@ class Attack(BaseModel):
 class Slot(BaseModel):
     max: Annotated[int, Field(ge=0, le=9)] = 0
     used: Annotated[int, Field(ge=0, le=9)] = 0
-
-
-class Apply(BaseModel):
-    """An effect a spell or a feature puts on its targets (those it hits, or who fail the
-    save) or on whoever uses it."""
-
-    # saved: the targets that succeed on the save (Stunning Strike's lesser effect).
-    to: Literal["targets", "self", "saved"] = "targets"
-    effect: EffectDef
 
 
 def _upgrade_effect(data: Any, to: str) -> Any:
@@ -333,9 +340,6 @@ class FormRule(BaseModel):
     # Class level -> highest Challenge Rating ("1/4").
     max_cr: dict[int, Annotated[str, Field(max_length=4)]] = {}
     fly_at: Annotated[int, Field(ge=1, le=20)] | None = None
-
-
-Size = Literal["tiny", "small", "medium", "large", "huge", "gargantuan"]
 
 
 class Saved(BaseModel):
@@ -707,15 +711,20 @@ def class_levels(sheet: Sheet) -> dict[str, int]:
 
 
 def passive_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
-    """What the sheet's features always do (Danger Sense), as effects of the bearer."""
+    """What the sheet's features always do (Danger Sense, a monster's Magic Resistance), as
+    effects of the bearer."""
+    from app.rules5e import monster_rules
+
     levels = class_levels(sheet)
-    return [
-        instantiate(f.passive, None, False, None, values_of(f.passive, levels)).model_copy(
-            update={"id": f"passive-{f.id}", "source": bearer}
-        )
-        for f in sheet.features
-        if f.passive is not None
-    ]
+    out = []
+    for f in sheet.features:
+        defn = f.passive
+        if defn is None and f.source == "monster":
+            defn = monster_rules.passive(f.name)
+        if defn is not None:
+            made = instantiate(defn, None, False, None, values_of(defn, levels))
+            out.append(made.model_copy(update={"id": f"passive-{f.id}", "source": bearer}))
+    return out
 
 
 def upgrade(raw: dict[str, Any]) -> dict[str, Any]:

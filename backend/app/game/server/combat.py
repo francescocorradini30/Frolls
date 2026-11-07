@@ -34,6 +34,9 @@ from app.rules5e.data import ABILITY_NAMES, SKILLS
 from app.rules5e.modifiers import Roll
 from app.rules5e.sheet import Sheet
 
+# What a spell's `Roll` fields are, out of a card's `spell` (saves against a spell).
+SPELL_FIELDS = ("spell", "spell_level", "school")
+
 
 class CombatMixin(ServerBase):
     # --- Combat: initiative, turns, action economy, movement -------------------
@@ -254,11 +257,13 @@ class CombatMixin(ServerBase):
         mode: str = "normal",
         extra: int = 0,
         concentration: bool = False,
+        spell: dict[str, Any] | None = None,
     ) -> tuple[bool, str, dict[str, Any] | None]:
         """A saving throw of a token: its sheet, conditions and effects, + `extra`
-        (Indomitable). (success, text, roll)."""
+        (Indomitable). `spell`: the spell it is against (`Roll` fields: spell, spell_level,
+        school). (success, text, roll)."""
         success, text, result = self._roll_test(
-            obj, "save", ability, dc, mode, extra, concentration
+            obj, "save", ability, dc, mode, extra, concentration, spell
         )
         return bool(success), text, result
 
@@ -271,6 +276,7 @@ class CombatMixin(ServerBase):
         mode: str = "normal",
         extra: int = 0,
         concentration: bool = False,
+        spell: dict[str, Any] | None = None,
     ) -> tuple[bool | None, str, dict[str, Any] | None]:
         """A d20 test of a token ("save", "check" of an ability, or "skill"): its sheet,
         conditions, effects and exhaustion. (success or None without a DC, text, roll)."""
@@ -296,6 +302,7 @@ class CombatMixin(ServerBase):
                 SKILLS.get(key) if skill else ability,
                 skill,
                 concentration=concentration,
+                **{k: v for k, v in (spell or {}).items() if k in SPELL_FIELDS},
             ),
         )
         dice, flat = mods.dice, mods.bonus
@@ -778,7 +785,7 @@ class CombatMixin(ServerBase):
         for t in (self.objects.get(i) for i in msg.target_ids):
             if t is None or t.kind != "token":
                 continue
-            success, text, _ = self._roll_save(t, spell.save, dc)
+            success, text, _ = self._roll_save(t, spell.save, dc, spell=self._spell_info(spell))
             name = t.props.get("name") or "Token"
             line: Any = L(
                 "{ability} DC {dc}: {result}", ability=ABILITY_NAMES[spell.save], dc=dc, result=text

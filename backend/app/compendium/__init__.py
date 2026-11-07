@@ -56,6 +56,8 @@ def _texts() -> dict[str, str]:
     for kind in ("feat", "item"):
         for key, e in entries(kind).items():
             out[key] = e.get("text", "")
+    for key, (_, text) in _traits().items():
+        out[key] = text
     return out
 
 
@@ -85,6 +87,21 @@ def features() -> dict[str, dict[str, str]]:
             add(t["key"], t["name"], sp["name"])
     for key, e in entries("feat").items():
         add(key, e["name"], "Feat")
+    for key, (name, _) in _traits().items():
+        add(key, name, "Monster trait")
+    return out
+
+
+@cache
+def _traits() -> dict[str, tuple[str, str]]:
+    """Monster traits by key: (name, text of the first stat block that has it)."""
+    from app.rules5e.monster_rules import trait_key
+
+    out: dict[str, tuple[str, str]] = {}
+    for m in entries("monster").values():
+        for f in m["sheet"].get("features") or []:
+            name = f["name"].split(" (")[0]
+            out.setdefault(trait_key(name), (name, f.get("text", "")))
     return out
 
 

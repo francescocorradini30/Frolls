@@ -269,6 +269,100 @@ def reaction_feature(name: str, desc: str, i: int) -> dict | None:
     }
 
 
+CONDITION_RE = re.compile(
+    r"has the ([A-Z]\w+(?:(?:,| and|, and) (?:the )?[A-Z]\w+)*) conditions?", re.UNICODE
+)
+ESCAPE_RE = re.compile(r"\(escape DC (\d+)\)")
+SIZE_RE = re.compile(r"If the target is (?:an? )?(\w+) or smaller", re.I)
+SIZES = ("tiny", "small", "medium", "large", "huge", "gargantuan")
+# Conditional riders the automation can't tell (a charge, a choice): left to the GM.
+SKIP_RIDER = ("moved", "can give it", "instead of", "willing", "cursed", "reduces the target to 0")
+
+
+def riders(desc: str, kind: str) -> list[dict]:
+    """The conditions an attack's hit (or a failed save) gives, as effects on the target:
+    "the target has the Grappled condition (escape DC 13)", "the Poisoned condition until
+    the end of its next turn". Prone stays after the effect, as a status."""
+    text = desc
+    if re.search(r"swallow|the first time|by 5 or more|First Roar", desc, re.I):
+        return []
+    if kind == "save":
+        failure = re.search(r"Failure:(.*?)(?:Success:|Failure or Success:|$)", desc, re.S)
+        if not failure:
+            return []
+        text = failure.group(1)
+    elif "Saving Throw" in desc:
+        # A save after the hit (a ghoul's paralysis): left to the GM.
+        text = desc[: desc.find("Saving Throw")]
+        text = text[: text.rfind(". ") + 1]
+    out: list[dict] = []
+    size = SIZE_RE.search(text)
+    repeat = re.search(r"repeats? the save at the end of each of its turns", desc)
+    save = SAVE_RE.search(desc)
+    for sentence in re.split(r"(?<=\.) ", text):
+        found = CONDITION_RE.search(sentence)
+        if not found or any(s in sentence for s in SKIP_RIDER):
+            continue
+        if re.match(r"(While (?:Grappled|Poisoned)|Until the grapple ends)", sentence):
+            # "While Grappled, the target has the Restrained condition": the same effect.
+            if not out:
+                continue
+            effect = out[-1]["effect"]
+            for n in re.split(r",? and (?:the )?|, (?:the )?", found.group(1)):
+                if n.strip() and n.lower() != "prone":
+                    effect["modifiers"].append({"kind": "condition", "types": [n.lower()]})
+            names = [m["types"][0].title() for m in effect["modifiers"]]
+            escape = ESCAPE_RE.search(effect["name"])
+            effect["name"] = (" and ".join(names) + (f" {escape.group(0)}" if escape else ""))[:60]
+            continue
+        names = [
+            n.lower()
+            for n in re.split(r",? and (?:the )?|, (?:the )?", found.group(1))
+            if n.strip()
+        ]
+        tail = sentence[found.end():]
+        # "…the Grappled condition (escape DC 14), and it has the Restrained condition until
+        # the grapple ends": one effect, both conditions.
+        more = CONDITION_RE.search(tail)
+        if more and "grapple ends" in tail:
+            names += [n.lower() for n in re.split(r",? and |, ", more.group(1)) if n.strip()]
+        escape = ESCAPE_RE.search(tail)
+        rounds, when, ends_on, duration = None, "start", "creator", ""
+        if m := re.search(r"until the (start|end) of (?:the )?([\w' -]+?)'s next turn", tail):
+            rounds, when, duration = 1, m.group(1), f"until the {m.group(1)} of its next turn"
+        elif "until the end of its next turn" in tail:
+            rounds, when, ends_on = 1, "end", "bearer"
+            duration = "until the end of its next turn"
+        elif m := re.search(r"for 1 minute", tail):
+            rounds, duration = 10, "1 minute"
+        title = " and ".join(n.title() for n in names)
+        if escape:
+            title += f" (escape DC {escape.group(1)})"
+        lasting = [n for n in names if n != "prone"]
+        effect = {
+            "name": title[:60],
+            "rounds": rounds,
+            "modifiers": [{"kind": "condition", "types": [n]} for n in lasting],
+        }
+        # Only what differs from EffectDef's defaults (the compendium stays small).
+        given = (("duration", duration), ("when", when), ("ends_on", ends_on))
+        effect |= {k: v for k, v in given if v not in ("", "start", "creator")}
+        if "prone" in names:
+            effect["statuses"] = ["prone"]
+        if repeat and save and lasting:
+            effect["triggers"] = [
+                {"on": "turn_end", "save": {"ability": ABILITY[save.group(1).lower()]},
+                 "end_on_save": True}
+            ]  # fmt: skip
+        if any(o["effect"]["name"] == effect["name"] for o in out):
+            continue
+        apply = {"to": "targets", "effect": effect}
+        if size and size.group(1).lower() in SIZES and size.start() <= text.find(sentence):
+            apply["max_size"] = size.group(1).lower()
+        out.append(apply)
+    return out[:4]
+
+
 def limits(action: dict) -> dict:
     """Recharge (5 = Recharge 5-6), X/Day uses and the action economy cost."""
     out: dict = {}
@@ -382,6 +476,8 @@ def monster(m: dict) -> dict:
                         "type": ((att.get("extra_damage_type") or {}).get("key") or "")[:120],
                     }
                 ]
+            if fx := riders(action["desc"], "attack"):
+                data["effects"] = fx
             attacks.append(data)
         if not action.get("attacks"):
             save = SAVE_RE.search(action["desc"])
@@ -403,6 +499,8 @@ def monster(m: dict) -> dict:
                 }
                 if shape := area(action["desc"]):
                     data["area"] = shape
+                if fx := riders(action["desc"], "save"):
+                    data["effects"] = fx
                 attacks.append(data)
     # Legendary actions that make one of the creature's attacks ("makes one Rend attack").
     for action in m.get("actions") or []:

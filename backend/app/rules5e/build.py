@@ -20,7 +20,7 @@ from typing import Any
 
 from app import compendium
 from app.rules5e import class_rules as rules
-from app.rules5e import defs, forms, inventory
+from app.rules5e import defs, forms, inventory, monster_rules
 from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
 from app.rules5e.sheet import (
     Build,
@@ -357,7 +357,7 @@ def _feat_keys(build: Build) -> list[tuple[str, str]]:
 def srd_feature(key: str) -> FeatureDef:
     """What the class rules say a feature does (name and text left to the compendium)."""
     use = rules.FEATURE_USES.get(short(key))
-    passive = rules.FEATURE_PASSIVES.get(short(key))
+    passive = rules.FEATURE_PASSIVES.get(short(key)) or monster_rules.TRAITS.get(key)
     return FeatureDef.model_validate(
         {
             "use": use[0] if use else None,

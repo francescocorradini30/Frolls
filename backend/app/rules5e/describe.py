@@ -116,6 +116,10 @@ def _only(f: Filter) -> list[Msg]:
         out.append(L("only to keep concentrating"))
     if f.damage_types:
         out.append(L("damage types: {list}", list=_types(f.damage_types)))
+    if f.magical:
+        out.append(L("only against spells"))
+    if f.ally_near:
+        out.append(L("with an ally next to the target"))
     return out
 
 
@@ -376,6 +380,8 @@ def _applies(effects: list[Apply], depth: int, on_self: bool = False) -> Lines:
             "self": L("On the user: {name}", name=a.effect.name),
             "saved": L("On those who succeed: {name}", name=a.effect.name),
         }["self" if on_self and a.to == "targets" else a.to]
+        if a.max_size:
+            to = L("{text} ({size} or smaller)", text=to, size=_value("max_size", a.max_size))
         out.append({"t": to, "d": depth})
         out += effect(a.effect, depth + 1)
     return out
