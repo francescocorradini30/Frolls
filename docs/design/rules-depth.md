@@ -463,6 +463,38 @@ with its own spellcasting ability (Imp, Drider). Client: ✦ Spells shows "at wi
 "left/max per day" with pips, the level it is cast at, its cost. Left to the GM: "replace
 one attack with a use of Spellcasting" inside a Multiattack, "casts Fireball twice".
 
+Stage 9d (auras and turn traits): `EffectDef.emanation` = `Emanation` (`rules5e/zones.py`,
+a `ZoneDef` with `size_ft`, save, DC, damage, `conditions` until the start of the
+creature's next turn, `immune_on_save` / `immune_for`). The aura is not stored as a zone:
+`server/zones.py` `_aura_zones` makes it each time from the token's effects and its
+passive features (a quick look at the raw sheet first, `_may_emanate`), skipping a dead
+holder and the effect's `unless` / `bloodied`; its zone has `aura`, `immune_key`
+("token:effect") and `saved_effects` (the immunity effect, `Effect.zone_immune`, given on a
+successful save: `save.saved_effects` in `_resolve_save_row`). What it remembers (who it
+hit this turn) lives on the token (`npc.zones`), written by `_put_zone` (which also writes
+spell zones); lookups go through `_held_zones` / `_zone_effect`. New `when` values
+"source_turn_start" / "source_turn_end" = everyone in the area at the start / end of the
+holder's own turn (`_zone_source_turn`, one card: Fire Aura). Auras can't be moved and are
+not drawn on the map yet. `Trigger.unless_hurt` (damage types taken since the bearer's last
+turn: `damage.Outcome.types`, kept in `npc.took` by `_write_health`, cleared in
+`_npc_turn_start`), `needs_hp`, `revive` (heals from 0 HP, dead removed; a creature that
+may still revive is not skipped as defeated, `_may_revive`; failing at 0 HP sets
+`npc.no_revive`). Passive features' triggers now fire too (`_own_effects`, never ended).
+Modifier kind "undying" (`_undying` before the health is written and before the hand
+damage card's text: save DC value + damage, `types` that bypass it, "critical" = a
+critical hit). `EffectDef.bloodied` (works at half HP or fewer, `_bloodied` without
+`_health` to avoid recursion). Escape: `EffectDef.escape_dc` (importer riders: 36 attacks;
+the Grapple action sets 8 + Str + PB), standard action "escape" = the better of Athletics
+and Acrobatics against the highest DC, a success drops what holds the creature
+(`_holds`/`_escape`); ⚑ Actions shows 🔓 Escape only while grappled. Importer
+`trait_passive` (18 traits: Fire/Heat Aura, Stench, Fear Aura, Regeneration, Undead
+Fortitude, Bloodied Fury/Frenzy, Aura of Authority) writes the feature's `passive`;
+`passive_effects` order for monster traits = the game's homebrew of the key, the stat
+block's own passive, the SRD `TRAITS`. Fix: the round head is now remembered the first
+time it is computed (tied initiatives without `combat.begin` never started a new round).
+Left to the GM: Death Burst, Berserk, Loathsome Limbs, Multiple Heads, Gibbering, Mucus
+Cloud, Vile Appearance, Adhesive's disadvantage, sunlight and running water.
+
 ## Stages
 
 | # | Stage | Content |
@@ -476,15 +508,13 @@ one attack with a use of Spellcasting" inside a Multiattack, "casts Fireball twi
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
-| 9 | Monsters (9a riders and traits ✅; 9b legendary actions ✅; 9c spellcasting ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
+| 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 9d (auras and turn traits)
+## Next: stage 10 (spell audit)
 
-Stage 9 split: 9a riders and traits ✅; 9b legendary actions ✅; 9c spellcasting
-monsters ✅; 9d auras and turn traits.
-
-- 9d: Fire Aura, Stench and similar emanations as zones that follow the monster;
-  Regeneration (unless damaged by a type), Undead Fortitude, Bloodied traits; escape from
-  a grapple as an action (check against the escape DC).
+Stage 9 (monsters) closed. Stage 10: all 339 SRD spells classified (full / partial /
+manual), data filled where the blocks allow it, one test per automated spell; to plan and
+split when the owner gives the go. Possible small follow-up: draw monster auras on the map
+(the client only sees token effects, not sheet passives).

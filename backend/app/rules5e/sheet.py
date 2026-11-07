@@ -740,8 +740,9 @@ def passive_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
     out = []
     for f in sheet.features:
         defn = f.passive
-        if defn is None and f.source == "monster":
-            defn = monster_rules.passive(f.name)
+        if f.source == "monster":
+            # The game's version of the trait first, then the stat block's own, then the SRD's.
+            defn = monster_rules.passive(f.name, defn)
         if defn is not None:
             made = instantiate(defn, None, False, None, values_of(defn, levels))
             out.append(made.model_copy(update={"id": f"passive-{f.id}", "source": bearer}))

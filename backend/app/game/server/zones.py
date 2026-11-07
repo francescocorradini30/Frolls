@@ -4,7 +4,10 @@ A zone is a `Zone` on an effect of its caster (`rules5e/zones.py`): it lasts as 
 effect, and it is drawn by the clients from the caster's token. Creatures in its area are
 affected again, with the spell's save, damage and effects as they were cast, when they enter
 it (or a zone that follows its caster reaches them), and at the start or end of their turns
-there: one card each time, its own undo step.
+there: one card each time, its own undo step. A creature's aura (Fire Aura, Stench: an
+`Emanation` on one of its effects or features) is a zone too, made again each time from the
+effect while it works; what it remembers (who it affected this turn) is on the creature's
+token (`npc.zones`).
 """
 
 from __future__ import annotations
@@ -18,8 +21,10 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.i18n import L
 from app.models import MapObject, Player
+from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
-from app.rules5e import geometry
+from app.rules5e import geometry, monster_rules
+from app.rules5e import sheet as sheet5e
 from app.rules5e import zones as zones5e
 from app.rules5e.geometry import Box, Shape
 
@@ -29,10 +34,119 @@ class ZonesMixin(ServerBase):
         """Every zone on a page, with the token whose effect it is."""
         out = []
         for o in self.objects.values():
-            if o.page_id != page_id or o.kind != "token" or not o.props.get("effects"):
-                continue
-            out += [(o, e) for e in self._effects(o) if e.zone and e.zone.page_id == page_id]
+            if o.page_id == page_id and o.kind == "token":
+                out += self._held_zones(o)
         return out
+
+    def _held_zones(self, obj: MapObject) -> list[tuple[MapObject, effects5e.Effect]]:
+        """The zones of one token: those of its spells and its auras."""
+        out = [
+            (obj, e)
+            for e in (self._effects(obj) if obj.props.get("effects") else [])
+            if e.zone and e.zone.page_id == obj.page_id
+        ]
+        return out + self._aura_zones(obj)
+
+    def _may_emanate(self, obj: MapObject) -> bool:
+        """Whether a token's sheet has a feature with an aura (a cheap look before making
+        its passive effects)."""
+        character = self.characters.get(obj.props.get("represents") or "")
+        for f in ((character.sheet or {}) if character else {}).get("features") or []:
+            if (f.get("passive") or {}).get("emanation"):
+                return True
+            if f.get("source") == "monster" and monster_rules.emanates(f.get("name") or ""):
+                return True
+        return False
+
+    def _aura_zones(self, obj: MapObject) -> list[tuple[MapObject, effects5e.Effect]]:
+        """A creature's auras (Fire Aura, Stench) as zones around it, while they work: not
+        once it is dead, nor while a condition switches them off (Incapacitated)."""
+        statuses = obj.props.get("statuses") or []
+        if obj.kind != "token" or "dead" in statuses:
+            return []
+        effects = [e for e in self._effects(obj) if e.emanation] if obj.props.get("effects") else []
+        sheet = self._sheet_for_token(obj) if self._may_emanate(obj) else None
+        if sheet is not None:
+            effects += [e for e in sheet5e.passive_effects(sheet, obj.id) if e.emanation]
+        if not effects:
+            return []
+        conditions = set(cond5e.expand(statuses))
+        state = (obj.props.get("npc") or {}).get("zones") or {}
+        out = []
+        for e in effects:
+            if conditions & set(e.unless) or (e.bloodied and not self._bloodied(obj)):
+                continue
+            zone = self._aura_zone(obj, e, state.get(e.id) or {})
+            out.append((obj, e.model_copy(update={"zone": zone})))
+        return out
+
+    def _aura_zone(
+        self, obj: MapObject, effect: effects5e.Effect, hit: dict[str, str]
+    ) -> zones5e.Zone:
+        """The zone of an aura: its area around the creature, its save, damage and the
+        conditions it gives (until the start of the creature's next turn)."""
+        em = effect.emanation
+        assert em is not None
+        key = f"{obj.id}:{effect.id}"
+        made: list[dict[str, Any]] = []
+        if em.conditions:
+            given = effects5e.Effect(
+                name=effect.name,
+                source=obj.id,
+                ending=effects5e.Ending(when="start", of=obj.id, rounds=em.rounds, bearer=True),
+                duration="until the start of its next turn",
+                modifiers=[{"kind": "condition", "types": list(em.conditions)}],
+            )
+            made.append(given.model_dump())
+        saved: list[dict[str, Any]] = []
+        if em.immune_on_save:
+            immune = effects5e.Effect(
+                name=f"Immune: {effect.name}"[:60],
+                source=obj.id,
+                duration=em.immune_for,
+                zone_immune=key,
+            )
+            saved.append(immune.model_dump())
+        fields = em.model_dump(include=set(zones5e.ZoneDef.model_fields))
+        return zones5e.Zone(
+            **{**fields, "follows": True},
+            name=effect.name,
+            page_id=obj.page_id,
+            shape="emanation",
+            size_ft=em.size_ft,
+            save=em.save,
+            dc=em.dc if em.save else None,
+            half=em.half,
+            damage=em.damage,
+            effects=made,
+            saved_effects=saved,
+            color=obj.props.get("color") or "",
+            hit={k: v for k, v in hit.items() if isinstance(v, str)},
+            aura=True,
+            immune_key=key,
+        )
+
+    def _zone_effect(self, holder: MapObject | None, effect_id: str) -> effects5e.Effect | None:
+        """The effect of a token that holds a zone: one of its spells or one of its auras."""
+        if holder is None:
+            return None
+        return next((e for _, e in self._held_zones(holder) if e.id == effect_id), None)
+
+    async def _put_zone(
+        self, holder: MapObject, effect_id: str, zone: zones5e.Zone, kind: str, why: str
+    ) -> None:
+        """Store a zone changed (who it affected, where it is): on the spell's effect, or
+        for an aura on the creature's token."""
+        if zone.aura:
+            state = self._npc(holder)
+            state["zones"] = {**state["zones"], effect_id: zone.hit}
+            await self._set_props({holder.id: {"npc": state}}, kind, why)
+            return
+        kept = [
+            e.model_copy(update={"zone": zone}) if e.id == effect_id else e
+            for e in self._effects(holder)
+        ]
+        await self._set_props({holder.id: self._with_effects(holder, kept, [])}, kind, why)
 
     def _zone_shape(self, holder: MapObject, zone: zones5e.Zone, box: Box | None = None) -> Shape:
         return zones5e.shape_of(zone, box or self._box(holder), self._cell(holder))
@@ -60,6 +174,8 @@ class ZonesMixin(ServerBase):
         """Whether the zone affects this token at all (not the dead, maybe not its caster
         or its allies)."""
         if obj.kind != "token" or "dead" in (obj.props.get("statuses") or []):
+            return False
+        if zone.immune_key and any(e.zone_immune == zone.immune_key for e in self._effects(obj)):
             return False
         if zone.affects == "all":
             return True
@@ -171,7 +287,7 @@ class ZonesMixin(ServerBase):
         marked for this turn."""
         assert self.capture is not None
         holder = self.objects.get(holder_id)
-        effect = next((e for e in self._effects(holder) if e.id == effect_id), None)
+        effect = self._zone_effect(holder, effect_id)
         zone = effect.zone if effect else None
         if holder is None or effect is None or zone is None:
             return
@@ -183,14 +299,8 @@ class ZonesMixin(ServerBase):
             hit = {**zone.hit, **dict.fromkeys((t.id for t in targets), turn)}
             # Only marks of creatures still around are worth keeping.
             hit = {k: v for k, v in hit.items() if k in self.objects}
-            kept = [
-                e.model_copy(update={"zone": zone.model_copy(update={"hit": hit})})
-                if e.id == effect.id
-                else e
-                for e in self._effects(holder)
-            ]
-            await self._set_props(
-                {holder.id: self._with_effects(holder, kept, [])}, "effect.zone", why
+            await self._put_zone(
+                holder, effect.id, zone.model_copy(update={"hit": hit}), "effect.zone", why
             )
         player = self._zone_player(holder)
         card = self._new_card(player, holder, "spell", zone.name, [], False)
@@ -209,6 +319,7 @@ class ZonesMixin(ServerBase):
                 "effects": zone.effects,
                 "source_id": holder.id,
                 "name": zone.name,
+                "saved_effects": zone.saved_effects,
             }
             await self._save_rows(card, inline, save, parts, targets)
         else:
@@ -247,6 +358,34 @@ class ZonesMixin(ServerBase):
                 else L("{name} ends its turn in {zone}", name=name, zone=zone.name)
             )
             await self._zone_hit(holder.id, effect.id, [self.objects[obj.id]], why, turn)
+
+    async def _zone_source_turn(self, obj: MapObject, when: str, turn: str | None = None) -> None:
+        """A creature starts or ends its turn ("source_turn_start", "source_turn_end"): its
+        zones that affect everyone in them then (Fire Aura) do, on one card."""
+        if obj.kind != "token":
+            return
+        name = obj.props.get("name") or "Token"
+        for holder, effect in self._held_zones(obj):
+            zone = effect.zone
+            assert zone is not None
+            if when not in zone.when:
+                continue
+            shape, cell = self._zone_shape(holder, zone), self._cell(holder)
+            targets = [
+                o
+                for o in self.objects.values()
+                if o.page_id == zone.page_id
+                and self._zone_affects(holder, zone, o)
+                and geometry.covered(self._box(o), shape, cell)
+            ]
+            if not targets:
+                continue
+            why = (
+                L("{zone} at the start of {name}'s turn", zone=zone.name, name=name)
+                if when == "source_turn_start"
+                else L("{zone} at the end of {name}'s turn", zone=zone.name, name=name)
+            )
+            await self._zone_hit(holder.id, effect.id, targets, why, turn)
 
     async def _zone_moves(
         self, changes: list[dict[str, Any]], via: dict[str, list[float]] | None = None
@@ -322,7 +461,7 @@ class ZonesMixin(ServerBase):
                 await self._drop_effects(leaving, "left the area")
             for (holder_id, effect_id), targets in hits.items():
                 holder = self.objects.get(holder_id)
-                effect = next((e for e in self._effects(holder) if e.id == effect_id), None)
+                effect = self._zone_effect(holder, effect_id)
                 if holder is None or effect is None or effect.zone is None:
                     continue
                 zone = effect.zone
@@ -368,10 +507,12 @@ class ZonesMixin(ServerBase):
         holder = self._get_object(msg.token_id)
         if holder.kind != "token" or not permissions.controls(player, holder):
             raise GameError("move a zone of a token you control")
-        effect = next((e for e in self._effects(holder) if e.id == msg.effect_id), None)
+        effect = self._zone_effect(holder, msg.effect_id)
         zone = effect.zone if effect else None
         if effect is None or zone is None:
             raise GameError("this zone is not on the map")
+        if zone.aura:
+            raise GameError("{zone} can't be moved", zone=zone.name)
         movable = bool(zone.move_ft) and not zone.follows
         if not player.is_gm:
             if not movable:
@@ -400,7 +541,7 @@ class ZonesMixin(ServerBase):
         holder = self._get_object(msg.token_id)
         if holder.kind != "token" or not permissions.controls(player, holder):
             raise GameError("change a zone of a token you control")
-        effect = next((e for e in self._effects(holder) if e.id == msg.effect_id), None)
+        effect = self._zone_effect(holder, msg.effect_id)
         zone = effect.zone if effect else None
         if effect is None or zone is None:
             raise GameError("this zone is not on the map")
@@ -408,16 +549,12 @@ class ZonesMixin(ServerBase):
             raise GameError("{zone} doesn't let you choose who it spares", zone=zone.name)
         spared = list(dict.fromkeys(i for i in msg.spared if i in self.objects))
         moved = zone.model_copy(update={"spared": spared})
-        kept = [
-            e.model_copy(update={"zone": moved}) if e.id == effect.id else e
-            for e in self._effects(holder)
-        ]
         why = L(
             "{name} changes who {zone} spares",
             name=holder.props.get("name") or "Token", zone=zone.name,
         )  # fmt: skip
         self.capture.summary = why
-        await self._set_props({holder.id: self._with_effects(holder, kept, [])}, "zone.spare", why)
+        await self._put_zone(holder, effect.id, moved, "zone.spare", why)
 
     async def _zone_drift(self, caster: MapObject) -> None:
         """Start of a caster's turn: its zones that drift move away from it (Cloudkill)."""
@@ -437,9 +574,9 @@ class ZonesMixin(ServerBase):
         way are affected ("enter"); one that rams stops on the first creature it reaches and
         affects it; effects that end on leaving it end for those now out of it."""
         holder = self.objects.get(holder_id)
-        effect = next((e for e in self._effects(holder) if e.id == effect_id), None)
+        effect = self._zone_effect(holder, effect_id)
         zone = effect.zone if effect else None
-        if holder is None or effect is None or zone is None:
+        if holder is None or effect is None or zone is None or zone.aura:
             return
         cell = self._cell(holder)
         start = self._zone_shape(holder, zone)

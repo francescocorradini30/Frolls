@@ -489,7 +489,11 @@ class SheetsMixin(ServerBase):
         self._publish_objects([o for o, _ in planned], [], {})
 
     async def _write_health(self, obj: MapObject, out: damage5e.Outcome, summary: str) -> None:
-        """Store the new hit points (sheet or token) and the conditions that came with them."""
+        """Store the new hit points (sheet or token) and the conditions that came with them:
+        damage that drops a creature with Undead Fortitude to 0 may leave it at 1 instead;
+        the damage types taken are remembered until its next turn (Regeneration)."""
+        if out.dropped and "dead" in out.added:
+            self._undying(obj, out)
         h = out.health
         pc = self._linked_pc(obj)
         targets = self._tokens_of(pc) if pc else [obj]
@@ -497,6 +501,11 @@ class SheetsMixin(ServerBase):
         for t in targets:
             statuses = (set(t.props.get("statuses") or []) | out.added) - out.removed
             patch: dict[str, Any] = {"statuses": sorted(statuses) or None}
+            if out.taken and out.types:
+                state = self._npc(t)
+                if not out.types <= set(state["took"]):
+                    state["took"] = sorted(set(state["took"]) | out.types)
+                    patch["npc"] = state
             if pc is None:
                 patch.update(self._bars(h.current, h.max, h.temp))
             changes[t.id] = patch
@@ -509,6 +518,33 @@ class SheetsMixin(ServerBase):
         await self._set_props(changes, "combat.apply", summary)
         for t in targets:
             await self._check_concentration(self.objects[t.id])
+
+    def _undying(self, obj: MapObject, out: damage5e.Outcome) -> None:
+        """Damage drops the creature to 0 hit points: a modifier "undying" (Undead
+        Fortitude) makes it save against DC value + the damage taken, unless the damage is of
+        a type it names ("critical": a critical hit); a success leaves it at 1 HP."""
+        # Checked once for this damage.
+        out.dropped = False
+        for source, m in effects5e.sourced(self._modded(obj)):
+            if m.kind != "undying":
+                continue
+            bypass = {x.lower() for x in m.types}
+            if out.types & bypass or (out.critical and "critical" in bypass):
+                out.notes.append(L("{source} doesn't work against this damage", source=source))
+                return
+            ability = m.filter.abilities[0] if m.filter.abilities else "con"
+            dc = max(1, m.value + out.taken)
+            success, text, _ = self._roll_save(obj, ability, dc)
+            out.notes.append(
+                L("{source}: {ability} DC {dc} save {result}", source=source,
+                  ability=ABILITY_NAMES[ability], dc=dc, result=text)
+            )  # fmt: skip
+            if success:
+                out.health.current = 1
+                out.added -= {"dead", "unconscious", "prone"}
+                out.notes = [n for n in out.notes if n != "drops to 0 hit points"]
+                out.notes.append(L("drops to 1 hit point instead"))
+            return
 
     def _is_monster(self, obj: MapObject) -> bool:
         """A token no player controls and that is not a player character."""
@@ -535,6 +571,8 @@ class SheetsMixin(ServerBase):
             out = damage5e.apply(
                 health, msg.kind, msg.amount, msg.damage_type, defenses, msg.half, msg.critical
             )
+            if out.dropped and "dead" in out.added:
+                self._undying(t, out)
             name = t.props.get("name") or "Token"
             what = {
                 "damage": f"{out.taken} {msg.damage_type or ''} damage".replace("  ", " "),

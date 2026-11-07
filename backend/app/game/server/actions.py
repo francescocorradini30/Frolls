@@ -826,6 +826,7 @@ class ActionsMixin(ServerBase):
             if not success:
                 if what == "grapple":
                     effect = effects5e.from_preset("grappled", actor.id, False, None)
+                    effect = effect.model_copy(update={"escape_dc": dc})
                     await self._add_effect(effect, [target], actor)
                     row["added"], row["effect"] = ["grappled"], L("Grappled")
                 else:
@@ -834,6 +835,8 @@ class ActionsMixin(ServerBase):
                     row["added"] = ["prone"]
             rows = [row]
             cost = "attack"
+        elif what == "escape":
+            rows = [await self._escape(actor, inline)]
         await self._spend(
             actor, "action" if cost == "attack" else cost, sheet
         ) if cost != "none" else None
@@ -848,6 +851,53 @@ class ActionsMixin(ServerBase):
         if cost == "bonus":
             card["notes"] = [*card["notes"], L("with the bonus action")]
         await self._post_card(player, name, card, inline, msg.hidden)
+
+    def _holds(self, actor: MapObject) -> list[tuple[effects5e.Effect, int]]:
+        """What grapples a creature, with the DC to escape it: the effect's own, or for a
+        grapple without one, 8 + the grappler's Strength modifier and Proficiency Bonus."""
+        out = []
+        for e in self._effects(actor):
+            dc = e.escape_dc
+            if dc is None and "grappled" in effects5e.conditions([e]) and e.source:
+                grappler = self.objects.get(e.source)
+                sheet = self._sheet_for_token(grappler) if grappler else None
+                if sheet is not None:
+                    dc = 8 + sheet5e.ability_mod(sheet, "str") + sheet5e.proficiency(sheet)
+            if dc is not None:
+                out.append((e, dc))
+        return out
+
+    async def _escape(self, actor: MapObject, inline: list[dict[str, Any]]) -> dict[str, Any]:
+        """Escape a grapple: a Strength (Athletics) or Dexterity (Acrobatics) check, the
+        better of the two, against the escape DC; a success ends what holds the creature."""
+        holds = self._holds(actor)
+        if not holds:
+            raise GameError("nothing holds this creature")
+        dc = max(dc for _, dc in holds)
+        sheet = self._sheet_for_token(actor)
+        skill = "athletics"
+        if sheet and sheet5e.skill_bonus(sheet, "acrobatics") > sheet5e.skill_bonus(
+            sheet, "athletics"
+        ):
+            skill = "acrobatics"
+        success, text, result = self._roll_test(actor, "skill", skill, dc)
+        row = _simple_row(self, actor, "saved" if success else "failed")
+        row["dc"] = dc
+        row["notes"] = [
+            L("Strength (Athletics) check")
+            if skill == "athletics"
+            else L("Dexterity (Acrobatics) check")
+        ]
+        if result is not None:
+            inline.append(result)
+            row["d20"], row["total"] = len(inline) - 1, int(result["total"])
+        else:
+            row["notes"].append(text)
+        if success:
+            await self._drop_effects({actor.id: [e.id for e, _ in holds]}, "escaped")
+            row["removed"] = sorted({c for e, _ in holds for c in effects5e.gives(e)})
+            row["notes"].append(L("escapes"))
+        return row
 
     def _grant(self, actor: MapObject, grants: dict[str, int]) -> None:
         """More actions, bonus actions or reactions this turn (Action Surge)."""
@@ -956,6 +1006,12 @@ class ActionsMixin(ServerBase):
             "lair": bool(state.get("lair")),
             # Actions taken that can't be taken again until the start of its next turn.
             "once": list(state.get("once") or []),
+            # Damage types taken since the start of its last turn (Regeneration).
+            "took": list(state.get("took") or []),
+            # Its auras: effect id -> token id -> the turn it last affected it in.
+            "zones": dict(state.get("zones") or {}),
+            # It didn't regenerate at 0 hit points: dead for good.
+            "no_revive": bool(state.get("no_revive")),
         }
 
     def _use_limited(self, actor: MapObject, sheet: Sheet, attack: Attack) -> list[str]:
@@ -1017,9 +1073,9 @@ class ActionsMixin(ServerBase):
                         else L("{face}: not yet", face=face),
                     ]
                 )
-        if not rolls and not state["legendary_used"] and not state["once"]:
+        if not rolls and not state["legendary_used"] and not state["once"] and not state["took"]:
             return
-        state["legendary_used"], state["once"] = 0, []
+        state["legendary_used"], state["once"], state["took"] = 0, [], []
         await self._set_props({obj.id: {"npc": state}}, "npc.turn", "recharge")
         if rolls:
             name = obj.props.get("name") or "Token"
@@ -1174,9 +1230,14 @@ class ActionsMixin(ServerBase):
             row["damage"] = save["damage"]
             if not (evasion and success):
                 await self._hurt(target, row, parts, success or bool(evasion), False)
-        if success:
-            return
         source = self.objects.get(save.get("source_id") or "")
+        if success:
+            # What a success gives (immunity to a Stench for 24 hours).
+            for e in save.get("saved_effects") or []:
+                effect = effects5e.Effect.model_validate(e)
+                await self._add_effect(effect, [self.objects[target.id]], source)
+                row["effect"] = effect.name
+            return
         made = [effects5e.Effect.model_validate(e) for e in save.get("effects") or []]
         if effects5e.preset(save.get("effect") or "") is not None:
             # A card saved before effect definitions (2026-11-05): a preset key.
@@ -3225,6 +3286,7 @@ STANDARD = {
     "stand_up": L("Stand up"),
     "grapple": L("Grapple"),
     "shove": L("Shove"),
+    "escape": L("Escape"),
     "other": L("Other action"),
 }
 

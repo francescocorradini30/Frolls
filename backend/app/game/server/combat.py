@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from typing import Any
 
@@ -117,6 +118,7 @@ class CombatMixin(ServerBase):
             await self._lapse_ready(obj)
             await self._zone_drift(obj)
             await self._zone_turn(obj, "turn_start")
+            await self._zone_source_turn(obj, "source_turn_start")
         pc = self._linked_pc(obj) if obj else None
         if pc is None or pc.sheet is None:
             return
@@ -143,6 +145,7 @@ class CombatMixin(ServerBase):
         obj = self.objects.get(entry.get("object_id") or "")
         if obj is not None:
             await self._zone_turn(obj, "turn_end", turn)
+            await self._zone_source_turn(self.objects.get(obj.id) or obj, "source_turn_end", turn)
         order = [dict(e) for e in self.game.turn_order]
         mine = next((e for e in order if e.get("id") == entry.get("id")), None)
         if mine and mine.get("did"):
@@ -224,7 +227,42 @@ class CombatMixin(ServerBase):
         effects = [*self._effects(obj), *(sheet5e.passive_effects(sheet) if sheet else [])]
         effects += [*self._auras(obj), *self._zone_inside(obj)] if obj else []
         conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
-        return [e for e in effects if not conditions & set(e.unless)]
+        bloodied = bool(obj) and any(e.bloodied for e in effects) and self._bloodied(obj)
+        return [
+            e for e in effects if not conditions & set(e.unless) and (bloodied or not e.bloodied)
+        ]
+
+    def _bloodied(self, obj: MapObject | None) -> bool:
+        """At half its hit points or fewer (Bloodied Fury works then)."""
+        if obj is None:
+            return False
+        pc = self._linked_pc(obj)
+        if pc and pc.sheet:
+            current, maximum = pc.sheet["hp"]["current"], pc.sheet["hp"]["max"]
+        else:
+            bar = obj.props.get("bar1") or {}
+            current, maximum = int(bar.get("value") or 0), int(bar.get("max") or 0)
+        return maximum > 0 and current * 2 <= maximum
+
+    def _own_effects(self, obj: MapObject) -> tuple[list[effects5e.Effect], set[str]]:
+        """The effects on a token and what its features always do (not those its conditions
+        switch off), with the ids of the latter: whose triggers fire on its turns."""
+        sheet = self._sheet_for_token(obj)
+        passive = sheet5e.passive_effects(sheet, obj.id) if sheet else []
+        conditions = set(cond5e.expand(obj.props.get("statuses") or []))
+        bloodied = any(e.bloodied for e in passive) and self._bloodied(obj)
+        passive = [
+            e for e in passive if not conditions & set(e.unless) and (bloodied or not e.bloodied)
+        ]
+        return [*self._effects(obj), *passive], {e.id for e in passive}
+
+    def _may_revive(self, obj: MapObject) -> bool:
+        """A creature at 0 hit points that a trigger of its own can still bring back (the
+        Troll's Regeneration), unless that already failed once."""
+        if (obj.props.get("npc") or {}).get("no_revive"):
+            return False
+        effects, _ = self._own_effects(obj)
+        return any(t.revive and t.heal for e in effects for t in e.triggers)
 
     def _auras(self, obj: MapObject) -> list[effects5e.Effect]:
         """The auras of allied creatures that reach this one (Aura of Protection), while
@@ -676,11 +714,28 @@ class CombatMixin(ServerBase):
         notes: list[list[str]] = []
         name = obj.props.get("name") or "Token"
         did = self._did(obj)
-        for e in self._effects(obj):
+        effects, passive = self._own_effects(obj)
+        took = {str(x).lower() for x in (obj.props.get("npc") or {}).get("took") or []}
+        for e in effects:
             for t in e.triggers:
                 if t.on != on or obj.id not in self.objects:
                     continue
                 if t.unless_did and did & {*t.unless_did, "began"}:
+                    continue
+                obj = self.objects[obj.id]
+                down = self._health(obj)[0].current < 1
+                if t.needs_hp and down:
+                    continue
+                stopped = took & {x.lower() for x in t.unless_hurt}
+                if stopped:
+                    notes.append(
+                        [name, L("{effect} doesn't work this turn ({types})", effect=e.name,
+                                 types=join([damage_name(x) for x in sorted(stopped)], ", "))]
+                    )  # fmt: skip
+                    if t.revive and down:
+                        # It started its turn at 0 hit points and didn't regenerate: it dies.
+                        state = {**(obj.props.get("npc") or {}), "no_revive": True}
+                        await self._set_props({obj.id: {"npc": state}}, "npc.dies", e.name)
                     continue
                 saved: bool | None = None
                 parts: list[str] = []
@@ -707,9 +762,18 @@ class CombatMixin(ServerBase):
                 if fired.heal:
                     total = int(chat.roll_to_dict(dice_roll(t.heal))["total"])
                     health, _ = self._health(obj)
+                    revived = t.revive and "dead" in health.conditions
+                    if revived:
+                        health = dataclasses.replace(
+                            health, conditions=health.conditions - {"dead"}
+                        )
                     out = damage5e.apply(health, "healing", total)
+                    if revived:
+                        out.removed |= {"dead"}
                     await self._write_health(obj, out, f'{e.name} on "{name}"')
                     parts.append(L("{n} healed", n=total))
+                if fired.end and e.id in passive:
+                    fired.end = False
                 if fired.end:
                     parts.append(L("it ends"))
                     await self._drop_effects({obj.id: [e.id]}, f"{e.name} ends")

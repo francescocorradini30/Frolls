@@ -234,6 +234,16 @@ def modifier(m: Modifier) -> Msg:
         text = L("{value} to the spell save DC", value=value)
     elif k == "ward":
         text = L("No damage from these rolls")
+    elif k == "undying":
+        ability = _ability(f.abilities[0] if f.abilities else "con")
+        text = L(
+            "Dropped to 0 hit points: {ability} save, DC {value} + the damage taken, to stay at 1",
+            ability=ability, value=m.value,
+        )  # fmt: skip
+        if m.types:
+            words = [L("a critical hit") if x == "critical" else damage_name(x) for x in m.types]
+            return L("{text}; not against {list}", text=text, list=_list(words))
+        return text
     else:  # boost
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
@@ -286,6 +296,13 @@ def trigger(t: Trigger) -> Msg:
     if t.unless_did:
         did = _list([DID[d] for d in t.unless_did])
         parts.append(L("only if the bearer didn't: {list}", list=did))
+    if t.unless_hurt:
+        hurt = _list([damage_name(x.lower()) for x in t.unless_hurt])
+        parts.append(L("not after the bearer took {types} damage since its last turn", types=hurt))
+    if t.needs_hp:
+        parts.append(L("only with at least 1 hit point"))
+    if t.revive:
+        parts.append(L("also from 0 hit points, bringing the bearer back"))
     if not parts:
         parts.append(L("nothing"))
     return L("{when}: {what}", when=when, what=join(parts, "; "))
@@ -363,9 +380,31 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("Gives {conditions}, which stay after the effect", conditions=_conditions(d.statuses)))
     if d.drops_concentration:
         add(L("The bearer loses its concentration"))
+    if d.bloodied:
+        add(L("Works only while the bearer is Bloodied"))
+    if d.escape_dc:
+        add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
+              dc=d.escape_dc))  # fmt: skip
+    if d.emanation:
+        em = d.emanation
+        when = _list([_value("when", w) for w in em.when])
+        add(L("Aura of {n} ft around the bearer; creatures are affected: {when}", n=em.size_ft,
+              when=when))  # fmt: skip
+        add(L("Affects: {who}", who=_value("affects", em.affects)), 1)
+        if em.save:
+            add(L("{ability} save, DC {dc}", ability=_ability(em.save), dc=em.dc or 10), 1)
+        for dice, kind in em.damage:
+            add(L("{dice} {type} damage", dice=dice, type=damage_name(kind.lower())), 1)
+        if em.conditions:
+            add(L("{conditions} until the start of its next turn",
+                  conditions=_conditions(em.conditions)), 1)  # fmt: skip
+        if em.immune_on_save:
+            add(L("A success makes the creature immune to it: {duration}",
+                  duration=em.immune_for), 1)  # fmt: skip
     for name, t in d.vars.items():
         add(table(name, t))
-    if not d.modifiers and not d.triggers and not d.statuses and not d.drops_concentration:
+    if (not d.modifiers and not d.triggers and not d.statuses and not d.drops_concentration
+            and not d.emanation and not d.escape_dc):  # fmt: skip
         add(L("No modifiers or triggers: it only shows on the token"))
     return out
 

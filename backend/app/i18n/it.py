@@ -244,4 +244,5 @@ IT: dict[str, str] = {
     "{name} has nothing readied": "{name} non ha niente di preparato",
     "the readied spell was lost: concentration ended": "l'incantesimo preparato è perso: la concentrazione è finita",
     "this attack roll can't be made again": "questo tiro per colpire non si può ripetere",
+    "nothing holds this creature": "niente trattiene questa creatura",
 }

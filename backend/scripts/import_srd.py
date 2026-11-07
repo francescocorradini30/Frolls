@@ -269,6 +269,105 @@ def reaction_feature(name: str, desc: str, i: int) -> dict | None:
     }
 
 
+EMANATION_RE = re.compile(r"(\d+)-foot Emanation")
+TRAIT_SAVE_RE = re.compile(r"(\w+) Saving Throw: DC (\d+)")
+AURA_DAMAGE_RE = re.compile(
+    r"At the end of each of the [\w' -]+?'s turns, each creature (of the [\w' -]+?'s choice )?"
+    r"in an? (\d+)-foot Emanation originating from the [\w' -]+? takes \d+ \((\w+)\) (\w+) damage"
+)
+REGEN_RE = re.compile(r"regains (\d+) Hit Points at the start of each of its turns")
+UNLESS_HURT_RE = re.compile(r"takes (\w+) or (\w+) damage, this trait doesn't function")
+FORTITUDE_RE = re.compile(
+    r"saving throw \(DC (\d+) plus the damage taken\) unless the damage is (\w+) or from a "
+    r"Critical Hit"
+)
+
+
+def trait_passive(name: str, desc: str) -> dict | None:
+    """What a stat block trait always does, read from its text (stage 9d): an aura that hurts
+    or gives conditions (Fire Aura, Stench, Fear Aura), Regeneration, Undead Fortitude,
+    Bloodied Fury, Aura of Authority. None for a trait that is only text."""
+    base = re.sub(r"\([^)]*\)", "", name).strip()
+    effect: dict = {"name": base[:60], "duration": "", "rounds": None}
+    if "Incapacitated condition" in desc and re.search(r"unless|while it doesn't|provided", desc):
+        effect["unless"] = ["incapacitated"]
+    if desc.startswith("While underwater") or "can see the" in desc:
+        return None
+    if m := AURA_DAMAGE_RE.search(desc):
+        effect["emanation"] = {
+            "when": ["source_turn_end"],
+            "size_ft": int(m.group(2)),
+            "damage": [[m.group(3), m.group(4).lower()]],
+            "affects": "enemies" if m.group(1) else "others",
+        }
+        return effect
+    save = TRAIT_SAVE_RE.search(desc)
+    size = EMANATION_RE.search(desc)
+    starts = re.search(r"(any|each) (enemy|creature) that starts its turn in (?:the|a|an)", desc)
+    if save and size and starts:
+        emanation: dict = {
+            "when": ["turn_start"],
+            "size_ft": int(size.group(1)),
+            "save": ABILITY[save.group(1).lower()],
+            "dc": int(save.group(2)),
+            "affects": "enemies" if starts.group(2) == "enemy" else "others",
+        }
+        failure = re.search(
+            r"Failure: The target has the (\w+) condition until the start of its next turn", desc
+        )
+        if not failure:
+            return None
+        emanation["conditions"] = [failure.group(1).lower()]
+        if re.search(r"Success: The target is immune to this .*? for 24 hours", desc):
+            emanation["immune_on_save"] = True
+        effect["emanation"] = emanation
+        return effect
+    if m := REGEN_RE.search(desc):
+        trigger: dict = {"on": "turn_start", "heal": m.group(1)}
+        if hurt := UNLESS_HURT_RE.search(desc):
+            trigger["unless_hurt"] = [hurt.group(1).lower(), hurt.group(2).lower()]
+        if "if it has at least 1 Hit Point" in desc:
+            trigger["needs_hp"] = True
+        if "dies only if it starts its turn with 0 Hit Points" in desc:
+            trigger["revive"] = True
+        effect["triggers"] = [trigger]
+        return effect
+    if m := FORTITUDE_RE.search(desc):
+        effect["modifiers"] = [
+            {"kind": "undying", "value": int(m.group(1)), "types": [m.group(2).lower(), "critical"],
+             "filter": {"abilities": ["con"]}}
+        ]  # fmt: skip
+        return effect
+    bloodied = re.search(
+        r"(?:While Bloodied, the [\w' -]+? has|has) Advantage on (melee )?attack rolls"
+        r"( and saving throws)?(?: while it is Bloodied)?",
+        desc,
+    )
+    if bloodied and "Bloodied" in desc:
+        f: dict = {"rolls": ["attack", "save"] if bloodied.group(2) else ["attack"]}
+        if bloodied.group(1):
+            f["attacks"] = ["melee"]
+        effect["bloodied"] = True
+        effect["modifiers"] = [{"kind": "advantage", "filter": f}]
+        return effect
+    if size and "its allies have Advantage on attack rolls and saving throws" in desc:
+        effect["aura"] = {"radius_ft": int(size.group(1))}
+        effect["modifiers"] = [{"kind": "advantage", "filter": {"rolls": ["attack", "save"]}}]
+        return effect
+    return None
+
+
+def trait_feature(t: dict, i: int) -> dict:
+    """A stat block trait as a sheet feature, with what it always does when the text says."""
+    out = {
+        "id": f"trait-{i}", "name": t["name"][:120], "source": "monster", "text": t["desc"][:4000]
+    }
+    passive = trait_passive(t["name"], t["desc"])
+    if passive:
+        out["passive"] = passive
+    return out
+
+
 CONDITION_RE = re.compile(
     r"has the ([A-Z]\w+(?:(?:,| and|, and) (?:the )?[A-Z]\w+)*) conditions?", re.UNICODE
 )
@@ -349,6 +448,8 @@ def riders(desc: str, kind: str) -> list[dict]:
         effect |= {k: v for k, v in given if v not in ("", "start", "creator")}
         if "prone" in names:
             effect["statuses"] = ["prone"]
+        if escape:
+            effect["escape_dc"] = int(escape.group(1))
         if repeat and save and lasting:
             effect["triggers"] = [
                 {"on": "turn_end", "save": {"ability": ABILITY[save.group(1).lower()]},
@@ -719,10 +820,7 @@ def monster(m: dict) -> dict:
     hp_line = f"HP {m['hit_points']} ({dice}) · AC {m['armor_class']} {armor}".strip()
     langs = (m.get("languages") or {}).get("as_string") or ""
     notes = "\n\n".join(x for x in [header, hp_line, *text] if x)
-    features = [
-        {"id": f"trait-{i}", "name": t["name"][:120], "source": "monster", "text": t["desc"][:4000]}
-        for i, t in enumerate((m.get("traits") or [])[:150])
-    ]
+    features = [trait_feature(t, i) for i, t in enumerate((m.get("traits") or [])[:150])]
     for i, action in enumerate(m.get("actions") or []):
         if action["action_type"] == "REACTION" and not action.get("attacks"):
             if found := reaction_feature(action["name"], action["desc"], i):

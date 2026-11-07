@@ -46,9 +46,24 @@ TRAITS: dict[str, dict[str, Any]] = {
 }
 
 
-def passive(name: str) -> EffectDef | None:
-    """What a trait of this name always does: the game's version, or the SRD's."""
+def passive(name: str, own: EffectDef | None = None) -> EffectDef | None:
+    """What a trait of this name always does: the game's version, the stat block's own
+    (`own`: values of this monster, Stench DC 10 or 16), or the SRD's."""
+    key = trait_key(name)
+    data = defs.feature(key)
+    if data is not None:
+        raw = data.get("passive")
+        return EffectDef.model_validate(raw) if raw else None
+    if own is not None:
+        return own
+    raw = TRAITS.get(key)
+    return EffectDef.model_validate(raw) if raw else None
+
+
+def emanates(name: str) -> bool:
+    """Whether the game's version of a trait (or the SRD's) gives an aura around the
+    monster."""
     key = trait_key(name)
     data = defs.feature(key)
     raw = (data or {}).get("passive") if data is not None else TRAITS.get(key)
-    return EffectDef.model_validate(raw) if raw else None
+    return bool((raw or {}).get("emanation"))

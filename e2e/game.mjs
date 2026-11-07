@@ -1750,6 +1750,53 @@ check('…and spends one of this token\'s uses', await gm.evaluate((id) => windo
 await gm.evaluate((id) => window.__store.deleteObjects([id, 'mg-g']), mageId)
 
 
+// 58d. Auras and grapples: a Fire Elemental from the compendium burns the creature next to
+// it at the end of its turn (one card, its own undo step); a grappled goblin gets 🔓 Escape
+// in ⚑ Actions, and a successful check frees it.
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'fa-gob', character: { name: 'Fa Goblin', sheet: { kind: 'npc', hp: { current: 80, max: 80, temp: 0 } } } })
+  s.send({ type: 'compendium.place', key: 'srd-2024_fire-elemental', page_id: s.page.id, x: 1295, y: 2205, layer: 'objects' })
+  window.__engine.centerOn(1435, 2205)
+})
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'fa-gob') && [...window.__store.objects.values()].some((o) => o.props.name === 'Fire Elemental 1'), null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => {
+  const s = window.__store
+  s.createObjects([{ id: 'fa-g', page_id: s.page.id, kind: 'token', layer: 'objects', x: 1365, y: 2205, width: 70, height: 70, rotation: 0, props: { name: 'Fa Goblin', represents: 'fa-gob' } }])
+})
+await gm.waitForFunction(() => window.__store.objects.has('fa-g'), null, { timeout: 3000 }).catch(() => {})
+const elementalId = await gm.evaluate(() => [...window.__store.objects.values()].find((o) => o.props.name === 'Fire Elemental 1')?.id)
+await gm.evaluate((id) => window.__store.send({ type: 'combat.start', token_ids: [id, 'fa-g'] }), elementalId)
+await gm.waitForFunction(() => window.__store.game.turn_order.length === 2 && !window.__store.game.turn_order.some((e) => e.awaiting), null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => window.__store.send({ type: 'combat.begin' }))
+await gm.waitForFunction(() => (window.__store.game.settings.round ?? 0) >= 1, null, { timeout: 4000 }).catch(() => {})
+if (await gm.evaluate((id) => window.__store.game.turn_order[0]?.object_id !== id, elementalId)) {
+  await gm.evaluate(() => window.__store.send({ type: 'turn.next' }))
+  await gm.waitForFunction((id) => window.__store.game.turn_order[0]?.object_id === id, elementalId, { timeout: 4000 }).catch(() => {})
+}
+await gm.evaluate(() => window.__store.send({ type: 'turn.next' }))
+const burnt = await gm.waitForFunction(() => {
+  const card = window.__store.chat.findLast((m) => m.roll?.card?.action === 'Fire Aura')?.roll.card
+  return card?.rows.some((r) => r.token_id === 'fa-g' && r.taken > 0)
+}, null, { timeout: 4000 }).then(() => true, () => false)
+check("a Fire Elemental's aura burns the creature next to it at the end of its turn", burnt)
+check('…and its hit points go down', await gm.evaluate(() => (window.__store.objects.get('fa-g')?.props.bar1?.value ?? 80) < 80))
+await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
+await gm.waitForFunction(() => (window.__store.game?.turn_order.length ?? 1) === 0, null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate((id) => window.__store.send({ type: 'effect.apply', token_ids: ['fa-g'], source_id: id, concentrate: false,
+  effect: { name: 'Grappled (escape DC 1)', escape_dc: 1, duration: '', ending: null, concentration_of: null, modifiers: [{ kind: 'condition', types: ['grappled'] }], triggers: [] } }), elementalId)
+await gm.waitForFunction(() => (window.__store.objects.get('fa-g')?.props.effects ?? []).some((e) => e.escape_dc === 1), null, { timeout: 3000 }).catch(() => {})
+await gm.evaluate(() => window.__store.setSelection(['fa-g']))
+await gm.getByRole('button', { name: /Actions ▾/ }).click({ timeout: 3000 }).catch(() => {})
+const escapeItem = gm.locator('.pop .spell', { hasText: 'Escape' })
+check('a grappled creature has 🔓 Escape in ⚑ Actions, with the DC', (await escapeItem.getAttribute('title', { timeout: 3000 }).catch(() => ''))?.includes('DC 1'))
+await escapeItem.click({ timeout: 3000 }).catch(() => {})
+const escaped = await gm.waitForFunction(() => !(window.__store.objects.get('fa-g')?.props.effects ?? []).length && window.__store.chat.findLast((m) => m.roll?.card?.action === 'Escape')?.roll.card.rows[0]?.outcome === 'saved', null, { timeout: 4000 }).then(() => true, () => false)
+check('…a successful check frees it', escaped)
+await gm.screenshot({ path: `${OUT}/gm-aura-escape.png` })
+await gm.evaluate((id) => window.__store.deleteObjects([id, 'fa-g']), elementalId)
+
+
 // 59. Sheet in play mode: the player adds a Potion of Healing from the inventory picker,
 // drinks it (Enter = on yourself), and Undo on the card gives back both the potion and the HP.
 await gm.evaluate((ariaId) => {

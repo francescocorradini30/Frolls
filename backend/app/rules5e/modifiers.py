@@ -81,6 +81,11 @@ ModKind = Literal[
     # No damage from the rolls of the filter dealt to the bearer (Shield: Magic Missile; the
     # filter sees the damaging spell).
     "ward",
+    # Damage that drops the bearer to 0 hit points: a saving throw (the filter's first
+    # ability, Constitution without one) of DC `value` + the damage taken leaves it at 1 HP
+    # instead, unless the damage is of one of `types` ("critical": a critical hit)
+    # (Undead Fortitude).
+    "undying",
 ]
 CANT =("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
 
@@ -227,6 +232,14 @@ class Trigger(BaseModel):
     # Resource key (class rules: "bardic_inspiration") given back, up to `up_to` uses left.
     regain: Annotated[str, Field(max_length=40)] = ""
     up_to: Annotated[int, Field(ge=0, le=20)] = 0
+    # Doesn't fire if the bearer took damage of one of these types since the start of its
+    # last turn (Regeneration: Acid or Fire).
+    unless_hurt: Annotated[list[Name], Field(max_length=13)] = []
+    # Fires only if the bearer has at least 1 hit point (the Oni's Regeneration).
+    needs_hp: bool = False
+    # Its healing brings the bearer back from 0 hit points, dead included (the Troll: it dies
+    # only if it starts its turn at 0 HP and doesn't regenerate).
+    revive: bool = False
 
 
 Sourced = list[tuple[str, Modifier]]

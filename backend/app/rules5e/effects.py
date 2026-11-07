@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.rules5e import defs
 from app.rules5e import modifiers as mods5e
 from app.rules5e.modifiers import Modifier, Roll, Trigger
-from app.rules5e.zones import Zone
+from app.rules5e.zones import Emanation, Zone
 
 RollKind = mods5e.RollKind
 Name = Annotated[str, Field(min_length=1, max_length=30)]
@@ -80,6 +80,16 @@ class Effect(BaseModel):
     statuses: Annotated[list[Name], Field(max_length=6)] = []
     # The bearer loses its concentration when it gets the effect (Sleet Storm).
     drops_concentration: bool = False
+    # An aura around the bearer while the effect works (Fire Aura, Stench).
+    emanation: Emanation | None = None
+    # Works only while the bearer is Bloodied, at half its hit points or fewer (Bloodied
+    # Fury).
+    bloodied: bool = False
+    # A grapple the bearer can escape with an action: Strength (Athletics) or Dexterity
+    # (Acrobatics) check against this DC ends the effect.
+    escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    # Immune to an aura (key `Zone.immune_key`: the aura's creature and effect).
+    zone_immune: Annotated[str, Field(max_length=80)] | None = None
 
     @property
     def lasting(self) -> bool:
@@ -87,6 +97,7 @@ class Effect(BaseModel):
         concentration is done once applied."""
         return bool(
             self.modifiers or self.triggers or self.aura or self.form or self.zone
+            or self.emanation or self.escape_dc or self.zone_immune
             or not (self.statuses or self.drops_concentration)
         )  # fmt: skip
 
@@ -232,6 +243,9 @@ class EffectDef(BaseModel):
     form: bool = False
     statuses: Annotated[list[Name], Field(max_length=6)] = []
     drops_concentration: bool = False
+    emanation: Emanation | None = None
+    bloodied: bool = False
+    escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -320,6 +334,9 @@ def instantiate(
         form=defn.form,
         statuses=defn.statuses,
         drops_concentration=defn.drops_concentration,
+        emanation=defn.emanation,
+        bloodied=defn.bloodied,
+        escape_dc=defn.escape_dc,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )

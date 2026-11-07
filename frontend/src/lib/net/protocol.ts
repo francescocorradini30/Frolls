@@ -708,6 +708,12 @@ export interface Effect {
   zone?: Zone | null
   /** Given by that zone (its effect id): ends when the bearer leaves the area. */
   zone_of?: string | null
+  /** A grapple the bearer escapes with an action: Athletics or Acrobatics against this DC. */
+  escape_dc?: number | null
+  /** Works only while the bearer is Bloodied. */
+  bloodied?: boolean
+  /** Immune to a creature's aura (Stench), key "token id:effect id". */
+  zone_immune?: string | null
 }
 
 export interface SheetResource {

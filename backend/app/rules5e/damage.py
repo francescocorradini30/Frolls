@@ -35,6 +35,11 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
     added: set[str] = field(default_factory=set)
     removed: set[str] = field(default_factory=set)
+    # Damage types taken (Regeneration stops after Acid or Fire), a critical hit, and whether
+    # this damage dropped the creature from above 0 to 0 hit points (Undead Fortitude).
+    types: set[str] = field(default_factory=set)
+    critical: bool = False
+    dropped: bool = False
 
 
 def adjust(
@@ -95,6 +100,9 @@ def apply(
     amount, notes = adjust(max(0, amount), damage_type, defenses or Defenses(), half)
     out.notes += notes
     out.taken = amount
+    out.critical = critical
+    if amount and damage_type:
+        out.types = {damage_type.lower()}
     absorbed = min(h.temp, amount)
     h.temp -= absorbed
     rest = amount - absorbed
@@ -120,6 +128,7 @@ def apply(
         return out
     excess = -h.current
     h.current = 0
+    out.dropped = True
     if excess >= h.max:
         _die(out, "instant death: the remaining damage equals the hit point maximum")
     elif h.pc:
@@ -143,12 +152,16 @@ def apply_parts(
     save failure at 0 HP, temporary hit points first)."""
     total = 0
     notes: list[str] = []
+    types: set[str] = set()
     for amount, damage_type in parts:
         taken, part_notes = adjust(max(0, amount), damage_type, defenses or Defenses(), half)
         total += taken
+        if taken and damage_type:
+            types.add(damage_type.lower())
         notes += [n for n in part_notes if n not in notes]
     out = apply(health, "damage", total, None, None, False, critical)
     out.notes = notes + out.notes
+    out.types = types if out.taken else set()
     return out
 
 

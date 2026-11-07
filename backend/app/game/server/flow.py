@@ -33,12 +33,12 @@ class FlowMixin(ServerBase):
         """Dead, or a monster at 0 hit points: its turns are skipped (option)."""
         if obj is None:
             return False
-        if "dead" in (obj.props.get("statuses") or []):
-            return True
-        if self._is_monster(obj):
+        down = "dead" in (obj.props.get("statuses") or [])
+        if not down and self._is_monster(obj):
             bar = obj.props.get("bar1") or {}
-            return bar.get("max") is not None and int(bar.get("value") or 0) <= 0
-        return False
+            down = bar.get("max") is not None and int(bar.get("value") or 0) <= 0
+        # A Troll at 0 hit points still gets its turn: it may regenerate.
+        return down and not self._may_revive(obj)
 
     def _active_count(self, order: list[dict[str, Any]]) -> int:
         """How many entries at the head of the tracker are acting now: one, or the whole side
@@ -322,7 +322,10 @@ class FlowMixin(ServerBase):
         # The round starts again when the creature that opened it comes back on top.
         head = self.game.settings.get("round_head")
         if head not in {e["id"] for e in order}:
+            # Remembered from now on: with tied initiatives the highest is ambiguous, and
+            # computed again on each turn it would never come back on top.
             head = _round_head(order)
+            self._set_round_head(head)
         rotated = order[count:] + ended
         new_round = any(e["id"] == head for e in rotated[: self._active_count(rotated)])
         if self.option_or("skip_defeated", True):

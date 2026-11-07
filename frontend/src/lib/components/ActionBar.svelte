@@ -1,6 +1,6 @@
 <script lang="ts">
   import { abilityShort, damageType, lookup, t } from '../i18n/index.svelte'
-  import type { Character, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
+  import type { Character, Effect, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
   import { store } from '../state/game.svelte'
   import { keyIsBusy } from '../util/keys'
@@ -140,6 +140,16 @@
     return base * (1 + dashes)
   })
 
+  /** What grapples this creature (an effect with an escape DC, or a plain grapple): the
+   *  Escape action, with the DC when known. */
+  const holds = $derived.by(() => {
+    void store.objectsVersion
+    return ((token.props.effects ?? []) as Effect[]).filter(
+      (e) => e.escape_dc || e.modifiers.some((m) => m.kind === 'condition' && (m.types ?? []).includes('grappled')),
+    )
+  })
+  const escapeDc = $derived(Math.max(0, ...holds.map((e) => e.escape_dc ?? 0)))
+
   const STANDARD = $derived<{ id: string; label: string; target: boolean; bonus: boolean; hint: string }[]>([
     { id: 'dash', label: `🏃 ${t('ab.dash')}`, target: false, bonus: true, hint: t('ab.dashHint') },
     { id: 'disengage', label: `🌀 ${t('ab.disengage')}`, target: false, bonus: true, hint: t('ab.disengageHint') },
@@ -148,6 +158,10 @@
     { id: 'stand_up', label: `⬆ ${t('ab.standUp')}`, target: false, bonus: false, hint: t('ab.standUpHint') },
     { id: 'grapple', label: `🤼 ${t('ab.grapple')}`, target: true, bonus: false, hint: t('ab.grappleHint') },
     { id: 'shove', label: `💥 ${t('ab.shove')}`, target: true, bonus: false, hint: t('ab.shoveHint') },
+    ...(holds.length
+      ? [{ id: 'escape', label: `🔓 ${t('ab.escape')}`, target: false, bonus: false,
+           hint: escapeDc ? t('ab.escapeHintDc', { dc: escapeDc }) : t('ab.escapeHint') }]
+      : []),
     { id: 'other', label: `… ${t('play.other')}`, target: false, bonus: false, hint: t('ab.otherHint') },
   ])
 

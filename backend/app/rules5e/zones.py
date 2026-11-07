@@ -20,7 +20,9 @@ from app.rules5e import geometry
 from app.rules5e.geometry import Box, Shape
 from app.rules5e.modifiers import Modifier
 
-When = Literal["cast", "enter", "turn_start", "turn_end", "move"]
+When = Literal[
+    "cast", "enter", "turn_start", "turn_end", "move", "source_turn_start", "source_turn_end"
+]
 FEET_PER_CELL = 5
 
 
@@ -30,8 +32,9 @@ class ZoneDef(BaseModel):
     # When a creature in the area is affected: "cast" those in it when it appears, "enter"
     # one that enters it (or that the area, moving, reaches), "turn_start" / "turn_end" one
     # that starts or ends its turn there, "move" one that moves into or within it (for
-    # every `every_ft` feet).
-    when: Annotated[list[When], Field(max_length=5)] = ["cast", "enter", "turn_end"]
+    # every `every_ft` feet), "source_turn_start" / "source_turn_end" everyone in it at the
+    # start or end of the caster's own turns (Fire Aura).
+    when: Annotated[list[When], Field(max_length=7)] = ["cast", "enter", "turn_end"]
     # The area moves with the caster (emanations).
     follows: bool = False
     # Who it affects: everyone in it, everyone but the caster, the caster's enemies, or
@@ -58,6 +61,32 @@ class ZoneDef(BaseModel):
     # At the start of each of the caster's turns it moves this far away from the caster
     # (Cloudkill).
     drift_ft: Annotated[int, Field(ge=0, le=60)] = 0
+
+
+Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
+
+
+class Emanation(ZoneDef):
+    """A creature's aura (Fire Aura, Stench, Fear Aura): a zone around it from one of its
+    effects or features, as long as that works (not while it is Incapacitated, if the effect
+    says so, nor once it is dead)."""
+
+    when: Annotated[list[When], Field(max_length=7)] = ["turn_start"]
+    follows: bool = True
+    size_ft: Annotated[int, Field(ge=5, le=300)] = 5
+    save: Ability | None = None
+    dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    half: bool = False
+    # [formula, damage type], rolled each time.
+    damage: Annotated[list[tuple[str, str]], Field(max_length=6)] = []
+    # Conditions given on a failed save (or every time without a save), until the start of
+    # the creature's turn after `rounds` of its turns (1: its next turn).
+    conditions: Annotated[list[Annotated[str, Field(max_length=30)]], Field(max_length=4)] = []
+    rounds: Annotated[int, Field(ge=1, le=100)] = 1
+    # A creature that succeeds on the save is immune to this creature's aura for a while
+    # (Stench: 24 hours), until the effect saying so is removed.
+    immune_on_save: bool = False
+    immune_for: Annotated[str, Field(max_length=30)] = "24 hours"
 
 
 class Zone(ZoneDef):
@@ -88,6 +117,13 @@ class Zone(ZoneDef):
     hit: dict[str, str] = {}
     # With `affects` "chosen": the tokens the caster designated, unaffected.
     spared: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=100)] = []
+    # A creature's aura (`Emanation`), made from its effect each time: its marks are kept on
+    # the creature's token (`npc.zones`).
+    aura: bool = False
+    # Creatures with an effect whose `zone_immune` is this key are left alone (Stench).
+    immune_key: Annotated[str, Field(max_length=80)] = ""
+    # Effects given to a creature that succeeds on the save (immunity to the aura).
+    saved_effects: Annotated[list[dict[str, Any]], Field(max_length=2)] = []
 
 
 def shape_of(zone: Zone, caster: Box | None, cell: float) -> Shape:
