@@ -125,7 +125,7 @@ SPELL_FIXES: dict[str, dict] = {
     # Zones: spells that stay on the map and affect who enters them or starts or ends a turn
     # there (once per turn).
     "Spirit Guardians": {
-        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "enemies",
+        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "chosen",
                  "inside": [{"kind": "speed_mult", "value": 50}]},
     },
     "Moonbeam": {
@@ -169,6 +169,27 @@ SPELL_FIXES: dict[str, dict] = {
     },
     "Cloudkill": {
         "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all", "drift_ft": 10},
+    },
+    # Effects counted on the bearer's turns, conditions that stay (Prone), lost concentration.
+    "Stinking Cloud": {
+        "effects": [{"to": "targets", "effect": {
+            "name": "Stinking Cloud", "duration": "until the end of its turn", "rounds": 1,
+            "when": "end", "ends_on": "bearer",
+            "modifiers": [{"kind": "condition", "types": ["poisoned"]},
+                          {"kind": "cant", "types": ["actions", "bonus_actions"]}]}}],
+        "zone": {"when": ["turn_start"], "affects": "all"},
+    },
+    "Grease": {
+        "area": {"shape": "cube", "size_ft": 10},
+        "effects": [{"to": "targets", "effect": {
+            "name": "Grease", "rounds": None, "statuses": ["prone"]}}],
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+    },
+    "Sleet Storm": {
+        "effects": [{"to": "targets", "effect": {
+            "name": "Sleet Storm", "rounds": None, "statuses": ["prone"],
+            "drops_concentration": True}}],
+        "zone": {"when": ["enter", "turn_start"], "affects": "all"},
     },
     "Insect Plague": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
     "Incendiary Cloud": {

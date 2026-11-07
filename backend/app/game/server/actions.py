@@ -1103,7 +1103,7 @@ class ActionsMixin(ServerBase):
             )
         for effect in made:
             await self._add_effect(effect, [self.objects[target.id]], source)
-            row["added"] = sorted(set(row.get("added", [])) | effects5e.conditions([effect]))
+            row["added"] = sorted(set(row.get("added", [])) | effects5e.gives(effect))
             row["effect"] = effect.name
 
     def _evasion(self, target: MapObject, save: dict[str, Any]) -> str | None:
@@ -1511,7 +1511,7 @@ class ActionsMixin(ServerBase):
                 for e in self._made(spell.effects, "targets", user, conc, dc, levels):
                     effect = effects5e.Effect.model_validate(e)
                     await self._add_effect(effect, [self.objects[target.id]], user)
-                    r["added"] = sorted(set(r.get("added") or []) | effects5e.conditions([effect]))
+                    r["added"] = sorted(set(r.get("added") or []) | effects5e.gives(effect))
             for e in self._made(spell.effects, "self", user, spell.concentration, dc, levels):
                 await self._add_effect(effects5e.Effect.model_validate(e), [user], user)
             notes, cap.fold = cap.fold, None
@@ -1835,7 +1835,7 @@ class ActionsMixin(ServerBase):
         for e in made:
             effect = effects5e.Effect.model_validate(e)
             await self._add_effect(effect, [self.objects[target.id]], user)
-            r["added"] = sorted(set(r.get("added") or []) | effects5e.conditions([effect]))
+            r["added"] = sorted(set(r.get("added") or []) | effects5e.gives(effect))
         if success:
             return L(
                 "{feature}: save DC {dc}, {result}: succeeds", feature=feature.name, dc=dc,
@@ -2421,7 +2421,7 @@ class ActionsMixin(ServerBase):
                 for e in made:
                     effect = effects5e.Effect.model_validate(e)
                     await self._add_effect(effect, [self.objects[target.id]], caster)
-                    row["added"] = sorted({*row.get("added", []), *effects5e.conditions([effect])})
+                    row["added"] = sorted({*row.get("added", []), *effects5e.gives(effect)})
                     row["effect"] = effect.name
             card["rows"].append(row)
         card["reasons"] = reasons
@@ -2495,7 +2495,7 @@ class ActionsMixin(ServerBase):
                 card["rows"].append(
                     {"token_id": t.id, "name": t.props.get("name") or "Token",
                      "monster": self._is_monster(t), "outcome": "affected",
-                     "effect": effect.name, "added": sorted(effects5e.conditions([effect]))}
+                     "effect": effect.name, "added": sorted(effects5e.gives(effect))}
                 )  # fmt: skip
 
     def _flash(self, actor: MapObject, msg: p.CombatAct, area: Area | None) -> None:

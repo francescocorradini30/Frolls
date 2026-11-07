@@ -27,6 +27,9 @@ class Ending(BaseModel):
     when: Literal["start", "end"] = "start"
     of: Annotated[str, Field(max_length=36)]
     rounds: Annotated[int, Field(ge=1, le=1000)] = 10
+    # Counted on the bearer's turns (Stinking Cloud: until the end of its current turn):
+    # `of` becomes the bearer when the effect is applied.
+    bearer: bool = False
 
 
 # Fixed fields of effects saved before modifiers (2026-11-04), upgraded on load.
@@ -72,6 +75,20 @@ class Effect(BaseModel):
     # Given by a zone (the id of the caster's zone effect) that ends it when the bearer
     # leaves the area (Web).
     zone_of: Annotated[str, Field(max_length=36)] | None = None
+    # Conditions given as statuses that stay after the effect (Grease: Prone until the
+    # creature stands up).
+    statuses: Annotated[list[Name], Field(max_length=6)] = []
+    # The bearer loses its concentration when it gets the effect (Sleet Storm).
+    drops_concentration: bool = False
+
+    @property
+    def lasting(self) -> bool:
+        """Whether it stays on the bearer: an effect that only leaves statuses or breaks
+        concentration is done once applied."""
+        return bool(
+            self.modifiers or self.triggers or self.aura or self.form or self.zone
+            or not (self.statuses or self.drops_concentration)
+        )  # fmt: skip
 
     @model_validator(mode="before")
     @classmethod
@@ -200,6 +217,9 @@ class EffectDef(BaseModel):
     # Turns of the creator before it ends (1 minute = 10); None = until removed.
     rounds: Annotated[int, Field(ge=1, le=1000)] | None = 10
     when: Literal["start", "end"] = "start"
+    # Whose turns `rounds` counts: the creator's, or the bearer's (Stinking Cloud: until
+    # the end of the bearer's current turn).
+    ends_on: Literal["creator", "bearer"] = "creator"
     # Ends with the creator's concentration (when created with concentration).
     concentration: bool = False
     modifiers: Annotated[list[Modifier], Field(max_length=30)] = []
@@ -210,6 +230,8 @@ class EffectDef(BaseModel):
     aura: Aura | None = None
     choose: Choose | None = None
     form: bool = False
+    statuses: Annotated[list[Name], Field(max_length=6)] = []
+    drops_concentration: bool = False
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -249,9 +271,10 @@ def instantiate(
         options = choice_options(defn.choose)
         choice = choice if choice in options else options[0]
         name = f"{name} ({choice.upper() if defn.choose.kind == 'ability' else choice})"
+    bearer = defn.ends_on == "bearer"
     ending = (
-        Ending(when=defn.when, of=source, rounds=defn.rounds)
-        if source and defn.rounds is not None
+        Ending(when=defn.when, of=source or "", rounds=defn.rounds, bearer=bearer)
+        if (source or bearer) and defn.rounds is not None
         else None
     )
     modifiers = []
@@ -295,6 +318,8 @@ def instantiate(
         unless=defn.unless,
         ends_if=defn.ends_if,
         form=defn.form,
+        statuses=defn.statuses,
+        drops_concentration=defn.drops_concentration,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )
@@ -449,6 +474,11 @@ def attacked_with(effects: list[Effect]) -> tuple[list[str], list[str]]:
 
 def conditions(effects: list[Effect]) -> set[str]:
     return mods5e.conditions(sourced(effects))
+
+
+def gives(effect: Effect) -> set[str]:
+    """Conditions an effect gives its bearer: while it lasts, and those that stay."""
+    return conditions([effect]) | {s.lower() for s in effect.statuses}
 
 
 def tick(effects: list[Effect], token_id: str, when: str) -> tuple[list[Effect], list[Effect]]:

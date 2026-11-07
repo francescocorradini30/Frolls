@@ -1233,7 +1233,14 @@ check('a feature from the ⚑ menu is used: card and one use spent', surged && s
 // A feature on a combat card: the goblin hits Bree, her player halves it with Uncanny Dodge.
 const breeHp = () => gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.hp.current)
 const hpBefore = await breeHp()
-await gm.evaluate(() => window.__store.act('ab-g', { kind: 'attack', id: 'claw' }, ['ab-h']))
+// The d20 is random: a natural 1 misses even at +30, then the goblin attacks again.
+for (let i = 0; i < 3; i++) {
+  const claws = await gm.evaluate(() => window.__store.chat.filter((m) => m.roll?.card?.action === 'Claw').length)
+  await gm.evaluate(() => window.__store.act('ab-g', { kind: 'attack', id: 'claw' }, ['ab-h']))
+  await gm.waitForFunction((n) => window.__store.chat.filter((m) => m.roll?.card?.action === 'Claw').length > n, claws, { timeout: 4000 }).catch(() => {})
+  const missedClaw = await gm.evaluate(() => ['miss', 'critical miss'].includes(window.__store.chat.findLast((x) => x.roll?.card?.action === 'Claw')?.roll.card.rows[0]?.outcome))
+  if (!missedClaw) break
+}
 // The reaction also waits in her player's prompt tray (not in the GM's: a player controls Bree).
 const reactPrompt = pl.locator('.tray .prompt', { hasText: 'Reaction · Bree' })
 const trayShows = await reactPrompt.getByRole('button', { name: /Uncanny Dodge/ }).waitFor({ timeout: 4000 }).then(() => true, () => false)
@@ -1535,13 +1542,14 @@ check('the cone hurts the tokens in it, not the others', await gm.evaluate(() =>
 await gm.evaluate(() => window.__store.deleteObjects(['cn-m', 'cn-g1', 'cn-g2', 'cn-side', 'cn-back']))
 
 // 57c. Zone: a Spirit Guardians-like emanation stays on the map around its caster (both
-// players see it); a goblin walking in takes its damage; the zone goes with concentration.
+// players see it); a goblin walking in takes its damage; its caster and allies are spared
+// at first, and the 🛡 button changes who it spares; the zone goes with concentration.
 await gm.evaluate(() => {
   const s = window.__store
   s.send({ type: 'char.create', id: 'zn-cleric', character: { name: 'Warden', sheet: { kind: 'pc', level: 5, abilities: { str: 10, dex: 10, con: 12, int: 10, wis: 16, cha: 10 }, hp: { current: 30, max: 30, temp: 0 },
     spellcasting: { ability: 'wis', slots: { 3: { max: 2, used: 0 } } },
     spells: [{ id: 'guard', name: 'Guardians', level: 3, concentration: true, save: 'wis', damage: '3d8', damage_type: 'radiant', duration: '10 minutes', range_ft: 0,
-      area: { shape: 'emanation', size_ft: 10 }, zone: { when: ['enter', 'turn_end'], follows: true, affects: 'enemies' } }] } } })
+      area: { shape: 'emanation', size_ft: 10 }, zone: { when: ['enter', 'turn_end'], follows: true, affects: 'chosen' } }] } } })
 })
 await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'zn-cleric'), null, { timeout: 3000 })
 await gm.evaluate(() => {
@@ -1550,6 +1558,7 @@ await gm.evaluate(() => {
   s.createObjects([
     t('zn-c', 1295, 1925, { name: 'Warden', represents: 'zn-cleric' }),
     t('zn-g', 1855, 1925, { name: 'Zone Goblin', represents: 'ar-gob' }),
+    t('zn-a', 1295, 2065, { name: 'Zone Ally', disposition: 'party' }),
   ])
   s.setSelection(['zn-c'])
   window.__engine.centerOn(1500, 1925)
@@ -1566,9 +1575,20 @@ await gm.evaluate(() => window.__store.updateObjects([{ id: 'zn-g', x: 1435, y: 
 const zoneHurt = await gm.waitForFunction(() => window.__store.objects.get('zn-g')?.props.bar1?.value < 80 && window.__store.chat.some((m) => m.roll?.card?.notes?.some((n) => n.includes('enters Guardians'))), null, { timeout: 4000 }).then(() => true, () => false)
 check('a goblin walking into the zone makes its save and takes the damage', zoneHurt)
 await gm.screenshot({ path: `${OUT}/gm-zone.png` })
+const sparedNow = () => gm.evaluate(() => (window.__store.objects.get('zn-c')?.props.effects ?? []).find((e) => e.zone)?.zone.spared ?? [])
+const spared0 = await sparedNow()
+check('the caster and its allies are spared at first', spared0.includes('zn-c') && spared0.includes('zn-a') && !spared0.includes('zn-g'), JSON.stringify(spared0))
+const spareBtn = gm.getByRole('button', { name: /Guardians: spared/ })
+check('its caster gets a button to choose who it spares', await spareBtn.waitFor({ timeout: 3000 }).then(() => true, () => false))
+await spareBtn.click()
+await gm.getByTestId('pick-zn-a').uncheck({ timeout: 3000 }).catch(() => {})
+await gm.getByTestId('confirm-ok').click({ timeout: 3000 }).catch(() => {})
+await gm.waitForFunction(() => !((window.__store.objects.get('zn-c')?.props.effects ?? []).find((e) => e.zone)?.zone.spared ?? ['zn-a']).includes('zn-a'), null, { timeout: 4000 }).catch(() => {})
+const spared1 = await sparedNow()
+check('unticked, the ally is no longer spared', spared1.includes('zn-c') && !spared1.includes('zn-a'), JSON.stringify(spared1))
 await gm.evaluate(() => window.__store.endConcentration('zn-c'))
 check('the zone goes when its concentration ends', await gm.waitForFunction(() => window.__engine.zones.children.length === 0, null, { timeout: 4000 }).then(() => true, () => false))
-await gm.evaluate(() => window.__store.deleteObjects(['zn-c', 'zn-g']))
+await gm.evaluate(() => window.__store.deleteObjects(['zn-c', 'zn-g', 'zn-a']))
 
 // 57d. Moving a zone: a Moonbeam-like beam is cast on an empty spot, then moved with the ✥
 // button onto a goblin (a click on the map), which makes its save; a creature in a zone that

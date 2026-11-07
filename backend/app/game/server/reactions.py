@@ -339,7 +339,7 @@ class ReactionsMixin(ServerBase):
                     effect = effects5e.Effect.model_validate(e)
                     await self._add_effect(effect, [self.objects[foe.id]], user)
                     struck[0]["added"] = sorted(
-                        set(struck[0].get("added") or []) | effects5e.conditions([effect])
+                        set(struck[0].get("added") or []) | effects5e.gives(effect)
                     )
                     struck[0]["effect"] = effect.name
                 cap.fold = None

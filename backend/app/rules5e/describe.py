@@ -312,6 +312,14 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
 
     if d.rounds is None:
         add(L("{duration}: until removed", duration=d.duration) if d.duration else L("Until removed"))
+    elif d.ends_on == "bearer" and d.when == "start":
+        add(L("{duration}: ends at the start of the bearer's turn, after {n} turns", duration=d.duration, n=d.rounds)
+            if d.duration
+            else L("Ends at the start of the bearer's turn, after {n} turns", n=d.rounds))  # fmt: skip
+    elif d.ends_on == "bearer":
+        add(L("{duration}: ends at the end of the bearer's turn, after {n} turns (the current one counts)", duration=d.duration, n=d.rounds)
+            if d.duration
+            else L("Ends at the end of the bearer's turn, after {n} turns (the current one counts)", n=d.rounds))  # fmt: skip
     elif d.when == "start":
         add(L("{duration}: ends at the start of the creator's turn, after {n} turns", duration=d.duration, n=d.rounds)
             if d.duration
@@ -347,9 +355,13 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("Ends if the bearer is {conditions}", conditions=_conditions(d.ends_if)))
     if d.form:
         add(L("When it ends, the bearer is back in its own form"))
+    if d.statuses:
+        add(L("Gives {conditions}, which stay after the effect", conditions=_conditions(d.statuses)))
+    if d.drops_concentration:
+        add(L("The bearer loses its concentration"))
     for name, t in d.vars.items():
         add(table(name, t))
-    if not d.modifiers and not d.triggers:
+    if not d.modifiers and not d.triggers and not d.statuses and not d.drops_concentration:
         add(L("No modifiers or triggers: it only shows on the token"))
     return out
 

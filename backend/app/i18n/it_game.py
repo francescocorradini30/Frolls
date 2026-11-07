@@ -371,6 +371,7 @@ IT_GAME: dict[str, str] = {
     "{zone} reaches {name}": "{zone} raggiunge {name}",
     "{name} moves {n} ft in {zone}": "{name} percorre {n} ft in {zone}",
     "{name} moves {zone}": "{name} sposta {zone}",
+    "{name} changes who {zone} spares": "{name} cambia chi risparmia {zone}",
     "{zone} drifts {n} ft": "{zone} si sposta di {n} ft",
     "{name} enters {zone}": "{name} entra in {zone}",
 }

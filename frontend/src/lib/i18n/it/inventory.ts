@@ -65,6 +65,8 @@ export const inventory: typeof en = {
   'ab.readyHint': "Trattieni un attacco o un incantesimo (slot speso subito, con la concentrazione) fino a un evento: si usa con la reazione",
   'ab.release': (p) => `Usa la preparata: ${p.name}`,
   'ab.moveZone': (p) => `Sposta ${p.zone}`,
+  'ab.spareZone': (p) => `${p.zone}: risparmiati`,
+  'ab.spareZoneHint': 'Scegli le creature che lascia stare',
   'ab.moveZoneHint': (p) => `Spostala fino a ${p.feet} (${p.cost}): clicca dove va`,
   'ab.costAction': 'azione',
   'ab.costBonus': 'azione bonus',

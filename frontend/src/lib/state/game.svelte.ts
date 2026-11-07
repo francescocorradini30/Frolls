@@ -406,6 +406,7 @@ export class GameStore {
   zoneAffects(holder: MapObject, zone: Zone, o: MapObject): boolean {
     if (o.kind !== 'token' || (o.props.statuses ?? []).includes('dead')) return false
     if (zone.affects === 'all') return true
+    if (zone.affects === 'chosen') return !(zone.spared ?? []).includes(o.id)
     if (o.id === holder.id) return false
     return zone.affects === 'others' || this.dispositionOf(o) !== this.dispositionOf(holder)
   }
@@ -428,6 +429,26 @@ export class GameStore {
     return ((obj.props.effects ?? []) as Effect[])
       .filter((e) => e.zone && e.zone.page_id === obj.page_id && (e.zone.move_ft ?? 0) > 0 && !e.zone.follows)
       .map((e) => ({ effect: e, zone: e.zone as Zone }))
+  }
+
+  /** The zones of this token whose spared creatures its caster chooses (Spirit Guardians). */
+  sparingZones(obj: MapObject | undefined): { effect: Effect; zone: Zone }[] {
+    if (!obj) return []
+    return ((obj.props.effects ?? []) as Effect[])
+      .filter((e) => e.zone && e.zone.page_id === obj.page_id && e.zone.affects === 'chosen')
+      .map((e) => ({ effect: e, zone: e.zone as Zone }))
+  }
+
+  /** Tick the tokens on the page a zone leaves alone, then send them. */
+  async spareZone(holderId: string, effect: Effect): Promise<void> {
+    const holder = this.objects.get(holderId)
+    const zone = effect.zone
+    if (!holder || !zone) return
+    const tokens = [...this.objects.values()].filter((o) => o.kind === 'token' && o.page_id === holder.page_id)
+    const options = tokens.map((o) => ({ value: o.id, label: o.props.name || '…' }))
+    const spared = await ui.pick(t('store.spareZone', { zone: zone.name }), options, zone.spared ?? [])
+    if (spared === null) return
+    this.send({ type: 'zone.spare', token_id: holderId, effect_id: effect.id, spared })
   }
 
   /** Aim where a zone goes: target mode with its area, from where it is now. */

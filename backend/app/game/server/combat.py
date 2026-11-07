@@ -510,26 +510,44 @@ class CombatMixin(ServerBase):
         current = (
             order[0].get("object_id") if order and self.game.settings.get("round", 0) else None
         )
-        if ending and ending.when == "end" and ending.of == current:
+        if ending and ending.when == "end" and ending.of == current and not ending.bearer:
             ending = ending.model_copy(update={"rounds": ending.rounds + 1})
-        if base.concentration_of and source:
+        if base.concentration_of and source and base.lasting:
             await self._start_concentration(source, base.name)
         changes: dict[str, dict[str, Any]] = {}
         for t in targets:
-            effect = base.model_copy(update={"id": str(uuid.uuid4()), "ending": ending})
+            obj = self.objects[t.id]
+            mine = ending.model_copy(update={"of": t.id}) if ending and ending.bearer else ending
+            effect = base.model_copy(update={"id": str(uuid.uuid4()), "ending": mine})
             if current == t.id and any(tr.unless_did for tr in base.triggers):
                 # Began on the bearer's own turn: this turn counts as done.
                 self._mark_did(t, "began")
             # The same effect from the same creature doesn't stack: the new one replaces it
             # (Fiendish Resilience with another damage type, a second Bless).
-            had = self._effects(self.objects[t.id])
+            had = self._effects(obj)
             same = [e for e in had if base.source and e.source == base.source
                     and _base_name(e.name) == _base_name(base.name)]  # fmt: skip
-            effects = [*(e for e in had if e not in same), effect]
-            changes[t.id] = self._with_effects(self.objects[t.id], effects, same)
+            if not base.lasting:
+                same, effects = [], had
+            else:
+                effects = [*(e for e in had if e not in same), effect]
+            patch = self._with_effects(obj, effects, same)
+            if base.statuses:
+                # Conditions that stay after the effect (Grease: Prone), not those it is
+                # immune to.
+                sheet = self._sheet_for_token(obj)
+                immune = {c.lower() for c in sheet.condition_immunities} if sheet else set()
+                immune |= mods5e.types_of(
+                    effects5e.sourced(self._modded(obj, sheet)), "condition_immunity"
+                )
+                given = {s.lower() for s in base.statuses} - immune
+                patch["statuses"] = sorted(set(patch["statuses"] or []) | given) or None
+            changes[t.id] = patch
         names = ", ".join(t.props.get("name") or "Token" for t in targets)
         await self._set_props(changes, "effect.apply", f"{base.name} on {names}")
         for t in targets:
+            if base.drops_concentration and self.objects[t.id].props.get("concentrating"):
+                await self._end_concentration(self.objects[t.id], base.name)
             await self._check_concentration(self.objects[t.id])
         rows: list[list[Any]] = [[L("Targets"), names]]
         if base.duration:

@@ -392,6 +392,21 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   `dispositionOf`/`zoneAffects` mirrors, `movableZones` → «✥ Move …» in the `ActionBar`,
   `startZoneMove` = target mode with the zone's area and `zoneMove` (range ring around
   the zone; a click moves it at once).
+- **Stage 8c (v0.11.0)**: zones III, stage 8 closed. `EffectDef.ends_on` "bearer"
+  (`Ending.bearer`: `of` becomes each target in `_add_effect`, and "end" endings on the
+  bearer's own turn are not pushed one turn on: the current turn counts; Stinking Cloud,
+  Poisoned and `cant` actions / bonus actions until the end of the turn it starts in the
+  cloud). `EffectDef.statuses`: conditions given as token statuses that stay after the
+  effect (minus condition immunities), and `drops_concentration`: the bearer loses its
+  concentration; an effect with nothing else (`Effect.lasting` false) is not kept on the
+  token (Grease: Prone when it appears, on entering, at the end of a turn there; Sleet
+  Storm: Prone and lost concentration on entering or starting a turn there). Card rows'
+  `added` come from `effects5e.gives` (conditions + statuses). `ZoneDef.affects`
+  "chosen" + `Zone.spared` (token ids): at the cast the caster and the tokens on its side
+  (`_default_spared`), changed with `zone.spare` (`on_zone_spare`, undoable, caster's
+  controller or GM): Spirit Guardians. Editor labels/help/values and summary lines with
+  Italian. Client: `zoneAffects` mirror, `ui.pick` (checkbox prompt in `ConfirmHost`),
+  `store.sparingZones`/`spareZone`, «🛡 … spared» in the `ActionBar`.
 
 ## Stages
 
@@ -405,19 +420,12 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
-| 8 | Zones (8a zones ✅; 8b moving zones, inside, Spike Growth ✅; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
+| 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 8c (zones III)
+## Next: stage 9 (monsters)
 
-Stage 8b done (see Done). 8c: "until the end of its turn" effects on the bearer
-(Stinking Cloud: Poisoned and no action or Bonus Action until the end of the current turn:
-an `EffectDef` ending on the bearer's turn instead of the creator's); Grease (10-ft square,
-Prone on a failed Dex save when it appears, on entering, at the end of a turn there) and
-Sleet Storm (Prone and lost concentration on a failed Dex save, entering or starting a
-turn there): conditions given as statuses that stay after the effect (Prone until the
-creature stands up) and an effect that ends concentration; the caster designating the
-unaffected creatures of Spirit Guardians (`affects` "chosen", the caster's allies by
-default, changed from the zone) instead of "enemies".
+Stage 8 done (see Done). Stage 9: legendary actions, recharge, spellcasting monsters,
+resistances from stat blocks, auras; plan to be split into parts when it starts.

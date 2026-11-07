@@ -487,7 +487,8 @@ export interface ZoneDef {
   when: ('cast' | 'enter' | 'turn_start' | 'turn_end' | 'move')[]
   /** The area moves with the caster (emanations). */
   follows: boolean
-  affects: 'all' | 'others' | 'enemies'
+  /** 'chosen': everyone but the creatures the caster designates (Spirit Guardians). */
+  affects: 'all' | 'others' | 'enemies' | 'chosen'
   once_per_turn: boolean
   /** Its effects end when a creature leaves the area (Web). */
   leave_ends: boolean
@@ -513,6 +514,8 @@ export interface Zone extends ZoneDef, Area {
   y: number
   dir: number
   color: string
+  /** With affects 'chosen': the tokens the caster designated, unaffected. */
+  spared?: string[]
 }
 
 export interface SheetSpell {
@@ -1267,6 +1270,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'combat.roll'; card_id: number; token_id: string; mode: RollMode }
   | { type: 'combat.roll_rest'; card_id: number }
   | { type: 'zone.move'; token_id: string; effect_id: string; x: number; y: number }
+  | { type: 'zone.spare'; token_id: string; effect_id: string; spared: string[] }
   | { type: 'encounter.save'; id: string; name: string; monsters: [string, number][] }
   | { type: 'encounter.delete'; id: string }
   | { type: 'handout.create'; id: string; handout: HandoutPatch }

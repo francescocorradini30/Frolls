@@ -200,6 +200,8 @@ IT: dict[str, str] = {
     "{name} can't cast spells: {source}": "{name} non può lanciare incantesimi: {source}",
     "{name} can't take actions: {condition}": "{name} non può compiere azioni: {condition}",
     "move a zone of a token you control": "sposta una zona di un token che controlli",
+    "change a zone of a token you control": "cambia una zona di un token che controlli",
+    "{zone} doesn't let you choose who it spares": "{zone} non permette di scegliere chi risparmiare",
     "this zone is not on the map": "questa zona non è sulla mappa",
     "{zone} can't be moved": "{zone} non si può spostare",
     "{zone} moves up to {n} ft": "{zone} si sposta al massimo di {n} ft",

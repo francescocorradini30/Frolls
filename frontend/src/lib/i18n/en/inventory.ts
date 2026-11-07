@@ -63,6 +63,8 @@ export const inventory = {
   'ab.readyHint': 'Hold an attack or a spell (its slot spent now, with concentration) until a trigger: released with the reaction',
   'ab.release': (p: { name: string }) => `Use readied: ${p.name}`,
   'ab.moveZone': (p: { zone: string }) => `Move ${p.zone}`,
+  'ab.spareZone': (p: { zone: string }) => `${p.zone}: spared`,
+  'ab.spareZoneHint': 'Choose the creatures it leaves alone',
   'ab.moveZoneHint': (p: { feet: string; cost: string }) => `Move it up to ${p.feet} (${p.cost}): click where it goes`,
   'ab.costAction': 'action',
   'ab.costBonus': 'bonus action',

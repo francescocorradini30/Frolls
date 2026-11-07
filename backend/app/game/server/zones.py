@@ -63,9 +63,22 @@ class ZonesMixin(ServerBase):
             return False
         if zone.affects == "all":
             return True
+        if zone.affects == "chosen":
+            return obj.id not in zone.spared
         if obj.id == holder.id:
             return False
         return zone.affects == "others" or self.disposition(obj) != self.disposition(holder)
+
+    def _default_spared(self, caster: MapObject) -> list[str]:
+        """Who a zone with designated creatures leaves alone when it is cast: the caster and
+        the tokens on its side on the page."""
+        side = self.disposition(caster)
+        return [
+            o.id
+            for o in self.objects.values()
+            if o.page_id == caster.page_id and o.kind == "token"
+            and (o.id == caster.id or self.disposition(o) == side)
+        ][:100]  # fmt: skip
 
     def _new_zone(
         self,
@@ -102,6 +115,7 @@ class ZonesMixin(ServerBase):
             effects=made,
             spell={k: info[k] for k in ("spell", "spell_level", "school")},
             color=self.actor.color if self.actor else "",
+            spared=self._default_spared(caster) if defn.affects == "chosen" else [],
         )
         rounds = zones5e.rounds_of(spell.duration)
         ending = effects5e.Ending(when="start", of=caster.id, rounds=rounds) if rounds else None
@@ -376,6 +390,34 @@ class ZonesMixin(ServerBase):
         )
         self.capture.summary = why
         await self._shift_zone(holder.id, effect.id, msg.x, msg.y, why)
+
+    @captured("zone.spare", "changed who a zone spares", undoable=True)
+    async def on_zone_spare(self, conn: Connection, msg: p.ZoneSpare) -> None:
+        """The caster (or the GM) changes the creatures a zone leaves alone (Spirit
+        Guardians)."""
+        player = conn.player
+        assert player is not None and self.capture is not None
+        holder = self._get_object(msg.token_id)
+        if holder.kind != "token" or not permissions.controls(player, holder):
+            raise GameError("change a zone of a token you control")
+        effect = next((e for e in self._effects(holder) if e.id == msg.effect_id), None)
+        zone = effect.zone if effect else None
+        if effect is None or zone is None:
+            raise GameError("this zone is not on the map")
+        if zone.affects != "chosen":
+            raise GameError("{zone} doesn't let you choose who it spares", zone=zone.name)
+        spared = list(dict.fromkeys(i for i in msg.spared if i in self.objects))
+        moved = zone.model_copy(update={"spared": spared})
+        kept = [
+            e.model_copy(update={"zone": moved}) if e.id == effect.id else e
+            for e in self._effects(holder)
+        ]
+        why = L(
+            "{name} changes who {zone} spares",
+            name=holder.props.get("name") or "Token", zone=zone.name,
+        )  # fmt: skip
+        self.capture.summary = why
+        await self._set_props({holder.id: self._with_effects(holder, kept, [])}, "zone.spare", why)
 
     async def _zone_drift(self, caster: MapObject) -> None:
         """Start of a caster's turn: its zones that drift move away from it (Cloudkill)."""

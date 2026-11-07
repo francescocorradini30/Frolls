@@ -34,9 +34,10 @@ class ZoneDef(BaseModel):
     when: Annotated[list[When], Field(max_length=5)] = ["cast", "enter", "turn_end"]
     # The area moves with the caster (emanations).
     follows: bool = False
-    # Who it affects: everyone in it, everyone but the caster, or the caster's enemies
-    # (Spirit Guardians: the creatures the caster doesn't designate).
-    affects: Literal["all", "others", "enemies"] = "others"
+    # Who it affects: everyone in it, everyone but the caster, the caster's enemies, or
+    # everyone but the creatures the caster designates (Spirit Guardians: the caster and
+    # its allies when it is cast, changed from the zone).
+    affects: Literal["all", "others", "enemies", "chosen"] = "others"
     # A creature is affected at most once per turn.
     once_per_turn: bool = True
     # The effects it gives end when the creature leaves the area (Web: Restrained while in
@@ -85,6 +86,8 @@ class Zone(ZoneDef):
     color: Annotated[str, Field(max_length=20)] = ""
     # Token id -> the turn ("round:entry") it was last affected in.
     hit: dict[str, str] = {}
+    # With `affects` "chosen": the tokens the caster designated, unaffected.
+    spared: Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=100)] = []
 
 
 def shape_of(zone: Zone, caster: Box | None, cell: float) -> Shape:

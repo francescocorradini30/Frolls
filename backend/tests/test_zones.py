@@ -76,7 +76,7 @@ def test_pure_helpers() -> None:
 
 def test_srd_zone_spells_and_summary() -> None:
     sg = SpellDef.model_validate(compendium.get("spell", "srd-2024_spirit-guardians")["spell"])
-    assert sg.zone and sg.zone.follows and sg.zone.affects == "enemies"
+    assert sg.zone and sg.zone.follows and sg.zone.affects == "chosen"
     assert "cast" not in sg.zone.when
     moon = SpellDef.model_validate(compendium.get("spell", "srd-2024_moonbeam")["spell"])
     assert moon.area and moon.area.shape == "cylinder" and moon.zone
@@ -310,3 +310,101 @@ def test_silence_keeps_those_inside_from_casting(client: TestClient, dice: Fixed
         assert card["notes"] == ["Silence stays on the map"]  # nobody "affected yet"
         assert server._cant(server.objects["g"], "cast") == "Silence"
         assert server._cant(server.objects["b"], "cast") is None
+
+
+# --- Stage 8c: effects on the bearer's turns, statuses that stay, designated creatures ---
+
+
+def statuses(token_id: str) -> list[str]:
+    return server.objects[token_id].props.get("statuses") or []
+
+
+def test_effect_definitions_8c() -> None:
+    cloud = effects5e.EffectDef(name="Cloud", rounds=1, when="end", ends_on="bearer")
+    made = effects5e.instantiate(cloud, None, False, None)
+    assert made.ending and made.ending.bearer and made.lasting
+    grease = effects5e.instantiate(
+        effects5e.EffectDef(name="Grease", rounds=None, statuses=["prone"]), "b", False, None
+    )
+    assert not grease.lasting and effects5e.gives(grease) == {"prone"}
+    sg = SpellDef.model_validate(compendium.get("spell", "srd-2024_stinking-cloud")["spell"])
+    assert sg.zone and sg.zone.when == ["turn_start"]
+    lines = [str(x["t"]) for x in describe_spell(sg)]
+    assert any("end of the bearer's turn" in line for line in lines)
+    sleet = SpellDef.model_validate(compendium.get("spell", "srd-2024_sleet-storm")["spell"])
+    assert sleet.effects[0].effect.drops_concentration
+    lines = [str(x["t"]) for x in describe_spell(sleet)]
+    assert "The bearer loses its concentration" in lines
+
+
+def test_stinking_cloud_lasts_until_the_end_of_the_bearers_turn(
+    client: TestClient, dice: FixedDice
+) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_stinking-cloud", "wizard", 5), big())
+        move(gm, "g", far())
+        fight(gm)
+        card = cast(gm, "Stinking Cloud", 3, (far(), 35))["roll"]["card"]
+        # Nobody is affected when it appears.
+        assert not card["rows"] and "Stinking Cloud" not in effect_names("g")
+        next_turn(gm)  # the goblin starts its turn in the cloud
+        hit = next_card(gm)["roll"]["card"]
+        assert "starts its turn" in hit["notes"][0] and hit["rows"][0]["outcome"] == "failed"
+        assert "Stinking Cloud" in effect_names("g") and "poisoned" in statuses("g")
+        assert server._cant(server.objects["g"], "actions") == "Stinking Cloud"
+        next_turn(gm)  # its turn ends: so does the effect
+        assert "Stinking Cloud" not in effect_names("g")
+        assert "poisoned" not in statuses("g")
+
+
+def test_grease_leaves_the_creature_prone(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_grease", "wizard", 5), big())
+        move(gm, "g", far())
+        card = cast(gm, "Grease", 1, (far(), 35), ["g"])["roll"]["card"]
+        assert card["rows"][0]["token_id"] == "g" and card["rows"][0]["outcome"] == "failed"
+        assert card["rows"][0]["added"] == ["prone"]
+        # Prone stays, the effect itself doesn't.
+        assert "prone" in statuses("g") and "Grease" not in effect_names("g")
+        # It stands up, walks out and back in: Prone again.
+        gm.send_json({"type": "obj.update", "patches": [{"id": "g", "props": {"statuses": None}}]})
+        recv(gm, "obj.upsert")
+        move(gm, "g", far() + CELL * 3)
+        move(gm, "g", far())
+        next_card(gm)
+        assert "prone" in statuses("g")
+
+
+def test_sleet_storm_breaks_concentration(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_sleet-storm", "wizard", 5), big())
+        move(gm, "g", far())
+        gm.send_json({"type": "obj.update", "patches": [{"id": "g", "props": {
+            "concentrating": {"name": "Bless"}, "statuses": ["concentrating"]}}]})  # fmt: skip
+        recv(gm, "obj.upsert")
+        cast(gm, "Sleet Storm", 3, (far() + CELL * 6, 35))
+        move(gm, "g", far() + CELL * 6)
+        card = next_card(gm)["roll"]["card"]
+        assert card["rows"][0]["outcome"] == "failed"
+        goblin = server.objects["g"]
+        assert "prone" in statuses("g") and not goblin.props.get("concentrating")
+        assert "concentrating" not in statuses("g")
+
+
+def test_spirit_guardians_spares_the_designated(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, caster("srd-2024_spirit-guardians"), big(), ally=True)
+        move(gm, "g", far())
+        cast(gm, "Spirit Guardians", 3)
+        effect = zone_effect()
+        # The caster and its allies at first.
+        assert set(effect["zone"]["spared"]) == {"b", "a"}
+        zone = zones5e.Zone.model_validate(effect["zone"])
+        holder, ally = server.objects["b"], server.objects["a"]
+        assert not server._zone_affects(holder, zone, ally)
+        gm.send_json({"type": "zone.spare", "token_id": "b", "effect_id": effect["id"],
+                      "spared": ["b", "nobody"]})  # fmt: skip
+        recv(gm, "obj.upsert")
+        zone = zones5e.Zone.model_validate(zone_effect()["zone"])
+        assert zone.spared == ["b"] and server._zone_affects(holder, zone, ally)
+        assert server._zone_affects(holder, zone, server.objects["g"])

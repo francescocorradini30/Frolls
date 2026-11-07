@@ -329,6 +329,11 @@
         title={t('ab.moveZoneHint', { feet: feetLabel(zone.move_ft ?? 0, store.measurement === 'metric'), cost })}>✥ {t('ab.moveZone', { zone: zone.name })}</button>
     {/each}
 
+    {#each store.sparingZones(token) as { effect, zone } (effect.id)}
+      <button class="btn small" onclick={() => store.spareZone(token.id, effect)}
+        title={t('ab.spareZoneHint')}>🛡 {t('ab.spareZone', { zone: zone.name })}</button>
+    {/each}
+
     {#if entry?.ready}
       <button class="btn small primary" onclick={() => store.releaseReady(token.id)}
         title={t('prompt.readied', { name: entry.ready.name, trigger: entry.ready.trigger })}>⏳ {t('ab.release', { name: entry.ready.name })}</button>

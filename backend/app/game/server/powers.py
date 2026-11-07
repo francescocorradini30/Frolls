@@ -300,7 +300,7 @@ class PowersMixin(ServerBase):
                 for e in r.pop("on_hit_effects", []) or []:
                     effect = effects5e.Effect.model_validate(e)
                     await self._add_effect(effect, [self.objects[target.id]], user)
-                    r["added"] = sorted({*r.get("added", []), *effects5e.conditions([effect])})
+                    r["added"] = sorted({*r.get("added", []), *effects5e.gives(effect)})
                     r["effect"] = effect.name
             else:
                 note = L("{feature}: {result}: still misses", feature=option["name"],

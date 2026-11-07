@@ -1,14 +1,16 @@
 // Client-only UI state shared by components: open dialogs and the confirm/ask prompts.
 
 export interface Prompt {
-  kind: 'confirm' | 'ask' | 'choose'
+  kind: 'confirm' | 'ask' | 'choose' | 'pick'
   text: string
   ok: string
   danger: boolean
   value: string
   /** kind "choose": the buttons to pick from. */
   options?: { value: string; label: string }[]
-  resolve: (v: boolean | string | null) => void
+  /** kind "pick": the options ticked at first. */
+  picked?: string[]
+  resolve: (v: boolean | string | string[] | null) => void
 }
 
 export type Tab = 'chat' | 'journal' | 'compendium' | 'tools' | 'table' | 'settings'
@@ -90,7 +92,15 @@ class UiState {
     })
   }
 
-  answer(value: boolean | string | null): void {
+  /** Tick any of `options`: the values ticked, or null if cancelled. */
+  pick(text: string, options: { value: string; label: string }[], picked: string[] = [], ok = 'OK'): Promise<string[] | null> {
+    return new Promise((resolve) => {
+      this.prompt?.resolve(this.prompt.kind === 'confirm' ? false : null)
+      this.prompt = { kind: 'pick', text, ok, danger: false, value: '', options, picked, resolve: (v) => resolve(Array.isArray(v) ? v : null) }
+    })
+  }
+
+  answer(value: boolean | string | string[] | null): void {
     const p = this.prompt
     this.prompt = null
     p?.resolve(value)

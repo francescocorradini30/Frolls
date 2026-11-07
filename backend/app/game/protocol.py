@@ -1073,6 +1073,15 @@ class ZoneMove(_Msg):
     y: float
 
 
+class ZoneSpare(_Msg):
+    """The caster changes the creatures a zone leaves alone (Spirit Guardians)."""
+
+    type: Literal["zone.spare"]
+    token_id: Id
+    effect_id: Id
+    spared: Annotated[list[Id], Field(max_length=100)]
+
+
 class CombatAct(_Msg):
     """One combat action, resolved and applied by the server (rules5e/resolve.py)."""
 
@@ -1203,6 +1212,7 @@ ClientMessage = Annotated[
     | CombatRedo
     | CombatAct
     | ZoneMove
+    | ZoneSpare
     | CombatAddDamage
     | CombatRoll
     | CombatRollRest
