@@ -276,6 +276,14 @@ class Spell(SpellDef):
     # Where it comes from (class, lineage, feat key); "" = added by hand.
     source: Key = ""
     auto: bool = False
+    # A monster's Spellcasting: cast without a slot, at will (0) or this many times a day
+    # (each token its own uses); None = with spell slots.
+    per_day: Annotated[int, Field(ge=0, le=9)] | None = None
+    # The level it is cast at ("level 4 version"); None = its own.
+    cast_level: Annotated[int, Field(ge=1, le=9)] | None = None
+    # What casting it costs this creature, if not its casting time (a priest's Divine Aid:
+    # Bless with a Bonus Action).
+    cost: Literal["action", "bonus", "reaction"] | None = None
 
 
 class Resource(BaseModel):
@@ -776,8 +784,10 @@ def save_bonus(sheet: Sheet, ability: str) -> int:
 
 def skill_bonus(sheet: Sheet, skill: str) -> int:
     rank = sheet.skills.get(skill, 0)
-    prof = proficiency(sheet) * rank if rank else (
-        proficiency(sheet) // 2 if sheet.half_proficiency else 0
+    prof = (
+        proficiency(sheet) * rank
+        if rank
+        else (proficiency(sheet) // 2 if sheet.half_proficiency else 0)
     )
     return ability_mod(sheet, SKILLS[skill]) + prof
 

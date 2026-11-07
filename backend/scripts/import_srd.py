@@ -320,7 +320,7 @@ def riders(desc: str, kind: str) -> list[dict]:
             for n in re.split(r",? and (?:the )?|, (?:the )?", found.group(1))
             if n.strip()
         ]
-        tail = sentence[found.end():]
+        tail = sentence[found.end() :]
         # "…the Grappled condition (escape DC 14), and it has the Restrained condition until
         # the grapple ends": one effect, both conditions.
         more = CONDITION_RE.search(tail)
@@ -385,8 +385,16 @@ def spell_named(name: str) -> dict | None:
 
 
 def spellcasting(actions: list[dict]) -> dict | None:
-    """A monster's Spellcasting action: its ability, save DC and spell attack bonus."""
-    found = next((a for a in actions if a["name"].startswith("Spellcasting")), None)
+    """A monster's Spellcasting action: its ability, save DC and spell attack bonus (or of
+    the first action that casts a spell with its own ability: an imp's Invisibility)."""
+    found = next((a for a in actions if a["name"].startswith("Spellcasting")), None) or next(
+        (
+            a
+            for a in actions
+            if a["action_type"] != "LEGENDARY_ACTION" and CASTING_RE.search(a["desc"])
+        ),
+        None,
+    )
     if found is None:
         return None
     ability = CASTING_RE.search(found["desc"])
@@ -400,6 +408,55 @@ def spellcasting(actions: list[dict]) -> dict | None:
     if hit:
         out["attack"] = int(hit.group(1).replace("−", "-"))
     return out
+
+
+LIST_RE = re.compile(r"^- \*\*(At Will|(\d)/Day(?: Each)?):\*\* (.+)$", re.MULTILINE)
+CASTS_RE = re.compile(
+    r"\bcasts (?:the )?(.+?)(?: spell)?(?:,? (?:requiring|using|on itself|on that|in response"
+    r"|twice)\b|\.|,? \((?!level))"
+)
+LEVEL_RE = re.compile(r"\s*\(level (\d) version\)")
+
+
+def _spell_ref(name: str, per_day: int, cost: str | None) -> dict | None:
+    """A spell a monster casts without a slot, as a reference to the compendium (filled in
+    when the monster is placed): at will (0) or `per_day` times a day."""
+    level = LEVEL_RE.search(name)
+    entry = spell_named(LEVEL_RE.sub("", name).strip())
+    if entry is None:
+        return None
+    out: dict = {"id": f"S-{entry['key'].removeprefix('srd-2024_')}"[:36], "ref": entry["key"],
+                 "per_day": per_day}  # fmt: skip
+    if level and int(level.group(1)) > entry["level"]:
+        out["cast_level"] = int(level.group(1))
+    if cost != "action" and cost != entry["spell"].get("casting_time"):
+        out["cost"] = cost
+    return out
+
+
+def monster_spells(actions: list[dict]) -> list[dict]:
+    """The spells a monster casts: the lists of its Spellcasting ("At Will:", "2/Day Each:")
+    and actions that cast one of a few spells (a Bonus Action Misty Step, a priest's Divine
+    Aid, the Reaction Counterspell or Shield); each spell once, the first one found."""
+    out: dict[str, dict] = {}
+    for action in actions:
+        if action["action_type"] == "LEGENDARY_ACTION" or action["name"] == "Multiattack":
+            continue
+        cost = {"BONUS_ACTION": "bonus", "REACTION": "reaction"}.get(
+            action["action_type"], "action"
+        )
+        found = LIST_RE.findall(action["desc"])
+        named = []
+        for label, n, names in found:
+            named += [(x, 0 if label == "At Will" else int(n)) for x in names.split(", ")]
+        if not found and (m := CASTS_RE.search(action["desc"])):
+            uses = (limits(action).get("uses") or {}).get("max", 0)
+            named = [(x, uses) for x in re.split(r", or |, | or ", m.group(1))]
+        for name, per_day in named:
+            ref = _spell_ref(name.strip(), per_day, cost)
+            if ref is not None and ref["id"] not in out:
+                out[ref["id"]] = ref
+    return list(out.values())[:40]
 
 
 def legendary_spell(action: dict, extra: dict) -> dict | None:
@@ -704,6 +761,7 @@ def monster(m: dict) -> dict:
         "legendary_resistance": min(6, resistance),
         **({"legendary_resistance_lair": min(6, in_lair)} if in_lair else {}),
         **({"spellcasting": casting} if (casting := spellcasting(m.get("actions") or [])) else {}),
+        **({"spells": spells} if (spells := monster_spells(m.get("actions") or [])) else {}),
         "resistances": keys(ri.get("damage_resistances")),
         "immunities": keys(ri.get("damage_immunities")),
         "vulnerabilities": keys(ri.get("damage_vulnerabilities")),

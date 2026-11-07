@@ -78,6 +78,26 @@
     const slots = sheet?.spellcasting.slots[String(sp.level)]
     const left = slots ? slots.max - slots.used : 0
     const what = sp.heal ? `${sp.damage} ${sp.heal === 'temp' ? t('play.tempHpShort') : t('play.healing')}` : `${sp.damage} ${damageType(sp.damage_type)}`.trim()
+    if (sp.per_day != null) {
+      // A monster's spell: no slot, at will or X per day (this token's uses).
+      const level = sp.cast_level ?? sp.level
+      const usesLeft = sp.per_day ? Math.max(0, sp.per_day - (npc.uses?.[sp.id] ?? 0)) : 0
+      return {
+        key: `s:${sp.id}`,
+        glyph: sp.heal ? '♥' : '✦',
+        name: sp.name,
+        info: [
+          level ? t('play.lv', { n: level }) : t('s5.cantrip'),
+          sp.per_day ? t('ab.perDay', { left: usesLeft, max: sp.per_day }) : t('ab.atWill'),
+          what,
+          sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : '',
+          costLabel(sp.cost ?? undefined),
+        ].filter(Boolean).join(' · '),
+        pips: sp.per_day ? [usesLeft, sp.per_day] : undefined,
+        dim: !!sp.per_day && usesLeft <= 0,
+        run: () => startSpell(sp),
+      }
+    }
     return {
       key: `s:${sp.id}`,
       glyph: sp.heal ? '♥' : '✦',

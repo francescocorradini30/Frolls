@@ -47,6 +47,8 @@ export const inventory: typeof en = {
   'ab.legendaryCost': (p) => `leggendaria ×${p.n}`,
   'ab.once': 'una volta fino al suo turno',
   'ab.onceSpent': 'usata fino al suo turno',
+  'ab.atWill': 'a volontà',
+  'ab.perDay': (p) => `${p.left}/${p.max} al giorno`,
   'ab.castsSpell': 'lancia un incantesimo',
   'ab.gmResolves': 'la risolve il GM',
   'ab.multiattack': 'Multiattacco',

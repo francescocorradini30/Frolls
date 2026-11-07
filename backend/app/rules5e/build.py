@@ -377,9 +377,7 @@ def feature_def(key: str) -> FeatureDef:
     return FeatureDef.model_validate(data) if data is not None else srd_feature(key)
 
 
-def _feature_cards(
-    key: str, name: str, source: str, level: int, fd: FeatureDef
-) -> list[Feature]:
+def _feature_cards(key: str, name: str, source: str, level: int, fd: FeatureDef) -> list[Feature]:
     """A feature's cards on a sheet: the feature, then one per extra use."""
 
     def card(id_key: str, title: str, use: Use | None, resource: str) -> Feature:
@@ -504,6 +502,17 @@ def spell_entry(key: str) -> dict[str, Any] | None:
         return entry
     return entry | {"name": data.get("name", entry["name"]), "level": data.get("level", 0),
                     "spell": dict(data)}  # fmt: skip
+
+
+def expand_spells(spells: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The spells of a compendium monster, stored as references (`ref`, `per_day`…), with
+    the game's definition of each; those not in the compendium are dropped."""
+    out = []
+    for s in spells:
+        entry = spell_entry(s.get("ref") or "")
+        if entry is not None and "spell" in entry:
+            out.append({**entry["spell"], **s})
+    return out
 
 
 def _spell_by_name(name: str) -> dict[str, Any] | None:

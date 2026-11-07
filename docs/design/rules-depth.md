@@ -445,6 +445,24 @@ acts at once for "other" and aims spells (none allowed); the GM's tray hides act
 until the next turn; ✦ / ✎ glyphs and "once until its next turn" in the action bar, stat
 block and Edit mode (kind, spell key, level, once).
 
+Stage 9c (spellcasting monsters): a monster's spells are ordinary sheet spells with
+`Spell.per_day` (0 = at will, N = N per day; None = slots as before), `cast_level`
+("level 5 version") and `cost` (a Bonus Action Divine Aid casting Bless). `_cast` spends
+no slot for them: `_spend_slot(..., caster)` counts a use on that token (`npc.uses`, each
+token its own; warned past the limit, never refused) and returns the warnings for the card;
+`_spell_slots(obj, sheet, spell)` replaces `_free_slots` wherever a reaction is offered
+(Shield, Counterspell, Hellish Rebuke, smites, wards), so Protective Magic works with no
+change to the reaction code. A Long Rest clears the uses of every token of that NPC. The
+compendium stores references only (`{id, ref, per_day, cast_level?, cost?}`, `id` =
+`S-<spell>`); `build.expand_spells` fills in the game's definition when the monster joins
+the journal (`_monster_character`). Importer `monster_spells`: the "At Will:" / "N/Day
+Each:" lists of any action and the actions that cast a few named spells ("casts Counterspell
+or Shield", "casts Bless, Healing Word, or Sanctuary"), with X/Day from the action's usage
+and its cost (63 monsters, 354 spells); `spellcasting()` falls back on the first action
+with its own spellcasting ability (Imp, Drider). Client: ✦ Spells shows "at will" or
+"left/max per day" with pips, the level it is cast at, its cost. Left to the GM: "replace
+one attack with a use of Spellcasting" inside a Multiattack, "casts Fireball twice".
+
 ## Stages
 
 | # | Stage | Content |
@@ -458,19 +476,15 @@ block and Edit mode (kind, spell key, level, once).
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
-| 9 | Monsters (9a riders and traits ✅; 9b legendary actions ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
+| 9 | Monsters (9a riders and traits ✅; 9b legendary actions ✅; 9c spellcasting ✅) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 9c (spellcasting monsters)
+## Next: stage 9d (auras and turn traits)
 
 Stage 9 split: 9a riders and traits ✅; 9b legendary actions ✅; 9c spellcasting
-monsters; 9d auras and turn traits.
+monsters ✅; 9d auras and turn traits.
 
-- 9c: the Spellcasting lists as data (at will / X per day, linked to compendium spells;
-  ability, DC and to-hit are already on the sheet since 9b), cast like a legendary
-  spell (`_act_attack_spell`) with uses per day on the monster state; reactions that
-  cast (Protective Magic: Shield, Counterspell).
 - 9d: Fire Aura, Stench and similar emanations as zones that follow the monster;
   Regeneration (unless damaged by a type), Undead Fortitude, Bloodied traits; escape from
   a grapple as an action (check against the escape DC).

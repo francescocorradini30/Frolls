@@ -178,8 +178,18 @@ class ActionsMixin(ServerBase):
                 raise GameError("this spell is not on the sheet")
             targets = [t for t, _ in self._targets(player, msg)]
             await self._cast(
-                player, actor, character, sheet, spell, msg.action.slot, False, targets, msg,
-                choice=msg.choice, metamagic=msg.metamagic, retype=msg.retype,
+                player,
+                actor,
+                character,
+                sheet,
+                spell,
+                msg.action.slot,
+                False,
+                targets,
+                msg,
+                choice=msg.choice,
+                metamagic=msg.metamagic,
+                retype=msg.retype,
             )
         elif msg.action.kind in ("item", "feature"):
             await self._act_use(player, actor, sheet, msg)
@@ -263,7 +273,16 @@ class ActionsMixin(ServerBase):
                 raise GameError("{name} needs its spell on the sheet", name=title)
             picked = [t for t, _ in self._targets(player, msg)]
             await self._cast(
-                player, actor, character, sheet, spell, None, False, picked, msg, free=True,
+                player,
+                actor,
+                character,
+                sheet,
+                spell,
+                None,
+                False,
+                picked,
+                msg,
+                free=True,
                 choice=msg.choice,
             )
             return
@@ -366,9 +385,7 @@ class ActionsMixin(ServerBase):
                 "ability": use.save,
                 "dc": dc,
                 "half": use.half_on_save,
-                "effects": self._made(
-                    use.effects, "targets", actor, False, dc, levels, msg.choice
-                ),
+                "effects": self._made(use.effects, "targets", actor, False, dc, levels, msg.choice),
                 "source_id": actor.id,
                 "name": title,
             }
@@ -621,7 +638,7 @@ class ActionsMixin(ServerBase):
                 continue
             if sp.range_ft is not None and gap > sp.range_ft:
                 continue
-            slots = self._free_slots(sheet, sp.level) if sp.level else [0]
+            slots = self._spell_slots(target, sheet, sp)
             if slots:
                 out.append(
                     {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
@@ -663,7 +680,7 @@ class ActionsMixin(ServerBase):
             for sp in tsheet.spells:
                 if sp.on != "hit_by" or not sp.prepared or self._cant(target, "cast"):
                     continue
-                slots = self._free_slots(tsheet, sp.level) if sp.level else [0]
+                slots = self._spell_slots(target, tsheet, sp)
                 if slots:
                     out.append(
                         {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
@@ -697,7 +714,7 @@ class ActionsMixin(ServerBase):
                 continue
             if sp.on_attack and not sp.on_attack.matches(roll):
                 continue
-            slots = self._free_slots(asheet, sp.level) if sp.level else [0]
+            slots = self._spell_slots(actor, asheet, sp)
             if slots:
                 out.append(
                     {"id": sp.id, "name": sp.name, "by": actor.id, "cost": "bonus", "slots": slots}
@@ -1452,9 +1469,7 @@ class ActionsMixin(ServerBase):
         feature = (
             next((f for f in sheet.features if f.id == msg.feature_id), None) if sheet else None
         )
-        spell = (
-            next((s for s in sheet.spells if s.id == msg.feature_id), None) if sheet else None
-        )
+        spell = next((s for s in sheet.spells if s.id == msg.feature_id), None) if sheet else None
         if option and user and target and sheet and spell and option.get("on") == "hit_by":
             await self._ward_spell(
                 player, msg, row, roll, card, rows, r, user, sheet, spell, option
@@ -1559,7 +1574,7 @@ class ActionsMixin(ServerBase):
             if feature is not None:
                 await self._spend_feature(user, feature, summary)
             elif spell.level > 0:
-                await self._spend_slot(character, spell, slot)
+                await self._spend_slot(character, spell, slot, user)
             sheet = self._sheet_for_token(user) or sheet
             await self._spend(user, "bonus", sheet)
             if spell.concentration:
@@ -1813,7 +1828,7 @@ class ActionsMixin(ServerBase):
             if held and not player.is_gm:
                 raise GameError("{name} can't cast spells: {source}", name=name, source=held)
             if spell.level > 0:
-                await self._spend_slot(character, spell, slot)
+                await self._spend_slot(character, spell, slot, user)
             sheet = self._sheet_for_token(user) or sheet
             await self._spend(user, "reaction", sheet)
             ac_before = resolve.target_ac(self._combatant(user), 0) or 0
@@ -2033,6 +2048,9 @@ class ActionsMixin(ServerBase):
         own cost (`spend_as`: legendary) and the `warnings` of its limits."""
         assert self.capture is not None
         slot = spell.level if slot_level is None else slot_level
+        if spell.per_day is not None:
+            # A monster's spell (at will, X per day): at its own level, no slot.
+            slot = spell.cast_level or spell.level
         name = caster.props.get("name") if caster else character.name
         held = self._cant(caster, "cast") if caster else None
         if held and not player.is_gm:
@@ -2046,11 +2064,15 @@ class ActionsMixin(ServerBase):
             sheet = Sheet.model_validate(character.sheet)
             if meta.retype:
                 spell = spell.model_copy(update={"damage_type": meta.retype})
-        if spell.level > 0 and not (ritual and spell.ritual) and not free:
-            await self._spend_slot(character, spell, slot)
+        if spell.per_day is not None and not free:
+            warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
+        elif spell.level > 0 and not (ritual and spell.ritual) and not free:
+            await self._spend_slot(character, spell, slot, caster)
             sheet = Sheet.model_validate(character.sheet)
         if caster is not None:
             cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
+            if spell.cost:
+                cost = spell.cost
             if meta and meta.cast_as:
                 cost = meta.cast_as
             if spend_as:
@@ -2082,9 +2104,7 @@ class ActionsMixin(ServerBase):
         damage = self._spell_damage(sheet, spell, slot)
         parts = [(damage, spell.damage_type)] if damage else []
         parts += [
-            (p_.formula, p_.type)
-            for p_ in spell.extra_damage
-            if p_.formula.strip() and not p_.vs
+            (p_.formula, p_.type) for p_ in spell.extra_damage if p_.formula.strip() and not p_.vs
         ]
         info = self._spell_info(spell)
         card["spell"] = {k: info[k] for k in ("spell", "spell_level", "school")}
@@ -2108,9 +2128,7 @@ class ActionsMixin(ServerBase):
                 *card.get("warnings", []),
                 L("{name} targets up to {n} creatures", name=spell.name, n=limit),
             ]
-        made = self._made(
-            spell.effects, "targets", caster, spell.concentration, dc, levels, choice
-        )
+        made = self._made(spell.effects, "targets", caster, spell.concentration, dc, levels, choice)
         if meta and meta.duration_mult > 1:
             made = _longer(made, meta.duration_mult)
         potent = None
@@ -2276,9 +2294,14 @@ class ActionsMixin(ServerBase):
         speaker = caster.props.get("name") if caster else character.name
         await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
 
-    async def _spend_slot(self, character: Any, spell: Any, slot: int) -> None:
+    async def _spend_slot(
+        self, character: Any, spell: Any, slot: int, caster: MapObject | None = None
+    ) -> list[str]:
         """Spend a spell slot of this level, or the Pact Magic slot if it is of this level
-        and there is no other."""
+        and there is no other. A monster's spell cast at will or X per day spends no slot:
+        a use of that token instead (warned when none is left, never refused)."""
+        if getattr(spell, "per_day", None) is not None:
+            return self._use_innate(caster, spell) if caster is not None else []
         if slot < spell.level:
             raise GameError(
                 "{name} needs a level {level} slot or higher", name=spell.name, level=spell.level
@@ -2294,6 +2317,30 @@ class ActionsMixin(ServerBase):
         else:
             raise GameError("no level {slot} spell slots left", slot=slot)
         await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
+        return []
+
+    def _use_innate(self, caster: MapObject, spell: Spell) -> list[str]:
+        """One use of a spell a monster casts X per day (each token its own)."""
+        if not spell.per_day:
+            return []
+        state = self._npc(caster)
+        used = state["uses"].get(spell.id, 0) + 1
+        state["uses"][spell.id] = used
+        self._touch_object(caster, "props")
+        caster.props = {**caster.props, "npc": state}
+        if used > spell.per_day:
+            return [L("{name}: no uses left ({max}/{reset})", name=spell.name,
+                      max=spell.per_day, reset=L("day"))]  # fmt: skip
+        return []
+
+    def _spell_slots(self, caster: MapObject, sheet: Sheet, spell: Spell) -> list[int]:
+        """Levels it can cast this spell at now: a monster's spell at will or with a use
+        left at its own level, else the slots left (a cantrip: none needed)."""
+        if spell.per_day is not None:
+            level = spell.cast_level or spell.level
+            left = not spell.per_day or self._npc(caster)["uses"].get(spell.id, 0) < spell.per_day
+            return [level] if left else []
+        return self._free_slots(sheet, spell.level) if spell.level else [0]
 
     @staticmethod
     def _free_slots(sheet: Sheet, level: int) -> list[int]:
@@ -2727,7 +2774,7 @@ class ActionsMixin(ServerBase):
             mods = [m for a in sp.effects if a.to == "self" for m in a.effect.modifiers]
             if not any(m.kind == "ward" and m.filter.matches(roll) for m in mods):
                 continue
-            slots = self._free_slots(sheet, sp.level) if sp.level else [0]
+            slots = self._spell_slots(target, sheet, sp)
             if slots:
                 out.append(
                     {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",

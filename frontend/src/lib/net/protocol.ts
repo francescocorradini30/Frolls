@@ -565,6 +565,12 @@ export interface SheetSpell {
   /** Where it comes from (class, lineage, feat key); "" = added by hand. */
   source?: string
   auto?: boolean
+  /** A monster's spell: no slot, at will (0) or this many times a day (per token); null = slots. */
+  per_day?: number | null
+  /** The level it is cast at ("level 4 version"). */
+  cast_level?: number | null
+  /** What casting it costs the creature, if not its casting time. */
+  cost?: 'action' | 'bonus' | 'reaction' | null
 }
 
 /** Mirror of Modifier in backend/app/rules5e/modifiers.py: one building block of a mechanic. */

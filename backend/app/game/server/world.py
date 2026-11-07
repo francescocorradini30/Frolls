@@ -38,6 +38,7 @@ from app.models import (
     Player,
     RollableTable,
 )
+from app.rules5e.build import expand_spells
 from app.rules5e.data import SIZES
 from app.rules5e.sheet import Sheet
 
@@ -145,7 +146,10 @@ class WorldMixin(ServerBase):
                 s.add(folder)
             self.folders[folder.id] = folder
             self._broadcast_folders([folder], [])
-        sheet = Sheet.model_validate(item["sheet"]).model_dump()
+        raw = item["sheet"]
+        if raw.get("spells"):
+            raw = {**raw, "spells": expand_spells(raw["spells"])}
+        sheet = Sheet.model_validate(raw).model_dump()
         # Placing it again reuses this journal entry (found by its source key).
         sheet["source"] = key
         character = Character(

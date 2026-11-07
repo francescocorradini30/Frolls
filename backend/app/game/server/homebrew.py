@@ -30,7 +30,17 @@ from app.rules5e.sheet import FeatureDef, Item, Sheet, Spell, SpellDef
 
 KINDS = {"item", "spell", "monster", "effect", "feature", "condition"}
 # Spell fields that say where a spell on a sheet comes from, kept when its definition changes.
-SPELL_OWN = ("id", "prepared", "ref", "always_prepared", "source", "auto")
+SPELL_OWN = (
+    "id",
+    "prepared",
+    "ref",
+    "always_prepared",
+    "source",
+    "auto",
+    "per_day",
+    "cast_level",
+    "cost",
+)
 # Fields of an item that belong to the copy on a sheet, not to its definition.
 ITEM_OWN = {"id", "ref", "qty", "equipped", "attuned"}
 

@@ -69,7 +69,7 @@ class ReactionsMixin(ServerBase):
                     continue
                 if sp.range_ft is not None and gap > sp.range_ft:
                     continue
-                slots = self._free_slots(sheet, sp.level) if sp.level else [0]
+                slots = self._spell_slots(o, sheet, sp)
                 if slots:
                     out.append(
                         {"id": sp.id, "name": sp.name, "by": o.id, "cost": "reaction",
@@ -138,7 +138,7 @@ class ReactionsMixin(ServerBase):
                 if cost and caster_sheet is not None:
                     await self._spend(self.objects[caster.id], cost, caster_sheet)
             if spell.level > 0:
-                await self._spend_slot(character, spell, slot)
+                await self._spend_slot(character, spell, slot, user)
             mine = self._sheet_for_token(user) or sheet
             await self._spend(self.objects[user.id], "reaction", mine)
             title = (
@@ -177,9 +177,9 @@ class ReactionsMixin(ServerBase):
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1
         # The first card: its counter options are gone, and it shows the outcome.
-        card["options"] = [
-            o for o in card.get("options") or [] if o.get("by") != user.id
-        ] if success else []
+        card["options"] = (
+            [o for o in card.get("options") or [] if o.get("by") != user.id] if success else []
+        )
         if not card["options"]:
             card.pop("options")
         if not success:
@@ -193,7 +193,6 @@ class ReactionsMixin(ServerBase):
             else L("{name} casts {spell}: the spell is countered", name=name, spell=spell.name),
         ]  # fmt: skip
         await self._store_turned(row, roll, card, card["rows"], seq)
-
 
     async def _resist_counter(self, card_id: int, target_id: str) -> None:
         """GM: the caster of a countered spell uses Legendary Resistance (see the module
@@ -233,7 +232,7 @@ class ReactionsMixin(ServerBase):
             # The counterspell comes out whole, then what it cost is spent again.
             await self._merge_action(event.data["action"], "after")
             if spell.level > 0:
-                await self._spend_slot(character, spell, int(info["slot"]))
+                await self._spend_slot(character, spell, int(info["slot"]), user)
             mine = self._sheet_for_token(self.objects[user.id]) or sheet
             await self._spend(self.objects[user.id], "reaction", mine)
             state = self._npc(self.objects[target.id])
@@ -398,7 +397,7 @@ class ReactionsMixin(ServerBase):
                 raise GameError("{name} can't cast spells: {source}", name=name, source=held)
             slot = plan.slot or spell.level
             if spell.level > 0:
-                await self._spend_slot(character, spell, slot)
+                await self._spend_slot(character, spell, slot, actor)
             await self._start_concentration(actor, spell.name)
             label = spell.name
             notes.append(L("held with concentration until the start of the next turn"))
@@ -431,9 +430,10 @@ class ReactionsMixin(ServerBase):
             raise GameError("{name} has nothing readied", name=name)
         if not self._can_react(actor):
             raise GameError("{name} can't take a reaction now", name=name)
-        if ready["kind"] == "spell" and (actor.props.get("concentrating") or {}).get(
-            "name"
-        ) != ready["name"]:
+        if (
+            ready["kind"] == "spell"
+            and (actor.props.get("concentrating") or {}).get("name") != ready["name"]
+        ):
             raise GameError("the readied spell was lost: concentration ended")
         entry.pop("ready")
         await self._save_turns("turn.use", "", order)

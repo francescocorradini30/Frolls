@@ -1679,7 +1679,7 @@ export class GameStore {
       return
     }
     const feet = sp.range_ft ?? null
-    const max = maxTargets(sp, slot ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
+    const max = maxTargets(sp, slot ?? sp.cast_level ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
     this.startTargeting({
       actorId,
       action: { kind: 'spell', id: sp.id, slot },

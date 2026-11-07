@@ -706,7 +706,9 @@ class SheetsMixin(ServerBase):
                 {
                     o.id: {
                         "statuses": sorted(set(o.props.get("statuses") or []) - {"unconscious"})
-                        or None
+                        or None,
+                        # A monster's X/Day actions and spells come back.
+                        "npc": {**o.props["npc"], "uses": {}} if o.props.get("npc") else None,
                     }
                     for o in self._tokens_of(character)
                 },

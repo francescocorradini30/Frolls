@@ -45,6 +45,8 @@ export const inventory = {
   'ab.legendaryCost': (p: { n: number }) => `legendary ×${p.n}`,
   'ab.once': 'once until its next turn',
   'ab.onceSpent': 'used until its next turn',
+  'ab.atWill': 'at will',
+  'ab.perDay': (p: { left: number; max: number }) => `${p.left}/${p.max} per day`,
   'ab.castsSpell': 'casts a spell',
   'ab.gmResolves': 'the GM resolves it',
   'ab.multiattack': 'Multiattack',

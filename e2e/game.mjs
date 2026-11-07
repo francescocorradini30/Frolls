@@ -1719,6 +1719,36 @@ await gm.evaluate(() => window.__store.send({ type: 'combat.end' }))
 await gm.waitForFunction(() => (window.__store.game?.turn_order.length ?? 1) === 0, null, { timeout: 4000 }).catch(() => {})
 await gm.evaluate(() => window.__store.deleteObjects(['lg-w', 'lg-g']))
 
+// 58c. Spellcasting monsters: a Mage from the compendium has its stat block's spells in
+// ✦ Spells, X per day with this token's uses left; Fireball is cast without a slot.
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'mg-gob', character: { name: 'Mg Goblin', sheet: { kind: 'npc', hp: { current: 80, max: 80, temp: 0 } } } })
+  s.send({ type: 'compendium.place', key: 'srd-2024_mage', page_id: s.page.id, x: 1295, y: 2205, layer: 'objects' })
+  window.__engine.centerOn(1435, 2205)
+})
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'mg-gob') && [...window.__store.objects.values()].some((o) => o.props.name === 'Mage 1'), null, { timeout: 4000 }).catch(() => {})
+await gm.evaluate(() => {
+  const s = window.__store
+  s.createObjects([{ id: 'mg-g', page_id: s.page.id, kind: 'token', layer: 'objects', x: 1575, y: 2205, width: 70, height: 70, rotation: 0, props: { name: 'Mg Goblin', represents: 'mg-gob' } }])
+})
+await gm.waitForFunction(() => window.__store.objects.has('mg-g'), null, { timeout: 3000 }).catch(() => {})
+const mageId = await gm.evaluate(() => [...window.__store.objects.values()].find((o) => o.props.name === 'Mage 1')?.id)
+await gm.evaluate((id) => window.__store.setSelection([id]), mageId)
+await gm.getByRole('button', { name: /Spells ▾/ }).click({ timeout: 3000 }).catch(() => {})
+const fireballItem = gm.locator('.pop .spell', { hasText: 'Fireball' })
+check("a compendium Mage's spells are in ✦ Spells, X per day", (await fireballItem.textContent({ timeout: 3000 }).catch(() => ''))?.includes('2/2 per day'))
+await fireballItem.click({ timeout: 3000 }).catch(() => {})
+await gm.waitForFunction(() => window.__store.targeting?.action.id === 'S-fireball', null, { timeout: 3000 }).catch(() => {})
+const fbAt = await toClient(gm, 1575, 2205)
+await gm.mouse.move(fbAt.x, fbAt.y)
+await gm.mouse.click(fbAt.x, fbAt.y)
+await gm.keyboard.press('Enter')
+const fireball = await gm.waitForFunction(() => window.__store.chat.findLast((m) => m.roll?.card?.action === 'Fireball (level 3)')?.roll.card.rows.some((r) => r.token_id === 'mg-g' && r.dc === 14), null, { timeout: 4000 }).then(() => true, () => false)
+check('…Fireball is cast without a slot, with the stat block DC', fireball)
+check('…and spends one of this token\'s uses', await gm.evaluate((id) => window.__store.objects.get(id)?.props.npc?.uses?.['S-fireball'] === 1, mageId))
+await gm.evaluate((id) => window.__store.deleteObjects([id, 'mg-g']), mageId)
+
 
 // 59. Sheet in play mode: the player adds a Potion of Healing from the inventory picker,
 // drinks it (Enter = on yourself), and Undo on the card gives back both the potion and the HP.
