@@ -181,8 +181,8 @@
       {:else if r.outcome && OUTCOME[r.outcome] && (targets.length > 1 || card.save)}
         <span class="mini {OUTCOME[r.outcome].cls}">{OUTCOME[r.outcome].label}{r.total != null && card.save ? ` ${r.total}` : ''}</span>
       {/if}
-      {#if !undone && r.outcome === 'failed' && r.options?.length && canRoll(r)}
-        {#each r.options as o (o.id)}
+      {#if !undone && r.outcome === 'failed' && r.options?.some((o) => !o.on) && canRoll(r)}
+        {#each r.options.filter((o) => !o.on) as o (o.id)}
           <button class="lr" title={t('card.optionTitle', { name: o.name })}
             onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id })}
             >↻ {o.name}</button
@@ -190,20 +190,30 @@
         {/each}
       {/if}
       {#if !undone && (r.outcome === 'hit' || r.outcome === 'critical hit') && r.options?.length}
-        {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
+        {#each r.options.filter((o) => o.on !== 'damaged' && canUse(o.by)) as o (o.id)}
           {#if o.slots?.length}
             {#each o.slots as slot (slot)}
-              <button class="lr" title={t('card.castOnHitTitle', { name: o.name, slot })}
+              <button class="lr" title={o.on === 'hit_by' ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.castOnHitTitle', { name: o.name, slot })}
                 onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i, slot })}
                 >✦ {o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
               >
             {/each}
           {:else}
-            <button class="lr" title={t('card.hitOptionTitle', { name: o.name })}
+            <button class="lr" title={o.cost === 'reaction' ? t('card.reactTitle', { name: o.name }) : t('card.hitOptionTitle', { name: o.name })}
               onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
               >✦ {o.name}</button
             >
           {/if}
+        {/each}
+      {/if}
+      {#if !undone && r.options?.some((o) => o.on === 'damaged')}
+        {#each r.options.filter((o) => o.on === 'damaged' && canUse(o.by)) as o (o.id)}
+          {#each o.slots?.length ? o.slots : [undefined] as slot (slot ?? 0)}
+            <button class="lr" title={slot ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.reactTitle', { name: o.name })}
+              onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i, ...(slot ? { slot } : {}) })}
+              >⟲ {slot && o.slots && o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
+            >
+          {/each}
         {/each}
       {/if}
       {#if !undone && r.outcome === 'miss' && r.options?.length}

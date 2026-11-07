@@ -1234,9 +1234,14 @@ check('a feature from the ⚑ menu is used: card and one use spent', surged && s
 const breeHp = () => gm.evaluate(() => window.__store.character('ab-hero')?.sheet?.hp.current)
 const hpBefore = await breeHp()
 await gm.evaluate(() => window.__store.act('ab-g', { kind: 'attack', id: 'claw' }, ['ab-h']))
-await pl.locator('.card', { hasText: 'Claw' }).last().getByRole('button', { name: /Uncanny Dodge/ }).click({ timeout: 4000 }).catch(() => {})
+// The reaction also waits in her player's prompt tray (not in the GM's: a player controls Bree).
+const reactPrompt = pl.locator('.tray .prompt', { hasText: 'Reaction · Bree' })
+const trayShows = await reactPrompt.getByRole('button', { name: /Uncanny Dodge/ }).waitFor({ timeout: 4000 }).then(() => true, () => false)
+check("the reaction waits in its player's prompt tray, not in the GM's", trayShows && (await gm.locator('.tray .prompt', { hasText: 'Reaction · Bree' }).count()) === 0)
+await reactPrompt.getByRole('button', { name: /Uncanny Dodge/ }).click({ timeout: 4000 }).catch(() => {})
 await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.current === hp - 2, hpBefore, { timeout: 4000 }).catch(() => {})
-check('Uncanny Dodge on the card halves the hit', (await breeHp()) === hpBefore - 2, `${hpBefore} → ${await breeHp()}`)
+check('Uncanny Dodge from the tray halves the hit', (await breeHp()) === hpBefore - 2, `${hpBefore} → ${await breeHp()}`)
+check('…and the reaction leaves the tray', await reactPrompt.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false))
 await gm.evaluate((hp) => window.__store.applyHp(['ab-h'], 'healing', hp - window.__store.character('ab-hero').sheet.hp.current), hpBefore)
 await gm.waitForFunction((hp) => window.__store.character('ab-hero')?.sheet?.hp.current === hp, hpBefore, { timeout: 3000 }).catch(() => {})
 // A spell cast on a hit: Bree hits the goblin and her player smites with a level 2 slot.

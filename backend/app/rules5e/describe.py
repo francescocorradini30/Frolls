@@ -402,6 +402,10 @@ def spell(s: SpellDef) -> Lines:
     if s.on == "hit":
         extra = _only(s.on_attack) if s.on_attack else []
         add(_with(L("Cast right after a hit"), extra))
+    elif s.on == "hit_by":
+        add(L("Reaction when an attack hits the caster: its effects count against that attack"))
+    elif s.on == "damaged":
+        add(L("Reaction when a creature within range damages the caster: cast at that creature"))
     if s.attack:
         add(L("Spell attack roll"))
     if s.save:
@@ -524,6 +528,8 @@ def use(u: Use, depth: int = 0) -> Lines:
         if f and f.max_cr:
             crs = _list([f"{lv}→{cr}" for lv, cr in sorted(f.max_cr.items())])
             add(L("Highest CR by {of} level: {list}", of=f.of, list=crs), 1)
+    elif k == "ac":
+        add(L("Adds {formula} to the user's AC against the attack that hit it", formula=formula))
     else:  # unshape
         add(L("Back to the user's own form"))
     if u.save and k in ("save", "effect", "damage"):

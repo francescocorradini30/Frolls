@@ -1250,6 +1250,45 @@ export class GameStore {
     this.prompts = this.prompts.filter((x) => x.id !== p.id)
   }
 
+  /** Reactions dismissed with "Let it go" (`card:row:option`), this tab only. */
+  dismissedReactions = $state<string[]>([])
+
+  /** Reactions my tokens can take on the latest combat cards (Shield, Uncanny Dodge,
+   *  Hellish Rebuke…): the options of other creatures than the card's actor that cost a
+   *  reaction. During combat only this turn's cards. GMs get those of tokens no player
+   *  controls. Derived from the cards, so they survive a reload. */
+  get pendingReactions(): { msg: ChatMessage; row: CardRow; index: number; option: NonNullable<CardRow['options']>[number] }[] {
+    const g = this.game
+    const round = g?.settings.round ?? 0
+    const entry = g?.turn_order[0]?.id
+    const out = []
+    for (const msg of this.chat.slice(-12)) {
+      const card = msg.roll?.card
+      if (!card || card.undone_by) continue
+      if (round > 0 && (card.turn?.round !== round || card.turn?.entry !== entry)) continue
+      for (const [index, row] of card.rows.entries()) {
+        for (const option of row.options ?? []) {
+          if (option.cost !== 'reaction' || !option.by || option.by === card.actor_id) continue
+          if (this.dismissedReactions.includes(`${msg.id}:${index}:${option.id}`)) continue
+          const o = this.objects.get(option.by)
+          if (!o) continue
+          const mine = this.isGm ? !(o.props.controlled_by ?? []).length : this.controls(o)
+          if (mine) out.push({ msg, row, index, option })
+        }
+      }
+    }
+    return out
+  }
+
+  useReaction(cardId: number, row: CardRow, index: number, optionId: string, slot?: number): void {
+    if (!row.token_id) return
+    this.send({ type: 'combat.option', card_id: cardId, target_id: row.token_id, feature_id: optionId, row: index, ...(slot ? { slot } : {}) })
+  }
+
+  dismissReaction(cardId: number, index: number, optionId: string): void {
+    this.dismissedReactions = [...this.dismissedReactions, `${cardId}:${index}:${optionId}`]
+  }
+
   rollInitiativeFor(tokenId: string, mode: RollMode = 'normal'): void {
     this.send({ type: 'combat.initiative_roll', token_id: tokenId, mode })
   }

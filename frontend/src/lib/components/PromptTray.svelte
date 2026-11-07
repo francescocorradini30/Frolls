@@ -67,8 +67,28 @@
 
 <svelte:window onkeydowncapture={onKey} />
 
-{#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave || store.prompts.length}
+{#if mine.length || waitingCards.length || legendary.length || store.pendingInitiative.length || store.pendingDeathSave || store.prompts.length || store.pendingReactions.length}
   <div class="tray" aria-live="polite">
+    {#each store.pendingReactions as { msg, row, index, option } (`${msg.id}:${index}:${option.id}`)}
+      {@const card = msg.roll?.card}
+      {@const who = store.objects.get(option.by ?? '')?.props.name ?? ''}
+      <div class="prompt panel">
+        <div class="what">
+          <strong>{t('prompt.reaction', { name: who })}</strong>
+          <span class="muted">{option.on === 'damaged'
+            ? t('prompt.reactDamaged', { actor: card?.actor_name ?? '', target: row.name })
+            : t('prompt.reactHit', { actor: card?.actor_name ?? '', target: row.name, action: row.attack ?? card?.action ?? '' })}</span>
+        </div>
+        <div class="buttons">
+          {#each option.slots?.length ? option.slots : [undefined] as slot (slot ?? 0)}
+            <button class="btn small primary" onclick={() => store.useReaction(msg.id, row, index, option.id, slot)}
+              >⟲ {slot && option.slots && option.slots.length > 1 ? t('card.castOnHit', { name: option.name, slot }) : option.name}</button
+            >
+          {/each}
+          <button class="btn small" onclick={() => store.dismissReaction(msg.id, index, option.id)}>{t('prompt.letGo')}</button>
+        </div>
+      </div>
+    {/each}
     {#each store.prompts as pr (pr.id)}
       <div class="prompt panel">
         <div class="what">

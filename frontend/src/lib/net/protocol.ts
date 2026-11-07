@@ -255,7 +255,8 @@ export interface CardRow {
   /** Features usable on the row: on a failed save (Indomitable), on a hit by the target
    *  (`by`, Uncanny Dodge) or by the attacker (Stunning Strike). */
   // `slots`: a spell cast on the hit, with these slot levels (Divine Smite).
-  options?: { id: string; name: string; by?: string; cost?: string; slots?: number[] }[]
+  // `on`: a reaction when hit ("hit_by": Shield) or damaged ("damaged": Hellish Rebuke, used at `at`).
+  options?: { id: string; name: string; by?: string; cost?: string; slots?: number[]; on?: 'hit_by' | 'damaged'; at?: string }[]
   /** Attack rows: the attack's tags (melee, finesse, unarmed…). */
   tags?: string[]
   /** Multiattack: which attack this row is. */

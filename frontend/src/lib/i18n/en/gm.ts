@@ -40,6 +40,8 @@ export const gm = {
   'card.missOptionTitle': (p: { name: string }) => `${p.name}: use it on this miss`,
   'card.castOnHit': (p: { name: string; slot: number }) => `${p.name} ${p.slot}`,
   'card.castOnHitTitle': (p: { name: string; slot: number }) => `${p.name}: cast it on this hit with a level ${p.slot} slot (bonus action)`,
+  'card.reactTitle': (p: { name: string }) => `${p.name}: use it with your reaction`,
+  'card.reactCastTitle': (p: { name: string; slot: number }) => `${p.name}: cast it with your reaction and a level ${p.slot} slot`,
   'card.lrTitle': 'Legendary Resistance: the creature succeeds instead',
   'card.lr': (p: { n: number }) => `Resist (${p.n} left)`,
   'card.apply': 'Apply',

@@ -90,6 +90,9 @@ SPELL_FIXES: dict[str, dict] = {
             "triggers": [{"on": "turn_start", "damage": "{dice}d6", "damage_type": "piercing"}],
             "vars": {"dice": PER_SLOT}}}],
     },
+    # Reactions offered on combat cards.
+    "Shield": {"on": "hit_by"},
+    "Hellish Rebuke": {"on": "damaged", "targets": 1},
     "Hunter's Mark": {
         "attack": False, "damage": "", "damage_type": "",
         "effects": [{"to": "targets", "effect": {
@@ -166,6 +169,28 @@ def area(desc: str) -> dict | None:
         return found
     m = AREA_RE.search(desc)
     return {"shape": m.group(2).lower(), "size_ft": int(m.group(1))} if m else None
+
+
+PARRY_RE = re.compile(r"adds (\d+) to its AC against (?:one |that )?(?:melee )?attack", re.I)
+
+
+def reaction_feature(name: str, desc: str, i: int) -> dict | None:
+    """A reaction that raises the monster's AC against an attack that hits it (Parry): a
+    feature offered on the combat card."""
+    m = PARRY_RE.search(desc)
+    if not m:
+        return None
+    use: dict = {"kind": "ac", "formula": m.group(1), "cost": "reaction", "on": "hit_by"}
+    if "melee attack" in desc.lower():
+        use["attack"] = {"attacks": ["melee"]}
+    return {
+        "id": f"reaction-{i}",
+        "name": name[:120],
+        "source": "monster",
+        "text": desc[:4000],
+        "cost": "reaction",
+        "use": use,
+    }
 
 
 def limits(action: dict) -> dict:
@@ -341,6 +366,11 @@ def monster(m: dict) -> dict:
     )
     # Actions that became buttons keep their text in the attack notes only.
     done = {a["name"] for a in attacks} | {a["name"].split(" (")[0] for a in attacks}
+    done |= {
+        a["name"]
+        for a in m.get("actions") or []
+        if a["action_type"] == "REACTION" and reaction_feature(a["name"], a["desc"], 0)
+    }
     text = [t for t in text if t.split(" — ", 1)[1].split(". ", 1)[0] not in done]
     ri = m.get("resistances_and_immunities") or {}
     keys = lambda items: [i["key"] if isinstance(i, dict) else str(i) for i in items or []][:20]  # noqa: E731
@@ -354,6 +384,10 @@ def monster(m: dict) -> dict:
         {"id": f"trait-{i}", "name": t["name"][:120], "source": "monster", "text": t["desc"][:4000]}
         for i, t in enumerate((m.get("traits") or [])[:150])
     ]
+    for i, action in enumerate(m.get("actions") or []):
+        if action["action_type"] == "REACTION" and not action.get("attacks"):
+            if found := reaction_feature(action["name"], action["desc"], i):
+                features.append(found)
     senses = ", ".join(
         f"{label} {m[key]} ft"
         for key, label in (

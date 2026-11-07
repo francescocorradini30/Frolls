@@ -281,6 +281,22 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   tab, `defs.check.key`, summary `describe.condition`. Client: "＋ Give a feature" search and
   ✕ in the sheet's Features tab (GM), group "Given by the GM".
 
+- **Stage 7a (v0.9.1)**: reactions on combat cards. `SpellDef.on` "hit_by" (Shield: cast
+  when an attack hits the caster; its effects on the caster count against that attack) and
+  "damaged" (Hellish Rebuke: cast at the creature within range that damaged the caster);
+  `Use.on` "damaged", `Use.kind` "ac" (+ `formula` AC against the hit: a monster's Parry,
+  `attack` filter melee). `_can_react` (alive, can take reactions, reaction free this
+  round), `_damaged_options` added by `_hurt` (the dealer is `Capture.dealer`, now also set
+  for pending saves and rows applied later), `_recheck_hit` (a hit whose total no longer
+  reaches the raised AC becomes a miss, damage given back from `before`; a critical hit
+  still hits), `_ward_spell`, `_damaged_option` (runs `combat.act` with the reaction inside
+  the same action: a card of its own, one undo step). Importer: Parry reactions of 8 SRD
+  monsters became features (`reaction_feature`), Shield and Hellish Rebuke data. Client: card
+  buttons for reactions (⟲ for damage), `store.pendingReactions` derived from this turn's
+  cards (survive a reload) in the prompt tray of the reacting token's player (GM: tokens no
+  player controls), "Let it go" per tab. Not yet: Shield against Magic Missile, a reaction
+  that removes effects a hit added.
+
 ## Stages
 
 | # | Stage | Content |
@@ -292,14 +308,21 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
-| 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
+| 7 | Reactions and triggers (7a hit and damage reactions ✅) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 7 (reactions and triggers)
+## Next: stage 7b (counterspell, readied actions)
 
-Stage 6 done (see Done). Next: a reaction per round tracked for every creature; Shield,
-Counterspell, Hellish Rebuke, Protection, Sentinel and readied actions offered when their
-trigger happens; Uncanny Dodge and Deflect Attacks moved onto the same mechanism.
+Stage 7a done (see Done). 7b: Counterspell (`SpellDef.on` "cast_near": option on spell cards
+for enemies within range with the spell, a slot and the reaction; the caster's Con save
+against the counterspeller's DC; on a failure the spell's effects are undone by merge, the
+action stays spent and the slot comes back); attacks of opportunity triggered by other
+events as data (`Use.on` "attacked_near" with kind "disadvantage" for a Protection-like
+homebrew feature, an opportunity attack when an enemy within reach hits someone else or
+takes Disengage for a Sentinel-like one; neither is SRD, so only the blocks, tested with
+homebrew); readied actions (standard action Ready: an attack or a spell and a trigger text,
+an effect until the start of the next turn; the action bar offers "Use readied" out of turn
+with the reaction; a readied spell spends its slot and holds concentration).

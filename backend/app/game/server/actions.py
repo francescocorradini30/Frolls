@@ -500,7 +500,7 @@ class ActionsMixin(ServerBase):
             if result.hit:
                 options = self._hit_options(actor, self.objects[target.id], row)
                 if options:
-                    row["options"] = options
+                    row["options"] = [*options, *row.get("options", [])]
                     # The hit can be dealt again from here (halved, or with a smite).
                     row["before"] = before
             elif result.outcome == "miss":
@@ -529,6 +529,50 @@ class ActionsMixin(ServerBase):
     def _reaction_used(self, obj: MapObject) -> bool:
         return self._turn_used(obj, "reaction")
 
+    def _can_react(self, obj: MapObject) -> bool:
+        """Alive, able to take reactions and with its reaction this round still free."""
+        return (
+            "dead" not in (obj.props.get("statuses") or [])
+            and not self._cant(obj, "reactions")
+            and not self._reaction_used(obj)
+        )
+
+    def _damaged_options(self, dealer: MapObject, target: MapObject) -> list[dict[str, Any]]:
+        """Reactions of a creature that a creature within range just damaged: its spells
+        (Hellish Rebuke, with the slots left) and features with `on` "damaged", used at the
+        creature that dealt the damage."""
+        sheet = self._sheet_for_token(target)
+        if sheet is None or dealer.id == target.id or dealer.page_id != target.page_id:
+            return []
+        if not self._can_react(target) or self._health(target)[0].current <= 0:
+            return []
+        gap = geometry.distance_ft(self._box(target), self._box(dealer), self._cell(target))
+        out: list[dict[str, Any]] = []
+        for f in sheet.features:
+            u = f.use
+            if u is None or u.on != "damaged" or not self._has_uses(sheet, f):
+                continue
+            if u.range_ft is not None and gap > u.range_ft:
+                continue
+            out.append(
+                {"id": f.id, "name": f.name, "by": target.id, "cost": u.cost, "on": "damaged",
+                 "at": dealer.id}
+            )  # fmt: skip
+        if self._cant(target, "cast"):
+            return out
+        for sp in sheet.spells:
+            if sp.on != "damaged" or not sp.prepared:
+                continue
+            if sp.range_ft is not None and gap > sp.range_ft:
+                continue
+            slots = self._free_slots(sheet, sp.level) if sp.level else [0]
+            if slots:
+                out.append(
+                    {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
+                     "slots": slots, "on": "damaged", "at": dealer.id}
+                )  # fmt: skip
+        return out
+
     def _turn_used(self, obj: MapObject, key: str) -> bool:
         """Whether its reaction or bonus action ("bonus_action") is used, during combat."""
         assert self.game is not None
@@ -541,31 +585,39 @@ class ActionsMixin(ServerBase):
         self, actor: MapObject, target: MapObject, row: dict[str, Any]
     ) -> list[dict[str, Any]]:
         """Features that can be used on a hit: the target's reactions to being hit (Uncanny
-        Dodge, Deflect Attacks) and the attacker's features on its hits (Stunning Strike)."""
+        Dodge, Deflect Attacks, Parry, Shield) and the attacker's features on its hits
+        (Stunning Strike)."""
         out: list[dict[str, Any]] = []
         if "dead" in (target.props.get("statuses") or []):
             return out
         types = {str(d.get("type") or "").lower() for d in row.get("damage") or []}
+        roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
         tsheet = self._sheet_for_token(target)
-        if (
-            tsheet is not None
-            and target.id != actor.id
-            and not self._cant(target, "reactions")
-            and not self._reaction_used(target)
-        ):
+        if tsheet is not None and target.id != actor.id and self._can_react(target):
             for f in tsheet.features:
                 u = f.use
                 if u is None or u.on != "hit_by" or not self._has_uses(tsheet, f):
                     continue
                 if u.types and not types & {t.lower() for t in u.types}:
                     continue
+                if u.attack and not u.attack.matches(roll):
+                    continue
                 out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost})
+            # Spells cast when hit (Shield), with the slots left.
+            for sp in tsheet.spells:
+                if sp.on != "hit_by" or not sp.prepared or self._cant(target, "cast"):
+                    continue
+                slots = self._free_slots(tsheet, sp.level) if sp.level else [0]
+                if slots:
+                    out.append(
+                        {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
+                         "slots": slots, "on": "hit_by"}
+                    )  # fmt: skip
         out += self._near_hit_options(actor, target)
         asheet = self._sheet_for_token(actor)
         if asheet is None:
             return out
         spent = self._spent_once(actor)
-        roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
         bonus_used = self._turn_used(actor, "bonus_action")
         for f in asheet.features:
             u = f.use
@@ -1170,6 +1222,10 @@ class ActionsMixin(ServerBase):
             first = card_rows[msg.row]
         else:
             first = next((x for x in card_rows if x.get("token_id") == msg.target_id), {})
+        chosen = next((o for o in first.get("options") or [] if o["id"] == msg.feature_id), {})
+        if chosen.get("on") == "damaged":
+            await self._damaged_option(conn, msg)
+            return
         if first.get("outcome") in ("hit", "critical hit"):
             await self._hit_option(player, msg)
             return
@@ -1259,6 +1315,11 @@ class ActionsMixin(ServerBase):
         spell = (
             next((s for s in sheet.spells if s.id == msg.feature_id), None) if sheet else None
         )
+        if option and user and target and sheet and spell and option.get("on") == "hit_by":
+            await self._ward_spell(
+                player, msg, row, roll, card, rows, r, user, sheet, spell, option
+            )
+            return
         if option and user and target and sheet and option.get("slots") and (spell or feature):
             await self._smite(player, msg, row, roll, card, rows, r, user, target, sheet, option)
             return
@@ -1283,6 +1344,9 @@ class ActionsMixin(ServerBase):
                 self._mark_once(user, [feature.name])
             if use.kind in ("halve", "reduce"):
                 note = await self._lessen_hit(target, r, feature, sheet, roll, summary)
+            elif use.kind == "ac":
+                bonus = int(_roll(_use_formula(use.formula, sheet, use.vars) or "0")["total"])
+                note = await self._recheck_hit(target, r, bonus, feature.name, summary)
             elif use.kind == "save" and use.save:
                 note = await self._option_save(user, target, r, feature, sheet, roll)
             else:
@@ -1302,7 +1366,7 @@ class ActionsMixin(ServerBase):
             o
             for o in r.get("options") or []
             if o["id"] != option_id
-            and not (cost in ("reaction", "bonus") and o["by"] == by and o.get("cost") == cost)
+            and not (cost in ("reaction", "bonus") and o.get("by") == by and o.get("cost") == cost)
         ]
         if not r["options"]:
             r.pop("options")
@@ -1409,7 +1473,9 @@ class ActionsMixin(ServerBase):
         self._used_option(r, option["id"], user.id, "bonus")
         # One smite per hit.
         if "options" in r:
-            r["options"] = [o for o in r["options"] if not (o["by"] == user.id and o.get("slots"))]
+            r["options"] = [
+                o for o in r["options"] if not (o.get("by") == user.id and o.get("slots"))
+            ]
             if not r["options"]:
                 r.pop("options")
                 r.pop("before", None)
@@ -1481,6 +1547,141 @@ class ActionsMixin(ServerBase):
         if use.kind == "halve":
             return L("{feature}: damage halved", feature=feature.name)
         return L("{feature}: damage reduced by {amount}", feature=feature.name, amount=cut)
+
+    async def _recheck_hit(
+        self, target: MapObject, r: dict[str, Any], bonus: int, source: str, summary: str
+    ) -> str:
+        """The target's AC against a hit raised by `bonus` (Parry, Shield): if the attack
+        roll no longer reaches it, the hit becomes a miss and its damage is given back. A
+        critical hit still hits."""
+        ac = int(r.get("ac") or 0) + bonus
+        r["ac"] = ac
+        if r.get("outcome") != "hit" or int(r.get("total") or 0) >= ac:
+            return L("{source}: AC {ac}, the attack still hits", source=source, ac=ac)
+        r["outcome"] = "miss"
+        if "pending_apply" in r:
+            r.pop("pending_apply")
+            r.pop("proposed", None)
+            r["damage"] = []
+        else:
+            r["damage"] = []
+            await self._deal_again(target, r, summary)
+        # Nothing else can be done with a hit that missed.
+        r.pop("options", None)
+        r.pop("before", None)
+        return L("{source}: AC {ac}, the attack misses", source=source, ac=ac)
+
+    async def _ward_spell(
+        self,
+        player: Player,
+        msg: p.CombatOption,
+        row: ChatMessage,
+        roll: dict[str, Any],
+        card: dict[str, Any],
+        rows: list[dict[str, Any]],
+        r: dict[str, Any],
+        user: MapObject,
+        sheet: Sheet,
+        spell: Spell,
+        option: dict[str, Any],
+    ) -> None:
+        """A spell cast with the reaction when an attack hits the caster (Shield): the slot
+        and the reaction are spent, its effects go on the caster and count against that
+        attack, which may now miss."""
+        if not permissions.controls(player, user):
+            raise GameError(
+                "only who controls {name} can do that", name=user.props.get("name") or ""
+            )
+        character = self._represented(user)
+        if character is None:
+            raise GameError("this feature can't be used here")
+        slot = msg.slot or option["slots"][0]
+        if slot not in option["slots"]:
+            raise GameError("no level {slot} spell slots left", slot=slot)
+        name = user.props.get("name") or "Token"
+        summary = f"{name} casts {spell.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            cap.fold = []
+            held = self._cant(user, "cast")
+            if held and not player.is_gm:
+                raise GameError("{name} can't cast spells: {source}", name=name, source=held)
+            if spell.level > 0:
+                await self._spend_slot(character, spell, slot)
+            sheet = self._sheet_for_token(user) or sheet
+            await self._spend(user, "reaction", sheet)
+            ac_before = resolve.target_ac(self._combatant(user), 0) or 0
+            if spell.concentration:
+                await self._start_concentration(user, spell.name)
+            dc = sheet5e.spell_dc(sheet) or 10
+            levels = self._levels(sheet, slot)
+            for e in self._made(spell.effects, "self", user, spell.concentration, dc, levels):
+                await self._add_effect(effects5e.Effect.model_validate(e), [user], user)
+            user = self.objects[user.id]
+            gained = (resolve.target_ac(self._combatant(user), 0) or 0) - ac_before
+            note = await self._recheck_hit(user, r, gained, spell.name, summary)
+            notes, cap.fold = cap.fold, None
+            seq = self.seq + 1
+        self._used_option(r, option["id"], option["by"], "reaction")
+        r["notes"] = [*r.get("notes", []), note]
+        card["notes"] = [*card.get("notes", []), *notes]
+        await self._store_turned(row, roll, card, rows, seq)
+
+    async def _damaged_option(self, conn: Connection, msg: p.CombatOption) -> None:
+        """A reaction to being damaged (Hellish Rebuke): the spell or feature used with the
+        reaction at the creature that dealt the damage, on a card of its own; the option
+        leaves the first card. One undo step for both."""
+        player = conn.player
+        assert player is not None
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        if card.get("undone_by"):
+            raise GameError("this action was undone")
+        if msg.row is not None and msg.row < len(rows):
+            r = rows[msg.row]
+        else:
+            r = next((x for x in rows if x.get("token_id") == msg.target_id), {})
+        option = next(
+            (
+                o
+                for o in r.get("options") or []
+                if o["id"] == msg.feature_id and o.get("on") == "damaged"
+            ),
+            None,
+        )
+        user = self.objects.get(option["by"]) if option else None
+        dealer = self.objects.get(option.get("at") or "") if option else None
+        if option is None or user is None or dealer is None:
+            raise GameError("this feature can't be used here")
+        name = user.props.get("name") or "Token"
+        if not permissions.controls(player, user):
+            raise GameError("only who controls {name} can do that", name=name)
+        if not self._can_react(user):
+            raise GameError("{name} can't take a reaction now", name=name)
+        slots = option.get("slots") or []
+        slot = msg.slot or (slots[0] if slots else None)
+        if slots and slot not in slots:
+            raise GameError("no level {slot} spell slots left", slot=slot)
+        act = p.CombatAct(
+            type="combat.act",
+            actor_id=user.id,
+            action=p.ActAction(kind="spell" if slots else "feature", id=option["id"], slot=slot),
+            targets=[p.ActTarget(id=dealer.id)],
+            reaction=True,
+            hidden=bool(card.get("hidden")) and player.is_gm,
+        )
+        async with self._action("combat.option", f"{name} uses {option['name']}", True) as cap:
+            cap.card_ids.append(row.id)
+            await self.on_combat_act(conn, act)
+            seq = self.seq + 1
+        self._used_option(r, option["id"], user.id, "reaction")
+        r["notes"] = [
+            *r.get("notes", []),
+            L("{name} reacts: {option}", name=name, option=option["name"]),
+        ]
+        await self._store_turned(row, roll, card, rows, seq)
 
     async def _option_save(
         self,
@@ -1566,6 +1767,7 @@ class ActionsMixin(ServerBase):
         async with self._action("combat.roll", summary, True) as cap:
             cap.card_ids.append(row.id)
             cap.fold = []
+            cap.dealer = card.get("actor_id")
             for r in todo:
                 target = self.objects.get(r["token_id"])
                 if target is None:
@@ -2216,6 +2418,16 @@ class ActionsMixin(ServerBase):
         ]
         row["added"] = sorted(set(row.get("added", [])) | out.added)
         self._row_health(target, row)
+        dealer = self.objects.get(self.capture.dealer or "") if self.capture else None
+        if out.taken and dealer is not None:
+            known = {(o["id"], o.get("by")) for o in row.get("options") or []}
+            new = [
+                o
+                for o in self._damaged_options(dealer, self.objects[target.id])
+                if (o["id"], o["by"]) not in known
+            ]
+            if new:
+                row["options"] = [*row.get("options", []), *new]
         was = bool(target.props.get("concentrating"))
         await self._concentration_save(self.objects[target.id], out.taken)
         if was:
@@ -2265,6 +2477,7 @@ class ActionsMixin(ServerBase):
         async with self._action("combat.apply_row", f"applied {card['action']}", True) as cap:
             cap.card_ids.append(row.id)
             cap.fold = []
+            cap.dealer = card.get("actor_id")
             for r in targets:
                 obj = self.objects.get(r["token_id"] or "")
                 pending = r.pop("pending_apply")

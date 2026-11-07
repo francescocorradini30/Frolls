@@ -51,6 +51,7 @@ IT: dict[str, str] = {
     "this feature can't be used from here": "questo privilegio non si può usare da qui",
     "{name} needs a level {level} slot or higher": "{name} richiede uno slot di livello {level} o superiore",
     "no level {slot} spell slots left": "nessuno slot incantesimo di livello {slot} rimasto",
+    "{name} can't take a reaction now": "{name} non può usare una reazione adesso",
     "only the GM applies these results": "solo il GM applica questi risultati",
     "{name} has no charges left": "{name} non ha più cariche",
     "no uses of {name} left": "nessun uso rimasto di {name}",

@@ -222,7 +222,10 @@ class SpellDef(BaseModel):
     extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
     # "hit": cast right after hitting with an attack that matches `on_attack` (smites): its
     # damage joins the hit's, its effects go on the creature hit (after its save, if any).
-    on: Literal["", "hit"] = ""
+    # Reactions offered on a combat card: "hit_by" when an attack hits the caster (Shield:
+    # its effects on the caster count against that attack, which may miss); "damaged" when
+    # a creature within range damages the caster (Hellish Rebuke: cast at that creature).
+    on: Literal["", "hit", "hit_by", "damaged"] = ""
     on_attack: Filter | None = None
 
     @model_validator(mode="before")
@@ -382,11 +385,12 @@ class Use(BaseModel):
     # metamagic: picked when casting a spell (`on` "cast"), see `Metamagic`. shape: turn
     # into a creature the user picks among those `forms` allows (Wild Shape), with `formula`
     # temporary hit points and the `effects` on the user (the one marked `form` ends it);
-    # unshape: back to the user's own form.
+    # unshape: back to the user's own form. ac: + `formula` to the user's AC against the
+    # attack that hit it, which may then miss (a monster's Parry).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
         "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
-        "shape", "unshape",
+        "shape", "unshape", "ac",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -405,8 +409,9 @@ class Use(BaseModel):
     amount: Annotated[int, Field(ge=1, le=20)] = 1
     # save_failed: a save the bearer failed; miss: an attack roll of the bearer that missed;
     # hit_by: an attack that hits the bearer; hit: the bearer's own hit; hit_near: an
-    # enemy within `range_ft` of the bearer hits (Cutting Words); cast: casting a spell.
-    on: Literal["", "save_failed", "miss", "hit_by", "hit", "hit_near", "cast"] = ""
+    # enemy within `range_ft` of the bearer hits (Cutting Words); cast: casting a spell;
+    # damaged: a creature within `range_ft` damages the bearer (used at that creature).
+    on: Literal["", "save_failed", "miss", "hit_by", "hit", "hit_near", "cast", "damaged"] = ""
     range_ft: Feet | None = None
     grants: dict[
         Literal["action", "bonus_action", "reaction"], Annotated[int, Field(ge=1, le=3)]
