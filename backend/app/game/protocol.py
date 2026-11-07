@@ -693,21 +693,65 @@ class CharLevelUp(_Msg):
     ] = {}
 
 
+HomebrewKind = Literal["item", "spell", "monster", "effect", "feature"]
+# What the rules editor edits (monsters are edited as sheets).
+DefKind = Literal["item", "spell", "effect", "feature"]
+
+
 class HomebrewSave(_Msg):
-    """GM: add (no key) or edit a homebrew item, spell or monster (validated by kind)."""
+    """GM: add (no key) or edit a homebrew entry (validated by kind). A key of the SRD (a
+    spell, item, feature or preset effect) saves the game's own version of that entry."""
 
     type: Literal["homebrew.save"]
     rid: Annotated[str, Field(max_length=36)] = ""
-    kind: Literal["item", "spell", "monster"]
+    kind: HomebrewKind
     key: Annotated[str, Field(max_length=80)] | None = None
     name: Annotated[str, Field(max_length=80)]
     # None with a key: keep the data (renaming or showing it to the players).
     data: dict[str, Any] | None = None
     visible: bool = False
+    # Spells and features: the sheets that have it take the new definition.
+    update_sheets: bool = True
+
+
+class DefsSchemas(_Msg):
+    """GM: the JSON schemas of what the rules editor edits."""
+
+    type: Literal["defs.schemas"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+
+
+class DefsList(_Msg):
+    """GM: SRD and homebrew entries of a kind, by name."""
+
+    type: Literal["defs.list"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    kind: DefKind
+    query: Annotated[str, Field(max_length=80)] = ""
+    limit: Annotated[int, Field(ge=1, le=400)] = 200
+
+
+class DefsGet(_Msg):
+    """GM: an entry's definition (the game's) and the SRD one."""
+
+    type: Literal["defs.get"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    kind: DefKind
+    key: Annotated[str, Field(max_length=80)]
+
+
+class DefsCheck(_Msg):
+    """GM: validate a definition without saving it."""
+
+    type: Literal["defs.check"]
+    rid: Annotated[str, Field(max_length=36)] = ""
+    kind: DefKind
+    data: dict[str, Any]
 
 
 class HomebrewRemove(_Msg):
     type: Literal["homebrew.remove"]
+    rid: Annotated[str, Field(max_length=36)] = ""
     key: Annotated[str, Field(max_length=80)]
 
 
@@ -802,7 +846,7 @@ class EffectApply(_Msg):
 
     type: Literal["effect.apply"]
     token_ids: Annotated[list[Id], Field(min_length=1, max_length=50)]
-    preset: Annotated[str, Field(max_length=30)] | None = None
+    preset: Annotated[str, Field(max_length=80)] | None = None
     effect: Effect | None = None
     # Who creates it: its turns time the effect, and it concentrates on it.
     source_id: Id | None = None
@@ -1213,6 +1257,10 @@ ClientMessage = Annotated[
     | ItemAdd
     | HomebrewSave
     | HomebrewRemove
+    | DefsSchemas
+    | DefsList
+    | DefsGet
+    | DefsCheck
     | CharBuild
     | CharBuildPreview
     | CharRollAbilities

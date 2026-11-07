@@ -6,6 +6,7 @@ import { collections } from './en/collections'
 import { common } from './en/common'
 import { compendium } from './en/compendium'
 import { dialogs } from './en/dialogs'
+import { editor } from './en/editor'
 import { effects } from './en/effects'
 import { gm } from './en/gm'
 import { inventory } from './en/inventory'
@@ -31,6 +32,7 @@ export const en = {
   ...common,
   ...compendium,
   ...dialogs,
+  ...editor,
   ...effects,
   ...gm,
   ...inventory,

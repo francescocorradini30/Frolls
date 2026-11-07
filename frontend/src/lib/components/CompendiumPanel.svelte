@@ -1,6 +1,6 @@
 <script lang="ts">
   import { abilityShort, sizeName, t } from '../i18n/index.svelte'
-  import type { CompendiumKind } from '../net/protocol'
+  import type { CompendiumKind, DefKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
 
@@ -30,7 +30,7 @@
   // Characters with a 5e sheet I may change: where a spell can go.
   const sheets = $derived(store.characters.filter((c) => c.sheet && store.canEditCharacter(c)))
 
-  const ICON = { item: '🎒', spell: '✨', monster: '🐉' } as const
+  const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑' } as const
 
   function choose(k: CompendiumKind | 'homebrew') {
     kind = k
@@ -78,6 +78,7 @@
         {@const sp = entry.spell}
         <p class="muted">{sp.level === 0 ? t('s5.cantrip') : t('play.level', { n: sp.level })} · {entry.school}{sp.concentration ? ` · ${t('s5.concentration')}` : ''}{sp.ritual ? ` · ${t('s5.ritual')}` : ''}</p>
         {#if entry.classes?.length}<p class="muted small">{entry.classes.join(', ')}</p>{/if}
+        {#if store.isGm}<button class="link" onclick={() => store.editRules('spell', entry.key)}>{t('ed.editForGame')}</button>{/if}
         <p class="text">{sp.description}</p>
         {#if sheets.length}
           <div class="row">
@@ -125,12 +126,20 @@
   {/if}
 
   {#if kind === 'homebrew'}
+    <button class="btn small primary" title={t('ed.openTitle')} onclick={() => store.editRules('spell')}>✎ {t('ed.open')}</button>
     <ul class="results">
       {#each store.homebrew as h (h.key)}
         <li class="hb">
-          <span class="name">{ICON[h.kind]} {h.name}</span>
+          {#if h.kind === 'monster'}
+            <span class="name">{ICON[h.kind]} {h.name}</span>
+          {:else}
+            <button class="result name" onclick={() => store.editRules(h.kind as DefKind, h.key)}>{ICON[h.kind]} {h.name}
+              {#if h.override}<span class="badge" title={t('ed.editedTitle')}>{t('ed.edited')}</span>{/if}</button>
+          {/if}
+          {#if !h.override}
           <button class="mini" title={h.visible ? t('comp.visible') : t('comp.hidden')}
             aria-pressed={h.visible} onclick={() => store.saveHomebrew(h.kind, h.name, null, { key: h.key, visible: !h.visible })}>{h.visible ? '👁' : '🚫'}</button>
+          {/if}
           <button class="mini" title={t('common.delete')} aria-label={t('comp.deleteOne', { name: h.name })} onclick={() => store.send({ type: 'homebrew.remove', key: h.key })}>🗑</button>
         </li>
       {:else}

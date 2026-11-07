@@ -59,6 +59,7 @@ from app.models import (
     Player,
     RollableTable,
 )
+from app.rules5e import defs as defs5e
 from app.rules5e.data import SKILLS
 from app.rules5e.sheet import SHEET_VERSION, Sheet
 
@@ -132,6 +133,8 @@ class ServerBase:
         self.tables: dict[str, RollableTable] = {}
         self.decks: dict[str, Deck] = {}
         self.homebrew: dict[str, Homebrew] = {}
+        # The game's spells, features and effects (homebrew over the SRD), for the rules.
+        self.defs = defs5e.SRD
         self.assets: dict[str, Asset] = {}
         self.connections: set[Connection] = set()
         self.lock = asyncio.Lock()
@@ -223,6 +226,7 @@ class ServerBase:
                 h.key: h
                 for h in await s.scalars(select(Homebrew).where(Homebrew.game_id == game.id))
             }
+            self._refresh_defs()
             self.seq = (
                 await s.scalar(select(func.max(Event.seq)).where(Event.game_id == game.id)) or 0
             )
@@ -300,12 +304,14 @@ class ServerBase:
             if isinstance(
                 msg, (p.ObjectPreview, p.Measure, p.Ping, p.CompendiumSearch, p.CompendiumGet)
             ):
-                await handler(conn, msg)
+                with defs5e.using(self.defs):
+                    await handler(conn, msg)
             else:
                 async with self.lock:
                     self.actor = conn.player
                     try:
-                        await handler(conn, msg)
+                        with defs5e.using(self.defs):
+                            await handler(conn, msg)
                     finally:
                         self.actor = None
         except GameError as e:
@@ -429,6 +435,18 @@ class ServerBase:
             if hidden:
                 # e.g. a token moved to the GM layer disappears for players.
                 c.send({"type": "obj.removed", "ids": hidden})
+
+    def _refresh_defs(self) -> None:
+        """The game's definitions from its homebrew, for the rules (set for the current
+        message too)."""
+        by_kind: dict[str, dict[str, Any]] = {"spell": {}, "feature": {}, "effect": {}}
+        for h in self.homebrew.values():
+            if h.kind in by_kind:
+                by_kind[h.kind][h.key] = h.data
+        self.defs = defs5e.Defs(
+            spells=by_kind["spell"], features=by_kind["feature"], effects=by_kind["effect"]
+        )
+        defs5e.replace(self.defs)
 
     def _require_gm(self, conn: Connection) -> Player:
         assert conn.player is not None

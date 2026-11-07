@@ -59,6 +59,35 @@ def _texts() -> dict[str, str]:
     return out
 
 
+@cache
+def features() -> dict[str, dict[str, str]]:
+    """Every feature a sheet can get, by key: {key, name, sub} (sub = where it comes from)."""
+    out: dict[str, dict[str, str]] = {}
+
+    def add(key: str, name: str, sub: str) -> None:
+        out.setdefault(key, {"key": key, "name": name, "sub": sub})
+
+    for c in entries("class").values():
+        for f in c["features"]:
+            add(f["key"], f["name"], c["name"])
+        for s in c["subclasses"]:
+            for f in s["features"]:
+                add(f["key"], f["name"], s["name"])
+        for f in [f for fs in (c.get("options") or {}).values() for f in fs]:
+            add(f["key"], f["name"], c["name"])
+    from app.rules5e import class_rules as rules
+
+    for cls, rs in rules.CLASS_CHOICES.items():
+        for o in [o for r in rs for o in r.options]:
+            add(o.key, o.name, cls.title())
+    for sp in entries("species").values():
+        for t in sp["traits"]:
+            add(t["key"], t["name"], sp["name"])
+    for key, e in entries("feat").items():
+        add(key, e["name"], "Feat")
+    return out
+
+
 def texts(refs: list[str]) -> dict[str, str]:
     """The texts of the given refs (unknown refs are left out)."""
     table = _texts()

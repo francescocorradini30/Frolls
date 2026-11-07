@@ -55,6 +55,7 @@ import type {
   BuildInput,
   BuildPreview,
   HomebrewEntry,
+  DefKind,
   CompendiumCatalog,
 } from '../net/protocol'
 import { GameSocket, type ConnectionStatus } from '../net/socket'
@@ -275,6 +276,8 @@ export class GameStore {
   private textsAsked = new Set<string>()
   /** The game's homebrew (the GM sees all of it). */
   homebrew = $state<HomebrewEntry[]>([])
+  /** GM: the rules editor, open on a kind and maybe an entry. */
+  rulesEditor = $state<{ kind: DefKind; key: string | null } | null>(null)
   /** The conditions as data (from the server). */
   conditions = $state<ConditionDef[]>([])
   /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
@@ -458,8 +461,34 @@ export class GameStore {
 
   // --- Incoming ---------------------------------------------------------------
 
+  private requests = new Map<string, { resolve: (m: ServerMessage) => void; reject: (e: Error) => void }>()
+  private requestSeq = 0
+
+  /** Send a message and wait for the server's answer with the same `rid` (an error rejects). */
+  request<T extends ServerMessage['type']>(msg: ClientMessage, reply: T): Promise<Extract<ServerMessage, { type: T }>> {
+    const rid = `req-${++this.requestSeq}`
+    return new Promise((resolve, reject) => {
+      this.requests.set(rid, {
+        resolve: (m) => (m.type === reply ? resolve(m as Extract<ServerMessage, { type: T }>) : reject(new Error('unexpected reply'))),
+        reject,
+      })
+      this.send({ ...msg, rid } as ClientMessage)
+    })
+  }
+
   private receive(msg: ServerMessage): void {
     if (msg.seq !== undefined) this.lastSeq = msg.seq
+    const rid = 'rid' in msg ? msg.rid : undefined
+    const waiting = rid ? this.requests.get(rid) : undefined
+    if (waiting && rid) {
+      this.requests.delete(rid)
+      if (msg.type === 'error') {
+        waiting.reject(new Error(msg.detail))
+      } else {
+        waiting.resolve(msg)
+        return
+      }
+    }
     switch (msg.type) {
       case 'options':
         this.options = msg.options
@@ -1366,6 +1395,11 @@ export class GameStore {
 
   saveHomebrew(kind: HomebrewEntry['kind'], name: string, data: Record<string, unknown> | null, opts: { key?: string; visible?: boolean } = {}): void {
     this.send({ type: 'homebrew.save', kind, name, data, key: opts.key ?? null, visible: opts.visible ?? false })
+  }
+
+  /** GM: open the rules editor on an entry (or on a kind's list). */
+  editRules(kind: DefKind, key: string | null = null): void {
+    this.rulesEditor = { kind, key }
   }
 
   levelUp(characterId: string, classKey: string, hp: 'average' | 'roll', choices: Record<string, string[]>): void {

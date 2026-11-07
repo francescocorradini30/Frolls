@@ -17,7 +17,7 @@ from app.rules5e.data import (
     proficiency_for_cr,
     proficiency_for_level,
 )
-from app.rules5e.effects import PRESETS, Effect, EffectDef, LevelTable, instantiate, values_of
+from app.rules5e.effects import Effect, EffectDef, LevelTable, instantiate, preset, values_of
 from app.rules5e.modifiers import AttackTag, Filter
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
@@ -177,8 +177,9 @@ def _upgrade_effect(data: Any, to: str) -> Any:
         return data
     data = dict(data)
     key = data.pop("effect")
-    if isinstance(key, str) and key in PRESETS and not data.get("effects"):
-        data["effects"] = [{"to": to, "effect": PRESETS[key].model_dump()}]
+    defn = preset(key) if isinstance(key, str) else None
+    if defn is not None and not data.get("effects"):
+        data["effects"] = [{"to": to, "effect": defn.model_dump()}]
     return data
 
 
@@ -543,6 +544,31 @@ class Feature(BaseModel):
     passive: EffectDef | None = None
     # Managed by normalize() (class, species, background): not deleted by hand.
     auto: bool = False
+
+
+class FeatureExtra(BaseModel):
+    """One more use of a feature, shown as a feature of its own (Monk's Focus: Flurry of
+    Blows, Patient Defense…)."""
+
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    use: Use
+    resource: Annotated[str, Field(max_length=40)] = ""
+
+
+class FeatureDef(BaseModel):
+    """What a class feature, species trait or feat does: the definition the GM can edit.
+    The class rules give the SRD ones; a game's homebrew overrides them by key."""
+
+    # "" = the SRD name and text.
+    name: Annotated[str, Field(max_length=120)] = ""
+    text: Annotated[str, Field(max_length=4000)] = ""
+    # What using it does; None = nothing to click (a passive or a text).
+    use: Use | None = None
+    # Resource (class rules key: "rage", "focus_points") one use spends.
+    resource: Annotated[str, Field(max_length=40)] = ""
+    # Always on while the feature is on the sheet.
+    passive: EffectDef | None = None
+    extras: Annotated[list[FeatureExtra], Field(max_length=8)] = []
 
 
 class ClassLevel(BaseModel):

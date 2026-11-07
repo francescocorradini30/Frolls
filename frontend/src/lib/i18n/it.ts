@@ -6,6 +6,7 @@ import { collections } from './it/collections'
 import { common } from './it/common'
 import { compendium } from './it/compendium'
 import { dialogs } from './it/dialogs'
+import { editor } from './it/editor'
 import { effects } from './it/effects'
 import { gm } from './it/gm'
 import { inventory } from './it/inventory'
@@ -31,6 +32,7 @@ export const it: Catalog = {
   ...common,
   ...compendium,
   ...dialogs,
+  ...editor,
   ...effects,
   ...gm,
   ...inventory,

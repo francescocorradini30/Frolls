@@ -24,6 +24,7 @@
   import RollRequest from './lib/components/RollRequest.svelte'
   import AwardDialog from './lib/components/AwardDialog.svelte'
   import HandoutDialog from './lib/components/HandoutDialog.svelte'
+  import RulesEditor from './lib/components/RulesEditor.svelte'
   import { ui, type Tab } from './lib/state/ui.svelte'
   import { store } from './lib/state/game.svelte'
   import { keyIsBusy } from './lib/util/keys'
@@ -185,6 +186,9 @@
     {#key openHandout.id}
       <HandoutDialog handout={openHandout} onClose={() => (store.openHandoutId = null)} />
     {/key}
+  {/if}
+  {#if store.rulesEditor}
+    <RulesEditor kind={store.rulesEditor.kind} entryKey={store.rulesEditor.key} onClose={() => (store.rulesEditor = null)} />
   {/if}
   {#if store.awardFor}
     <AwardDialog characterIds={store.awardFor.characterIds} xp={store.awardFor.xp} onClose={() => (store.awardFor = null)} />

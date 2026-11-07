@@ -481,7 +481,7 @@ class CombatMixin(ServerBase):
             raise GameError("apply effects with a token you control, or as the GM")
         targets = [self._get_object(i) for i in msg.token_ids]
         if msg.preset:
-            if msg.preset not in effects5e.PRESETS:
+            if effects5e.preset(msg.preset) is None:
                 raise GameError("unknown effect")
             levels = self._levels(self._sheet_for_token(source)) if source else {}
             base = effects5e.from_preset(

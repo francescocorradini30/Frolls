@@ -101,6 +101,7 @@ class WorldMixin(ServerBase):
             msg.kind, msg.query, msg.limit, msg.cr, msg.level, msg.category, msg.rarity
         )
         if msg.kind in ("item", "spell", "monster"):
+            results = self._edited_results(results)
             results = self._homebrew_results(player, msg.kind, msg.query) + results
         conn.send(
             {"type": "compendium.results", "rid": msg.rid, "kind": msg.kind, "items": results}
@@ -119,7 +120,8 @@ class WorldMixin(ServerBase):
         for ref in msg.refs:
             h = self.homebrew.get(ref)
             if h is not None and conn.player and self._sees_homebrew(conn.player, h):
-                texts[ref] = h.data.get("notes") or h.data.get("description") or ""
+                text = h.data.get("notes") or h.data.get("description") or h.data.get("text")
+                texts[ref] = text or texts.get(ref, "")
         conn.send({"type": "compendium.texts.result", "rid": msg.rid, "texts": texts})
 
     async def _monster_character(self, key: str) -> Character:
@@ -211,9 +213,10 @@ class WorldMixin(ServerBase):
         if item is None:
             raise GameError("not in the compendium")
         data = sheet.model_dump()
-        if any(s["name"] == item["name"] for s in data["spells"]):
+        if any(s["name"] == item["name"] or s["ref"] == msg.key for s in data["spells"]):
             raise GameError("{name} already has {name2}", name=character.name, name2=item["name"])
-        spell = {**item["spell"], "id": str(uuid.uuid4())}
+        # `ref`: the sheet follows the game's version of the spell when the GM edits it.
+        spell = {**item["spell"], "id": str(uuid.uuid4()), "ref": msg.key}
         data["spells"].append(spell)
         data = Sheet.model_validate(data).model_dump()
         await self._set_sheet(character, data, f"{character.name} learned {item['name']}")

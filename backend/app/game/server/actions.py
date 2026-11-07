@@ -1019,7 +1019,7 @@ class ActionsMixin(ServerBase):
             return
         source = self.objects.get(save.get("source_id") or "")
         made = [effects5e.Effect.model_validate(e) for e in save.get("effects") or []]
-        if save.get("effect") in effects5e.PRESETS:
+        if effects5e.preset(save.get("effect") or "") is not None:
             # A card saved before effect definitions (2026-11-05): a preset key.
             made.append(
                 effects5e.from_preset(

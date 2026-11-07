@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.rules5e import defs
 from app.rules5e import modifiers as mods5e
 from app.rules5e.modifiers import Modifier, Roll, Trigger
 
@@ -186,7 +187,7 @@ class EffectDef(BaseModel):
     name, the duration, dice and trigger formulas, and as a modifier's value (`scale`)."""
 
     # Preset it was made from ("bless"); only a label for the editors.
-    preset: Annotated[str, Field(max_length=30)] = ""
+    preset: Annotated[str, Field(max_length=80)] = ""
     name: Annotated[str, Field(min_length=1, max_length=60)]
     duration: Annotated[str, Field(max_length=60)] = ""
     # Turns of the creator before it ends (1 minute = 10); None = until removed.
@@ -367,6 +368,14 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
 ]}  # fmt: skip
 
 
+def preset(key: str) -> EffectDef | None:
+    """The game's definition of a preset effect: the GM's version, or the SRD one."""
+    data = defs.effect(key)
+    if data is not None:
+        return EffectDef.model_validate({**data, "preset": key})
+    return PRESETS.get(key)
+
+
 def from_preset(
     key: str,
     source: str | None,
@@ -376,7 +385,8 @@ def from_preset(
 ) -> Effect:
     """An effect from a preset, created by `source` (token id) whose levels fill its
     variables."""
-    defn = PRESETS[key]
+    defn = preset(key)
+    assert defn is not None
     return instantiate(defn, source, concentrating, dc, values_of(defn, levels or {}))
 
 

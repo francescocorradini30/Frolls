@@ -905,12 +905,69 @@ export interface SheetDerived {
   forms?: Record<string, FormOption[]>
 }
 
-/** A homebrew entry of the game (players get only the visible ones). */
+export type HomebrewKind = 'item' | 'spell' | 'monster' | 'effect' | 'feature'
+/** What the rules editor edits. */
+export type DefKind = 'item' | 'spell' | 'effect' | 'feature'
+
+/** A homebrew entry of the game (players get only the visible ones). `override`: the game's
+ * version of an SRD entry (same key). Effects say what the effect dialog needs. */
 export interface HomebrewEntry {
   key: string
-  kind: 'item' | 'spell' | 'monster'
+  kind: HomebrewKind
   name: string
   visible: boolean
+  override?: boolean
+  concentration?: boolean
+  save?: boolean
+}
+
+/** A row of the rules editor's list. */
+export interface DefRow {
+  key: string
+  name: string
+  sub: string
+  edited?: boolean
+  homebrew?: boolean
+}
+
+/** A definition opened in the rules editor: the game's data and the SRD's (null for new). */
+export interface DefEntry {
+  kind: DefKind
+  key: string
+  name: string
+  data: Record<string, unknown>
+  srd: Record<string, unknown> | null
+  edited: boolean
+  homebrew: boolean
+  visible: boolean
+}
+
+/** A validation error of a definition: where (field path) and what. */
+export interface DefError {
+  loc: (string | number)[]
+  msg: string
+}
+
+/** A JSON schema as pydantic writes it (the parts the editor reads). */
+export interface JsonSchema {
+  type?: string | string[]
+  title?: string
+  description?: string
+  properties?: Record<string, JsonSchema>
+  required?: string[]
+  items?: JsonSchema
+  additionalProperties?: JsonSchema | boolean
+  propertyNames?: JsonSchema
+  enum?: (string | number | boolean | null)[]
+  const?: string | number | boolean | null
+  anyOf?: JsonSchema[]
+  $ref?: string
+  $defs?: Record<string, JsonSchema>
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  maxLength?: number
+  maxItems?: number
 }
 
 /** What the creation wizard chose (mirror of BuildInput in backend/app/game/protocol.py). */
@@ -1290,8 +1347,12 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'fog.reset'; page_id: string; mode: 'reveal' | 'hide' }
   | { type: 'compendium.search'; rid?: string; kind: CompendiumKind; query?: string; cr?: string | null; level?: number | null; category?: string | null; rarity?: string | null; limit?: number }
   | { type: 'compendium.texts'; rid?: string; refs: string[] }
-  | { type: 'homebrew.save'; rid?: string; kind: 'item' | 'spell' | 'monster'; key?: string | null; name: string; data?: Record<string, unknown> | null; visible?: boolean }
-  | { type: 'homebrew.remove'; key: string }
+  | { type: 'homebrew.save'; rid?: string; kind: HomebrewKind; key?: string | null; name: string; data?: Record<string, unknown> | null; visible?: boolean; update_sheets?: boolean }
+  | { type: 'defs.schemas'; rid?: string }
+  | { type: 'defs.list'; rid?: string; kind: DefKind; query?: string; limit?: number }
+  | { type: 'defs.get'; rid?: string; kind: DefKind; key: string }
+  | { type: 'defs.check'; rid?: string; kind: DefKind; data: Record<string, unknown> }
+  | { type: 'homebrew.remove'; rid?: string; key: string }
   | { type: 'item.add'; character_id?: string | null; token_id?: string | null; ref?: string | null; base?: string | null; item?: SheetItem | null; qty?: number }
   | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id: string }
   | { type: 'char.build'; rid?: string; id?: string | null; character_id?: string | null; name?: string | null; avatar?: string | null; build: BuildInput; place?: { page_id: string; x: number; y: number } | null }
@@ -1430,6 +1491,11 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'char.built'; rid?: string; character_id: string }
   | { type: 'homebrew.list'; entries: HomebrewEntry[] }
   | { type: 'homebrew.saved'; rid?: string; key: string }
+  | { type: 'homebrew.removed'; rid?: string; key: string }
+  | { type: 'defs.schemas'; rid?: string; schemas: Record<DefKind, JsonSchema> }
+  | { type: 'defs.list'; rid?: string; kind: DefKind; items: DefRow[]; total: number }
+  | ({ type: 'defs.entry'; rid?: string } & DefEntry)
+  | { type: 'defs.checked'; rid?: string; errors: DefError[]; data?: Record<string, unknown> }
   /** The message needs a target token, or answers to roll queries, before it can go out. */
   | { type: 'chat.needs'; rid?: string; target: boolean; queries: Query[] }
 )

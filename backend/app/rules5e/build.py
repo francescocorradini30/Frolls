@@ -20,13 +20,13 @@ from typing import Any
 
 from app import compendium
 from app.rules5e import class_rules as rules
-from app.rules5e import forms, inventory
+from app.rules5e import defs, forms, inventory
 from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
-from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import (
     Build,
     ClassLevel,
     Feature,
+    FeatureDef,
     PactSlots,
     Resource,
     Sheet,
@@ -354,42 +354,59 @@ def _feat_keys(build: Build) -> list[tuple[str, str]]:
     return out
 
 
+def srd_feature(key: str) -> FeatureDef:
+    """What the class rules say a feature does (name and text left to the compendium)."""
+    use = rules.FEATURE_USES.get(short(key))
+    passive = rules.FEATURE_PASSIVES.get(short(key))
+    return FeatureDef.model_validate(
+        {
+            "use": use[0] if use else None,
+            "resource": use[1] if use else "",
+            "passive": passive,
+            "extras": [
+                {"name": name, "use": use_, "resource": resource}
+                for name, use_, resource in rules.FEATURE_EXTRAS.get(short(key), [])
+            ],
+        }
+    )
+
+
+def feature_def(key: str) -> FeatureDef:
+    """The game's definition of a feature: the GM's version, or the class rules'."""
+    data = defs.feature(key)
+    return FeatureDef.model_validate(data) if data is not None else srd_feature(key)
+
+
+def _feature_cards(
+    key: str, name: str, source: str, level: int, fd: FeatureDef
+) -> list[Feature]:
+    """A feature's cards on a sheet: the feature, then one per extra use."""
+
+    def card(id_key: str, title: str, use: Use | None, resource: str) -> Feature:
+        return Feature(
+            id=stable_id("f", id_key),
+            ref=key,
+            name=title,
+            source=source,  # type: ignore[arg-type]
+            level=level,
+            auto=True,
+            use=use,
+            resource_id=stable_id("r", resource) if use and resource else None,
+            cost=use.cost if use else "passive",
+        )
+
+    first = card(key, fd.name or name, fd.use, fd.resource)
+    first.passive = fd.passive
+    extras = [card(f"{key}:{x.name}", x.name, x.use, x.resource) for x in fd.extras]
+    return [first, *extras]
+
+
 def _auto_features(sheet: Sheet) -> list[Feature]:
     build = sheet.build
     feats: list[Feature] = []
 
     def add(key: str, name: str, source: str, level: int) -> None:
-        use = rules.FEATURE_USES.get(short(key))
-        passive = rules.FEATURE_PASSIVES.get(short(key))
-        feats.append(
-            Feature(
-                id=stable_id("f", key),
-                ref=key,
-                name=name,
-                source=source,  # type: ignore[arg-type]
-                level=level,
-                auto=True,
-                use=Use.model_validate(use[0]) if use else None,
-                resource_id=stable_id("r", use[1]) if use and use[1] else None,
-                passive=EffectDef.model_validate(passive) if passive else None,
-                cost=use[0].get("cost", "action") if use else "passive",
-            )
-        )
-        # More uses of the same feature (Monk's Focus: Flurry of Blows…), one feature each.
-        for extra, use_, resource in rules.FEATURE_EXTRAS.get(short(key), []):
-            feats.append(
-                Feature(
-                    id=stable_id("f", f"{key}:{extra}"),
-                    ref=key,
-                    name=extra,
-                    source=source,  # type: ignore[arg-type]
-                    level=level,
-                    auto=True,
-                    use=Use.model_validate(use_),
-                    resource_id=stable_id("r", resource) if resource else None,
-                    cost=use_.get("cost", "action"),
-                )
-            )
+        feats.extend(_feature_cards(key, name, source, level, feature_def(key)))
 
     for cl in build.classes:
         data = compendium.get("class", cl.key)
@@ -435,8 +452,19 @@ def _spell_from(entry: dict[str, Any], source: str, always: bool) -> Spell:
     return Spell.model_validate(data)
 
 
+def spell_entry(key: str) -> dict[str, Any] | None:
+    """A compendium spell with the game's definition, if the GM edited it."""
+    entry = compendium.get("spell", key)
+    data = defs.spell(key)
+    if entry is None or data is None:
+        return entry
+    return entry | {"name": data.get("name", entry["name"]), "level": data.get("level", 0),
+                    "spell": dict(data)}  # fmt: skip
+
+
 def _spell_by_name(name: str) -> dict[str, Any] | None:
-    return next((s for s in compendium.entries("spell").values() if s["name"] == name), None)
+    entry = next((s for s in compendium.entries("spell").values() if s["name"] == name), None)
+    return spell_entry(entry["key"]) if entry else None
 
 
 def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
@@ -473,7 +501,7 @@ def _chosen_spells(sheet: Sheet) -> list[Spell]:
     for cid, keys in sheet.build.choices.items():
         if cid.endswith(":cantrips") or cid.endswith(":spells"):
             for k in keys:
-                entry = compendium.get("spell", k)
+                entry = spell_entry(k)
                 if entry and k not in have:
                     out.append(_spell_from(entry, short(cid.split(":")[0]), False))
                     have.add(k)

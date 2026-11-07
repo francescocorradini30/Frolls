@@ -23,12 +23,24 @@
     return sources[0]?.id ?? ''
   })
 
+  // The SRD presets (with the game's versions) and the game's own effects.
+  const choices = $derived.by(() => {
+    const game = new Map(store.homebrew.filter((h) => h.kind === 'effect').map((h) => [h.key, h]))
+    const srd = EFFECT_PRESETS.map((p) => {
+      const h = game.get(p.key)
+      return h ? { key: p.key, label: h.name, concentration: !!h.concentration, save: !!h.save, note: p.note } : p
+    })
+    const own = [...game.values()].filter((h) => !h.override)
+      .map((h) => ({ key: h.key, label: `🏠 ${h.name}`, concentration: !!h.concentration, save: !!h.save, note: '' }))
+    return [...srd, ...own]
+  })
+
   let preset = $state(EFFECT_PRESETS[0].key)
   let sourceId = $state<string>(firstSource)
   let concentrate = $state(true)
   let dc = $state<number>(13)
 
-  const chosen = $derived(EFFECT_PRESETS.find((p) => p.key === preset)!)
+  const chosen = $derived(choices.find((p) => p.key === preset) ?? choices[0])
 
   // The spell DC of the source's sheet, when there is one.
   $effect(() => {
@@ -50,7 +62,7 @@
   <label class="field">
     <span>{t('effect.effect')}</span>
     <select bind:value={preset} aria-label={t('effect.effect')}>
-      {#each EFFECT_PRESETS as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
+      {#each choices as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
     </select>
   </label>
   <p class="note muted">{chosen.note}</p>

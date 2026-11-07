@@ -106,6 +106,7 @@ IT: dict[str, str] = {
     "not in the compendium": "non è nel compendio",
     "too many saved encounters": "troppi incontri salvati",
     "homebrew not found": "homebrew non trovato",
+    "invalid data: {detail}": "dati non validi: {detail}",
     "too many homebrew entries": "troppe voci homebrew",
     "nothing to save": "niente da salvare",
     # Journal and macros
