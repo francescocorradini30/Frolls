@@ -91,7 +91,7 @@
           sp.per_day ? t('ab.perDay', { left: usesLeft, max: sp.per_day }) : t('ab.atWill'),
           what,
           sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : '',
-          costLabel(sp.cost ?? undefined),
+          costLabel(sp.cost ?? sp.casting_time),
         ].filter(Boolean).join(' · '),
         pips: sp.per_day ? [usesLeft, sp.per_day] : undefined,
         dim: !!sp.per_day && usesLeft <= 0,
