@@ -4,7 +4,7 @@
   // rules read. The form comes from the server's schemas; the server checks as you type.
   import { onMount } from 'svelte'
   import { t } from '../i18n/index.svelte'
-  import type { DefEntry, DefKind, DefRow, JsonSchema } from '../net/protocol'
+  import type { DefEntry, DefKind, DefRow, JsonSchema, PreviewLine } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
   import { objectDefault } from '../util/schema'
@@ -40,6 +40,9 @@
   let updateSheets = $state(true)
   let visible = $state(false)
   let busy = $state(false)
+  // What the definition does, in sentences; stale while the data has errors.
+  let preview = $state<PreviewLine[]>([])
+  let previewStale = $state(false)
   let searchEl: HTMLInputElement | undefined = $state()
 
   const schema = $derived(schemas && current ? schemas[current.kind] : null)
@@ -72,7 +75,7 @@
     if (!(await leave())) return
     try {
       const m = await store.request({ type: 'defs.get', kind: k, key }, 'defs.entry')
-      show({ kind: m.kind, key: m.key, name: m.name, data: m.data, srd: m.srd, edited: m.edited, homebrew: m.homebrew, visible: m.visible })
+      show({ kind: m.kind, key: m.key, name: m.name, data: m.data, srd: m.srd, edited: m.edited, homebrew: m.homebrew, visible: m.visible, preview: m.preview })
     } catch (e) {
       store.toast((e as Error).message, 'error')
     }
@@ -82,6 +85,8 @@
     current = entry
     data = structuredClone(entry.data)
     visible = entry.visible
+    preview = entry.preview
+    previewStale = false
     dirty = false
     errors = {}
     errorCount = 0
@@ -93,7 +98,7 @@
     if (!schemas || !(await leave())) return
     const fresh = objectDefault(schemas[kind], schemas[kind])
     fresh.name = t('ed.newName')
-    show({ kind, key: '', name: t('ed.newName'), data: fresh, srd: null, edited: false, homebrew: true, visible: false })
+    show({ kind, key: '', name: t('ed.newName'), data: fresh, srd: null, edited: false, homebrew: true, visible: false, preview: [] })
     dirty = true
     scheduleCheck()
   }
@@ -133,6 +138,11 @@
     errors = out
     errorCount = m.errors.length
     checked = true
+    if (m.errors.length) previewStale = true
+    else {
+      preview = m.preview
+      previewStale = false
+    }
   }
 
   function toJson() {
@@ -212,7 +222,7 @@
   }
 </script>
 
-<Dialog title={t('ed.title')} width={1040} onClose={() => void close()} closeOnBackdrop={false}>
+<Dialog title={t('ed.title')} width={1180} onClose={() => void close()} closeOnBackdrop={false}>
   <div class="editor">
     <aside class="side">
       <div class="seg" role="tablist">
@@ -258,13 +268,22 @@
         {#if errorCount}
           <ul class="errs">{#each Object.entries(errors) as [k, msg] (k)}<li><code>{k || '—'}</code> {msg}</li>{/each}</ul>
         {/if}
-        <div class="body">
-          {#if jsonMode}
-            <textarea class="json" aria-label={t('ed.json')} value={jsonText} oninput={(e) => fromJson(e.currentTarget.value)}></textarea>
-            {#if jsonBad}<p class="bad">{t('ed.badJson')}</p>{/if}
-          {:else}
-            <SchemaField node={schema} root={schema} path={[]} label="" {read} {write} {errors} />
-          {/if}
+        <div class="work">
+          <div class="body">
+            {#if jsonMode}
+              <textarea class="json" aria-label={t('ed.json')} value={jsonText} oninput={(e) => fromJson(e.currentTarget.value)}></textarea>
+              {#if jsonBad}<p class="bad">{t('ed.badJson')}</p>{/if}
+            {:else}
+              <SchemaField node={schema} root={schema} path={[]} label="" {read} {write} {errors} />
+            {/if}
+          </div>
+          <aside class="preview" class:stale={previewStale} aria-label={t('ed.preview')}>
+            <h4>{t('ed.preview')}</h4>
+            {#if previewStale}<p class="muted small">{t('ed.previewStale')}</p>{/if}
+            <ul>
+              {#each preview as line, i (i)}<li style:padding-left={`${line.d * 14}px`} class:sub={line.d > 0}>{line.t}</li>{/each}
+            </ul>
+          </aside>
         </div>
         <footer class="foot">
           {#if current.homebrew && current.kind !== 'feature'}
@@ -402,10 +421,47 @@
     color: var(--danger);
     font-size: 0.8rem;
   }
-  .body {
+  .work {
     flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 290px;
+    gap: 10px;
+    min-height: 0;
+  }
+  .body {
     overflow-y: auto;
     padding-right: 6px;
+    min-width: 0;
+  }
+  .preview {
+    overflow-y: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 0.78rem;
+  }
+  .preview h4 {
+    margin: 0 0 6px;
+    font-size: 0.8rem;
+  }
+  .preview ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .preview li.sub {
+    color: var(--text-muted);
+  }
+  .preview.stale ul {
+    opacity: 0.5;
+  }
+  .small {
+    margin: 0 0 4px;
+    font-size: 0.72rem;
   }
   .json {
     width: 100%;

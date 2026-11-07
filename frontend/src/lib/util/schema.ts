@@ -4,12 +4,12 @@ import type { JsonSchema } from '../net/protocol'
 
 /** What a schema node is, once `$ref` and `X | None` are resolved. */
 export type Shape =
-  | { kind: 'enum'; values: (string | number | boolean | null)[] }
+  | { kind: 'enum'; values: (string | number | boolean | null)[]; labels: string[] }
   | { kind: 'bool' }
   | { kind: 'number'; integer: boolean; min?: number; max?: number }
   | { kind: 'text'; long: boolean; max?: number }
   | { kind: 'list'; items: JsonSchema }
-  | { kind: 'map'; keys: (string | number)[] | null; value: JsonSchema }
+  | { kind: 'map'; keys: (string | number)[] | null; keyLabels: string[]; value: JsonSchema }
   | { kind: 'object'; schema: JsonSchema }
   | { kind: 'json' }
 
@@ -40,8 +40,11 @@ export function unwrap(node: JsonSchema, root: JsonSchema): { node: JsonSchema; 
     return { node: { ...resolve(options[0], root), ...rest, ...pick(options[0]) }, nullable }
   }
   // Several literal options (Cost | "passive"): one list of values.
-  const values = options.map((o) => resolve(o, root)).flatMap((o) => o.enum ?? (o.const !== undefined ? [o.const] : [undefined]))
-  if (values.every((v) => v !== undefined)) return { node: { ...n, anyOf: undefined, enum: values as JsonSchema['enum'] }, nullable }
+  const resolved = options.map((o) => resolve(o, root))
+  const values = resolved.flatMap((o) => o.enum ?? (o.const !== undefined ? [o.const] : [undefined]))
+  const labels = resolved.flatMap((o) => o['x-labels'] ?? (o.enum ?? [o.const]).map(String))
+  if (values.every((v) => v !== undefined))
+    return { node: { ...n, anyOf: undefined, enum: values as JsonSchema['enum'], 'x-labels': labels }, nullable }
   return { node: n, nullable }
 }
 
@@ -53,8 +56,8 @@ function pick(o: JsonSchema): JsonSchema {
 }
 
 export function shapeOf(n: JsonSchema, root: JsonSchema): Shape {
-  if (n.enum) return { kind: 'enum', values: n.enum }
-  if (n.const !== undefined) return { kind: 'enum', values: [n.const] }
+  if (n.enum) return { kind: 'enum', values: n.enum, labels: n['x-labels'] ?? n.enum.map(String) }
+  if (n.const !== undefined) return { kind: 'enum', values: [n.const], labels: n['x-labels'] ?? [String(n.const)] }
   const type = Array.isArray(n.type) ? n.type.find((t) => t !== 'null') : n.type
   if (type === 'boolean') return { kind: 'bool' }
   if (type === 'integer' || type === 'number') return { kind: 'number', integer: type === 'integer', min: n.minimum, max: n.maximum }
@@ -62,8 +65,9 @@ export function shapeOf(n: JsonSchema, root: JsonSchema): Shape {
   if (type === 'array' && n.items) return { kind: 'list', items: n.items }
   if (type === 'object' && n.properties) return { kind: 'object', schema: n }
   if (type === 'object' && n.additionalProperties && typeof n.additionalProperties === 'object') {
-    const keys = n.propertyNames ? (resolve(n.propertyNames, root).enum as (string | number)[] | undefined) ?? null : null
-    return { kind: 'map', keys, value: n.additionalProperties }
+    const names = n.propertyNames ? resolve(n.propertyNames, root) : null
+    const keys = (names?.enum as (string | number)[] | undefined) ?? null
+    return { kind: 'map', keys, keyLabels: names?.['x-labels'] ?? (keys ?? []).map(String), value: n.additionalProperties }
   }
   return { kind: 'json' }
 }
@@ -99,6 +103,11 @@ export function objectDefault(schema: JsonSchema, root: JsonSchema): Record<stri
   const out: Record<string, unknown> = {}
   for (const [k, field] of Object.entries(schema.properties ?? {})) out[k] = defaultOf(field, root)
   return out
+}
+
+/** A field's label: the server's (in the reader's language), else from its name. */
+export function labelOf(name: string, field: JsonSchema): string {
+  return field.title ?? humanize(name)
 }
 
 /** "half_on_save" -> "Half on save". */

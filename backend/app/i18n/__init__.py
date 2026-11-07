@@ -7,10 +7,11 @@ from __future__ import annotations
 from typing import Any
 
 from app.i18n.it import IT
+from app.i18n.it_editor import IT_EDITOR
 from app.i18n.it_game import IT_GAME
 from app.i18n.it_options import IT_OPTIONS
 
-CATALOGS: dict[str, dict[str, str]] = {"it": {**IT, **IT_OPTIONS, **IT_GAME}}
+CATALOGS: dict[str, dict[str, str]] = {"it": {**IT_EDITOR, **IT, **IT_OPTIONS, **IT_GAME}}
 
 
 def tr(locale: str | None, text: str, /, **params: Any) -> str:

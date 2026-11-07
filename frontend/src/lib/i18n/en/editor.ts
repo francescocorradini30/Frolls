@@ -41,4 +41,6 @@ export const editor = {
   'ed.none': '—',
   'ed.editForGame': '✎ Edit for this game',
   'ed.unsaved': 'Discard the changes you did not save?',
+  'ed.preview': 'What it does',
+  'ed.previewStale': 'Fix the problems to update this summary.',
 }

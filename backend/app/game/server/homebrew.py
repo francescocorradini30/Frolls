@@ -17,10 +17,12 @@ from sqlalchemy import delete, update
 from app import compendium
 from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
+from app.i18n import localize
 from app.models import Homebrew, Player
 from app.rules5e import build as build5e
+from app.rules5e import describe as describe5e
+from app.rules5e import editor_docs, inventory
 from app.rules5e import effects as effects5e
-from app.rules5e import inventory
 from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import FeatureDef, Item, Sheet, Spell, SpellDef
 
@@ -93,13 +95,34 @@ def errors_of(e: ValidationError) -> list[dict[str, Any]]:
 
 
 def _schema(
-    model: type[BaseModel], hide: frozenset[str] | set[str] = frozenset()
+    model: type[BaseModel], hide: frozenset[str] | set[str] = frozenset(), locale: str | None = None
 ) -> dict[str, Any]:
+    """The model's JSON schema with labels and help texts in `locale` (`editor_docs`)."""
     schema = model.model_json_schema()
     for f in hide:
         schema["properties"].pop(f, None)
     schema["required"] = [r for r in schema.get("required", []) if r not in hide]
+    editor_docs.annotate(schema, locale)
     return schema
+
+
+def schemas(locale: str | None = None) -> dict[str, dict[str, Any]]:
+    return {
+        "spell": _schema(SpellDef, locale=locale),
+        "effect": _schema(EffectDef, {"preset"}, locale),
+        "feature": _schema(FeatureDef, locale=locale),
+        "item": _schema(Item, ITEM_OWN, locale),
+    }
+
+
+def preview(kind: str, data: dict[str, Any] | None, locale: str | None) -> list[dict[str, Any]]:
+    """The readable summary of valid data, in `locale` (empty if the data is not valid)."""
+    if data is None:
+        return []
+    try:
+        return localize(describe5e.describe(kind, data), locale)
+    except ValidationError:
+        return []
 
 
 def entry(h: Homebrew) -> dict[str, Any]:
@@ -296,12 +319,7 @@ class HomebrewMixin(ServerBase):
             {
                 "type": "defs.schemas",
                 "rid": msg.rid,
-                "schemas": {
-                    "spell": _schema(SpellDef),
-                    "effect": _schema(EffectDef, {"preset"}),
-                    "feature": _schema(FeatureDef),
-                    "item": _schema(Item, ITEM_OWN),
-                },
+                "schemas": schemas(conn.locale),
             }
         )
 
@@ -347,6 +365,7 @@ class HomebrewMixin(ServerBase):
         srd = None if is_new(msg.key) else srd_data(msg.kind, msg.key)
         if h is None and srd is None:
             raise GameError("homebrew not found")
+        data = h.data if h else srd
         conn.send(
             {
                 "type": "defs.entry",
@@ -354,8 +373,9 @@ class HomebrewMixin(ServerBase):
                 "kind": msg.kind,
                 "key": msg.key,
                 "name": h.name if h else srd_name(msg.kind, msg.key),
-                "data": h.data if h else srd,
+                "data": data,
                 "srd": srd,
+                "preview": preview(msg.kind, data, conn.locale),
                 "edited": h is not None and not is_new(msg.key),
                 "homebrew": is_new(msg.key),
                 "visible": h.visible if h else True,
@@ -367,6 +387,16 @@ class HomebrewMixin(ServerBase):
         try:
             data = validated(msg.kind, msg.data)
         except ValidationError as e:
-            conn.send({"type": "defs.checked", "rid": msg.rid, "errors": errors_of(e)})
+            conn.send(
+                {"type": "defs.checked", "rid": msg.rid, "errors": errors_of(e), "preview": []}
+            )
             return
-        conn.send({"type": "defs.checked", "rid": msg.rid, "errors": [], "data": data})
+        conn.send(
+            {
+                "type": "defs.checked",
+                "rid": msg.rid,
+                "errors": [],
+                "data": data,
+                "preview": preview(msg.kind, data, conn.locale),
+            }
+        )

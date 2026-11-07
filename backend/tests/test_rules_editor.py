@@ -144,3 +144,74 @@ def test_check_list_schemas_and_permissions(client: TestClient) -> None:
         assert recv(gm, "error")["detail"] == "homebrew not found"
         pl.send_json({"type": "defs.get", "kind": "spell", "key": FIREBALL})
         assert recv(pl, "error")["detail"] == "only the GM can do that"
+
+
+# --- Stage 6b: readable summary, field labels and help ------------------------------------
+
+
+def test_every_srd_definition_has_a_summary() -> None:
+    from app import compendium
+    from app.game.server.homebrew import preview, srd_data
+    from app.rules5e import effects as effects5e
+
+    for kind, keys in (
+        ("effect", list(effects5e.PRESETS)),
+        ("feature", list(compendium.features())),
+        ("spell", list(compendium.entries("spell"))),
+        ("item", list(compendium.entries("item"))),
+    ):
+        for key in keys:
+            lines = preview(kind, srd_data(kind, key), "it")
+            assert lines and all(isinstance(line["t"], str) for line in lines), key
+
+
+def test_summary_reads_the_definition() -> None:
+    from app.game.server.homebrew import preview, srd_data
+
+    rage = [line["t"] for line in preview("effect", "rage" and srd_data("effect", "rage"), "en")]
+    assert "Resistance to bludgeoning, piercing, slashing" in rage
+    assert "Ends if the bearer is incapacitated" in rage
+    assert "rage: by barbarian level, 1→2, 9→3, 16→4" in rage
+    fireball = preview("spell", srd_data("spell", FIREBALL), "it")
+    texts = [line["t"] for line in fireball]
+    assert "8d6 danni (fuoco)" in texts
+    assert "Tiro salvezza su Destrezza: metà danni se lo supera" in texts
+    hex_ = preview("spell", srd_data("spell", "srd-2024_hex"), "en")
+    assert {"t": "On the targets: Hex", "d": 0} in hex_
+    assert any(line["d"] == 1 and "the chosen ability" in line["t"] for line in hex_)
+
+
+def test_editor_texts_have_italian() -> None:
+    from app.i18n import CATALOGS
+    from app.rules5e import editor_docs
+    from app.rules5e.conditions import ConditionDef
+    from app.rules5e.effects import EffectDef
+    from app.rules5e.sheet import FeatureDef, Item, SpellDef
+
+    seen: set[str] = set()
+    for model in (SpellDef, EffectDef, FeatureDef, Item, ConditionDef):
+        editor_docs.annotate(model.model_json_schema(), "en", seen)
+    seen |= set(editor_docs.VALUES.values())
+    missing = sorted(t for t in seen if any(c.isalpha() for c in t) and t not in CATALOGS["it"])
+    assert not missing, missing
+
+
+def test_schemas_carry_labels_and_help_in_the_players_language(client: TestClient) -> None:
+    with client.websocket_connect(WS) as gm:
+        join(gm, "gm", "Master", gm=True)
+        gm.send_json({"type": "player.update", "settings": {"locale": "it"}})
+        gm.send_json({"type": "defs.schemas", "rid": "x"})
+        spell = recv(gm, "defs.schemas")["schemas"]["spell"]
+        props = spell["properties"]
+        assert props["half_on_save"]["title"] == "Metà danni con un successo"
+        assert props["range_ft"]["description"].startswith("Piedi; 0 = incantatore")
+        modifier = spell["$defs"]["Modifier"]["properties"]["kind"]
+        assert modifier["x-labels"][modifier["enum"].index("resist")] == "Resistenza"
+        gm.send_json(
+            {"type": "defs.check", "rid": "c", "kind": "effect",
+             "data": {"name": "Ward", "modifiers": [{"kind": "ac_bonus", "value": 2}]}}
+        )  # fmt: skip
+        checked = recv(gm, "defs.checked")
+        assert {"t": "+2 alla CA", "d": 0} in checked["preview"]
+        gm.send_json({"type": "defs.get", "rid": "g", "kind": "spell", "key": FIREBALL})
+        assert recv(gm, "defs.entry")["preview"][0]["t"] == "Evocation di livello 3"

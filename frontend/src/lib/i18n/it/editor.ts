@@ -43,4 +43,6 @@ export const editor: typeof en = {
   'ed.none': '—',
   'ed.editForGame': '✎ Modifica per questa partita',
   'ed.unsaved': 'Scartare le modifiche non salvate?',
+  'ed.preview': 'Cosa fa',
+  'ed.previewStale': 'Correggi i problemi per aggiornare questo riepilogo.',
 }

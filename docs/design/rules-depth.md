@@ -255,6 +255,19 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   the game's effects. Not yet: readable preview, field labels and help (Italian too),
   homebrew features given to characters, conditions, existing inventory items.
 
+- **Stage 6b (v0.8.2)**: readable summary and field help. `rules5e/describe.py`: a
+  definition (spell, effect, feature, item) as whole sentences with named values (`L(...)`,
+  lines with a `depth` for what a line contains: a spell's effects, a feature's passive),
+  every modifier kind, trigger, use kind and level table; sent in the reader's language with
+  `defs.entry.preview` and `defs.checked.preview` (live while editing). `rules5e/editor_docs.py`:
+  field labels (`LABELS`), help texts (`HELP`, by `Model.field` or field) and value labels
+  (`VALUES`, `field:value` when a value means something else in that field), written into the
+  schemas by `annotate` (`title`, `description`, `x-labels`) for the reader's language;
+  Italian in `i18n/it_editor.py`. Client: labels and ⓘ help from the schema, value labels in
+  selects and chips, a "What it does" column in the rules editor. `FeatureDef.text` up to
+  8000 characters (Wizard's Spellcasting). Tests: every SRD definition has a summary, every
+  editor text has its Italian.
+
 ## Stages
 
 | # | Stage | Content |
@@ -265,7 +278,7 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 3 | Conditions and attack context ✅ | All 2024 conditions fully automatic (prone, grappled, restrained, invisible, unconscious auto-crit in 5 ft, exhaustion −2 per level…), cover, long range, ranged in melee. |
 | 4 | Class features I ✅ (4a Barbarian, Fighter; 4b Rogue, Monk) | Barbarian (Rage full incl. end rules, Reckless Attack, Danger Sense), Fighter (Second Wind, Action Surge, Indomitable), Rogue (Sneak Attack once per turn, Cunning Action, Uncanny Dodge, Evasion), Monk (Focus, Flurry, Deflect, Stunning Strike). |
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
-| 6 | GM editor (6a editor ✅) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
+| 6 | GM editor (6a editor ✅; 6b summary and help ✅) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
@@ -297,6 +310,10 @@ Split in two parts. 6a done (see Done).
   list by kind, form, errors next to the fields, JSON view, Save / Clone / Reset to SRD /
   Delete, players see it or not. The effect dialog offers the game's effects.
 
-**6b: preview and the rest.** A readable summary of what a definition does (modifiers,
-triggers, uses), homebrew features given to a character, conditions editable, field help
-texts and Italian labels.
+**6b: preview and help** ✅ (see Done).
+
+**6c: features to characters and conditions.** Homebrew features (`hb-…`) given to a
+character by the GM (kept by `normalize()` on built sheets, from the sheet's features tab);
+conditions editable per game (homebrew kind `condition`, SRD keys only: `ConditionDef`
+read through `defs`, the welcome's condition table and the speed rules follow the game's
+version).

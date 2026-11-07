@@ -561,7 +561,7 @@ class FeatureDef(BaseModel):
 
     # "" = the SRD name and text.
     name: Annotated[str, Field(max_length=120)] = ""
-    text: Annotated[str, Field(max_length=4000)] = ""
+    text: Annotated[str, Field(max_length=8000)] = ""
     # What using it does; None = nothing to click (a passive or a text).
     use: Use | None = None
     # Resource (class rules key: "rage", "focus_points") one use spends.

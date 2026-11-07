@@ -940,6 +940,14 @@ export interface DefEntry {
   edited: boolean
   homebrew: boolean
   visible: boolean
+  /** What it does, in readable sentences (`depth` indents what a line contains). */
+  preview: PreviewLine[]
+}
+
+/** A line of a definition's readable summary. */
+export interface PreviewLine {
+  t: string
+  d: number
 }
 
 /** A validation error of a definition: where (field path) and what. */
@@ -968,6 +976,8 @@ export interface JsonSchema {
   maximum?: number
   maxLength?: number
   maxItems?: number
+  /** Labels of the `enum` values (or of `const`), in the reader's language. */
+  'x-labels'?: string[]
 }
 
 /** What the creation wizard chose (mirror of BuildInput in backend/app/game/protocol.py). */
@@ -1495,7 +1505,7 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'defs.schemas'; rid?: string; schemas: Record<DefKind, JsonSchema> }
   | { type: 'defs.list'; rid?: string; kind: DefKind; items: DefRow[]; total: number }
   | ({ type: 'defs.entry'; rid?: string } & DefEntry)
-  | { type: 'defs.checked'; rid?: string; errors: DefError[]; data?: Record<string, unknown> }
+  | { type: 'defs.checked'; rid?: string; errors: DefError[]; data?: Record<string, unknown>; preview: PreviewLine[] }
   /** The message needs a target token, or answers to roll queries, before it can go out. */
   | { type: 'chat.needs'; rid?: string; target: boolean; queries: Query[] }
 )
