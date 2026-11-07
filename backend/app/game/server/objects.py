@@ -113,6 +113,7 @@ class ObjectsMixin(ServerBase):
         await self._after_token_change(changes)
         await self._track_movement(changes, msg.via)
         self._opportunity_attacks(changes, msg.via)
+        await self._zone_moves(changes, msg.via)
 
     def _publish_objects(
         self, changed: list[MapObject], removed: list[MapObject], old_pages: dict[str, str]

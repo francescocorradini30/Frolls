@@ -334,6 +334,7 @@ class FlowMixin(ServerBase):
                     break
                 rotated = rotated[1:] + rotated[:1]
                 new_round = new_round or rotated[0]["id"] == head
+        old_round = round_
         if new_round and round_ >= 1:
             round_ += 1
             if self.option_or("initiative_reroll", False):
@@ -345,7 +346,7 @@ class FlowMixin(ServerBase):
             "turn.next", f'ended the turn of "{ended[0]["name"]}"', rotated, round_
         )
         for e in ended:
-            await self._on_turn_end(e)
+            await self._on_turn_end(e, f"{old_round}:{ended[0]['id']}")
         await self._turn_divider()
         for e in self._active_entries():
             await self._on_turn_start(e)

@@ -19,6 +19,7 @@ from app.rules5e.data import (
 )
 from app.rules5e.effects import Effect, EffectDef, LevelTable, instantiate, preset, values_of
 from app.rules5e.modifiers import AttackTag, Filter
+from app.rules5e.zones import ZoneDef
 
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 Score = Annotated[int, Field(ge=1, le=30)]
@@ -230,6 +231,9 @@ class SpellDef(BaseModel):
     # used to cast it stays spent and its slot comes back).
     on: Literal["", "hit", "hit_by", "damaged", "cast_near"] = ""
     on_attack: Filter | None = None
+    # The spell stays on the map in its area (Spirit Guardians, Moonbeam, Web): creatures
+    # there are affected again when they enter it, start or end a turn in it.
+    zone: ZoneDef | None = None
 
     @model_validator(mode="before")
     @classmethod

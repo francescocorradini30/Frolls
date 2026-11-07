@@ -18,6 +18,7 @@ from app.game.server.session import SessionMixin
 from app.game.server.shapes import ShapesMixin
 from app.game.server.sheets import SheetsMixin
 from app.game.server.world import WorldMixin
+from app.game.server.zones import ZonesMixin
 
 
 class GameServer(
@@ -26,6 +27,7 @@ class GameServer(
     PowersMixin,
     ReactionsMixin,
     ShapesMixin,
+    ZonesMixin,
     ChecksMixin,
     FlowMixin,
     SessionMixin,

@@ -349,6 +349,30 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
   `isCountered` honour it unless it is undone). Client: Disengage text in the prompt tray;
   pending saves of a countered card no longer show. e2e: the Ready step re-centres the view
   (the camera follows the turn), the area spell waits for the goblins' damage.
+- **Stage 8a (v0.10.1)**: zones. `SpellDef.zone` = `ZoneDef` (`rules5e/zones.py`): `when`
+  (cast / enter / turn_start / turn_end), `follows` (the area moves with the caster),
+  `affects` (all / others / enemies), `once_per_turn`, `leave_ends`. Cast (`_cast`), a zone
+  spell makes the caster's effect with a `Zone` (`_new_zone` in the new mixin
+  `server/zones.py`: the area, where it was aimed, save + DC, damage parts with the caster's
+  bonuses, the made effects, `spell` info, the player's colour, `hit` marks), ending with
+  the spell's duration (`zones5e.rounds_of`) or its concentration, undone with the cast.
+  Only with "cast" are the creatures in it affected at once (filtered by `affects`); the
+  others get "no creature affected yet". Hooks: `_zone_turn` in `_on_turn_start` /
+  `_on_turn_end` (the ended turn's key is passed from `_next_turn`, since the order has
+  already moved on); `_zone_moves` after every `obj.update` (`zones5e.samples` along the
+  path and waypoints every half cell, `entered`: outside first, inside later; a following
+  zone whose caster moves checks every other token against the moving area). `_zone_hit` =
+  one card per creature (its own event, card undo), the spell's save rows (`_save_rows`,
+  players roll their own) or damage + effects, `Capture.spell`/`dealer` set, the creature
+  marked with the turn key. `leave_ends`: the effects made get `Effect.zone_of`, dropped
+  when the creature is out of the area after a move (Web: Restrained while in the webs).
+  SRD data (`SPELL_FIXES`, spells.json patched in place): Spirit Guardians (follows,
+  enemies), Moonbeam (5-ft cylinder), Flaming Sphere (end of turn within 5 ft), Web
+  (Restrained, enter / turn start, bogus damage removed), Black Tentacles, Cloudkill,
+  Insect Plague, Incendiary Cloud. Editor labels/help/values and summary lines with
+  Italian. Client: `Effect.zone`/`zone_of`, `SheetSpell.zone` in protocol.ts; `Engine`
+  draws the zones (container `zones` between the grid and the tokens) from the tokens'
+  effects, following ones redrawn when their caster's view moves (dragging too).
 
 ## Stages
 
@@ -362,14 +386,20 @@ correctly, while every mechanic stays **data**, editable by the GM and usable fo
 | 5 | Class features II ✅ (5a Paladin, Ranger ✅; 5b Warlock, Cleric, Wizard ✅; 5c Sorcerer, Bard ✅; 5d Druid ✅) | Paladin (Divine Smite, Lay on Hands, Aura of Protection), Ranger (Hunter's Mark), Cleric (Channel Divinity), Warlock (Hex, invocations), Sorcerer (Metamagic), Wizard (Arcane Recovery), Bard (Inspiration), Druid (Wild Shape, simplified). |
 | 6 | GM editor ✅ (6a editor; 6b summary and help; 6c features to characters, conditions) | Edit/clone/create spells, features, effects (homebrew overrides per game) with every field; preview. |
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
-| 8 | Zones | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
+| 8 | Zones (8a zones ✅; 8b moving zones, terrain) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 8 (zones)
+## Next: stage 8b (zones II)
 
-Stage 7 done (see Done). Stage 8: persistent areas (Spirit Guardians, Moonbeam, Cloud of
-Daggers, Web…) as map objects tied to an effect: triggers on entering and at the start or
-end of a turn inside, areas that follow the caster, every creature in the area as a target,
-the zone gone when the effect or concentration ends. Plan in detail when the owner says go.
+Stage 8a done (see Done): zones live on the caster's effect, not as map objects, so undo,
+concentration and durations need nothing new. 8b: moving a zone (Moonbeam, Flaming Sphere
+with a Bonus Action, Cloudkill and Incendiary Cloud drifting 10 ft at the start of the
+caster's turn): message to move it (drag on the map by its caster's controller), "enter"
+for the creatures it reaches; effects while inside (`ZoneDef.inside`: modifiers for the
+creatures in it, Spirit Guardians' halved Speed, Darkness, Silence, Fog Cloud as display
+zones); damage per 5 ft moved inside (Spike Growth); "until the end of its turn" effects
+on the bearer (Stinking Cloud: Poisoned and no actions); Grease and Sleet Storm (Prone as
+a status, Sleet Storm breaking concentration); the caster designating the unaffected
+creatures (Spirit Guardians) instead of "enemies".

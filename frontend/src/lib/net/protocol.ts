@@ -482,6 +482,28 @@ export interface Area {
   width_ft?: number | null
 }
 
+/** Mirror of ZoneDef in backend/app/rules5e/zones.py: a spell that stays on the map. */
+export interface ZoneDef {
+  when: ('cast' | 'enter' | 'turn_start' | 'turn_end')[]
+  /** The area moves with the caster (emanations). */
+  follows: boolean
+  affects: 'all' | 'others' | 'enemies'
+  once_per_turn: boolean
+  /** Its effects end when a creature leaves the area (Web). */
+  leave_ends: boolean
+}
+
+/** Mirror of Zone: a zone cast, on an effect of its caster; drawn from the caster's token. */
+export interface Zone extends ZoneDef, Area {
+  name: string
+  page_id: string
+  /** Where it was placed (ignored when it follows the caster). */
+  x: number
+  y: number
+  dir: number
+  color: string
+}
+
 export interface SheetSpell {
   id: string
   name: string
@@ -516,6 +538,8 @@ export interface SheetSpell {
   /** "hit": cast right after a hit, from the combat card (smites); the others are reactions
    *  offered on cards ("cast_near": Counterspell). */
   on?: '' | 'hit' | 'hit_by' | 'damaged' | 'cast_near'
+  /** It stays on the map in its area (Spirit Guardians, Moonbeam). */
+  zone?: ZoneDef | null
   ref?: string
   always_prepared?: boolean
   /** Where it comes from (class, lineage, feat key); "" = added by hand. */
@@ -653,6 +677,10 @@ export interface Effect {
   duration: string
   modifiers: Modifier[]
   triggers: Trigger[]
+  /** A spell that stays on the map, as long as this effect on its caster. */
+  zone?: Zone | null
+  /** Given by that zone (its effect id): ends when the bearer leaves the area. */
+  zone_of?: string | null
 }
 
 export interface SheetResource {

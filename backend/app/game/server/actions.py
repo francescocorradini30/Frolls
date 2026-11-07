@@ -2010,8 +2010,19 @@ class ActionsMixin(ServerBase):
             parts += [(formula, type_) for formula, type_, _, _ in extra]
             card["reasons"] = [*card.get("reasons", []), *(why for _, _, why, _ in extra)]
             potent = mods5e.potent(mods, mods5e.Roll("damage", **info))
+        zone = None
+        if spell.zone is not None and spell.area is not None and caster is not None:
+            # It stays on the map: those in it now are affected only if it says so.
+            zone = self._new_zone(caster, spell, msg, dc, parts, made, info)
+            assert zone.zone is not None
+            if "cast" in spell.zone.when:
+                targets = [t for t in targets if self._zone_affects(caster, zone.zone, t)]
+            else:
+                targets = []
 
-        if spell.attack:
+        if zone is not None and not targets:
+            card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
+        elif spell.attack:
             await self._spell_attacks(
                 card, inline, caster, sheet, spell, damage, targets, msg, made, meta
             )
@@ -2127,6 +2138,9 @@ class ActionsMixin(ServerBase):
             if meta and meta.duration_mult > 1:
                 made = _longer(made, meta.duration_mult)
             await self._give_effects(card, made, [caster], caster)
+        if zone is not None and caster is not None:
+            await self._place_zone(caster, zone, targets)
+            card["notes"] = [*card.get("notes", []), L("{name} stays on the map", name=spell.name)]
         if spell.duration:
             card["duration"] = (
                 L("{duration} (concentration)", duration=L(spell.duration))

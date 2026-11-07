@@ -112,6 +112,7 @@ class CombatMixin(ServerBase):
         if obj is not None:
             await self._npc_turn_start(obj)
             await self._lapse_ready(obj)
+            await self._zone_turn(obj, "turn_start")
         pc = self._linked_pc(obj) if obj else None
         if pc is None or pc.sheet is None:
             return
@@ -129,11 +130,15 @@ class CombatMixin(ServerBase):
                 owner, pc.name, "", {"main": None, "inline": [], "template": template}
             )
 
-    async def _on_turn_end(self, entry: dict[str, Any]) -> None:
-        """End of a combatant's turn: effects timed on it end, repeated saves; what it did
-        since its last turn starts again from nothing."""
+    async def _on_turn_end(self, entry: dict[str, Any], turn: str | None = None) -> None:
+        """End of a combatant's turn: effects timed on it end, repeated saves, zones it ends
+        its turn in; what it did since its last turn starts again from nothing. `turn`: the
+        turn that ends ("round:entry")."""
         await self._tick_effects(entry, "end")
         assert self.game is not None
+        obj = self.objects.get(entry.get("object_id") or "")
+        if obj is not None:
+            await self._zone_turn(obj, "turn_end", turn)
         order = [dict(e) for e in self.game.turn_order]
         mine = next((e for e in order if e.get("id") == entry.get("id")), None)
         if mine and mine.get("did"):

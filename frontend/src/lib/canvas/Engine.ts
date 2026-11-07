@@ -1,5 +1,5 @@
 import { Application, Container, CullerPlugin, extensions, Graphics, RenderTexture, Sprite, Text } from 'pixi.js'
-import type { Layer, MapObject, ObjectPatch, Page, PreviewItem, Segment } from '../net/protocol'
+import type { Effect, Layer, MapObject, ObjectPatch, Page, PreviewItem, Segment } from '../net/protocol'
 import type { GameStore, Ping, RemoteMeasure, Targeting, Tool } from '../state/game.svelte'
 import { canvasColors } from '../theme'
 import { uid } from '../util/ids'
@@ -102,6 +102,10 @@ export class Engine {
   private targetCursor: Point | null = null
   private targetHover: string | null = null
   private readonly flashes = new Container({ label: 'flashes' })
+  /** Spells that stay on the map, drawn from their casters' effects, under the tokens. */
+  private readonly zones = new Container({ label: 'zones' })
+  /** Casters of zones that follow them, and where they were when last drawn. */
+  private zoneFollowers: { id: string; x: number; y: number }[] = []
   private readonly fogSprite = new Sprite()
   private fogTexture: RenderTexture | null = null
   private readonly views = new Map<string, ObjectView>()
@@ -148,7 +152,7 @@ export class Engine {
       this.layers.set(layer, c)
       this.world.addChild(c)
       // Grid lines go right above the map layer: over the maps, under the tokens.
-      if (layer === 'map') this.world.addChild(this.grid)
+      if (layer === 'map') this.world.addChild(this.grid, this.zones)
     }
     this.overlayLabel.anchor.set(0.5, 1.2)
     // Fog above every layer, below rulers, pings and what I'm drawing.
@@ -194,6 +198,10 @@ export class Engine {
       }),
       s.on('flash', (f) => this.showFlash(f.shape, f.color)),
     )
+    // A zone following its caster moves with the token, while it is dragged too.
+    this.app.ticker.add(() => {
+      if (this.zoneFollowers.some((f) => { const r = this.views.get(f.id)?.root; return r && (r.x !== f.x || r.y !== f.y) })) this.drawZones()
+    })
     if (s.page) this.loadPage(s.page, [...s.objects.values()])
   }
 
@@ -276,6 +284,7 @@ export class Engine {
     this.drawPage(page)
     for (const o of objects) this.upsertOne(o)
     this.refreshTurn()
+    this.drawZones()
     if (!samePage) {
       for (const r of this.remoteRulers.values()) r.root.destroy({ children: true })
       this.remoteRulers.clear()
@@ -333,6 +342,7 @@ export class Engine {
     for (const o of objs) this.upsertOne(o)
     this.refreshSelection()
     this.refreshTurn()
+    this.drawZones()
   }
 
   private upsertOne(o: MapObject): void {
@@ -362,6 +372,35 @@ export class Engine {
     for (const id of ids) {
       this.views.get(id)?.destroy()
       this.views.delete(id)
+    }
+    this.drawZones()
+  }
+
+  /** Every zone on the page: its area where it was placed, or around its caster. */
+  private drawZones(): void {
+    for (const c of this.zones.removeChildren()) c.destroy({ children: true })
+    this.zoneFollowers = []
+    const page = this.page
+    if (!page) return
+    for (const v of this.views.values()) {
+      const effects = v.obj.props.effects as Effect[] | undefined
+      for (const e of effects ?? []) {
+        const z = e.zone
+        if (!z || z.page_id !== page.id) continue
+        const { x, y } = v.root
+        const box = { x, y, width: v.obj.width, height: v.obj.height }
+        if (z.follows) this.zoneFollowers.push({ id: v.obj.id, x, y })
+        const shape = place(z, z.follows ? { x, y } : { x: z.x, y: z.y }, z.dir, box, page.grid_size)
+        const color = z.color || canvasColors.template
+        const g = traceArea(new Graphics(), shape).fill({ color, alpha: 0.16 }).stroke({ color, width: 2 / this.zoom, alpha: 0.75 })
+        const label = new Text({ text: z.name, style: { ...LABEL_STYLE, fontSize: 12 } })
+        label.anchor.set(0.5)
+        label.alpha = 0.8
+        label.position.set(shape.x, shape.kind === 'circle' || shape.kind === 'square' ? shape.y - shape.size + 12 : shape.y)
+        const root = new Container({ label: `zone:${e.id}` })
+        root.addChild(g, label)
+        this.zones.addChild(root)
+      }
     }
   }
 

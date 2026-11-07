@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.rules5e import defs
 from app.rules5e import modifiers as mods5e
 from app.rules5e.modifiers import Modifier, Roll, Trigger
+from app.rules5e.zones import Zone
 
 RollKind = mods5e.RollKind
 Name = Annotated[str, Field(min_length=1, max_length=30)]
@@ -65,6 +66,12 @@ class Effect(BaseModel):
     aura: Aura | None = None
     # The bearer's shape (Wild Shape): when it ends, the bearer is back in its own form.
     form: bool = False
+    # A spell that stays on the map (Spirit Guardians): its area lasts as long as this
+    # effect on the caster.
+    zone: Zone | None = None
+    # Given by a zone (the id of the caster's zone effect) that ends it when the bearer
+    # leaves the area (Web).
+    zone_of: Annotated[str, Field(max_length=36)] | None = None
 
     @model_validator(mode="before")
     @classmethod

@@ -122,6 +122,37 @@ SPELL_FIXES: dict[str, dict] = {
             "modifiers": [{"kind": "damage_dice", "dice": "1d4", "types": ["radiant"],
                            "filter": {"rolls": ["attack"], "attacks": ["weapon"]}}]}}],
     },
+    # Zones: spells that stay on the map and affect who enters them or starts or ends a turn
+    # there (once per turn).
+    "Spirit Guardians": {
+        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "enemies"},
+    },
+    "Moonbeam": {
+        "area": {"shape": "cylinder", "size_ft": 5},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+    },
+    "Flaming Sphere": {
+        # The 5-foot sphere burns whoever ends a turn within 5 feet of it.
+        "area": {"shape": "sphere", "size_ft": 5},
+        "zone": {"when": ["turn_end"], "affects": "all"},
+    },
+    "Web": {
+        "damage": "", "damage_type": "", "half_on_save": False,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Web", "duration": "1 hour", "concentration": True,
+            "modifiers": [{"kind": "condition", "types": ["restrained"]}]}}],
+        "zone": {"when": ["enter", "turn_start"], "affects": "all", "leave_ends": True},
+    },
+    "Black Tentacles": {
+        "area": {"shape": "cube", "size_ft": 20}, "half_on_save": False,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Black Tentacles", "duration": "1 minute", "concentration": True,
+            "modifiers": [{"kind": "condition", "types": ["restrained"]}]}}],
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+    },
+    "Cloudkill": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
+    "Insect Plague": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
+    "Incendiary Cloud": {"zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"}},
 }  # fmt: skip
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 TARGET = r"(?:creatures?|targets?|humanoids?|beasts?|allies|ally|rays?|darts?|beams?)"

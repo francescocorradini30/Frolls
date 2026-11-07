@@ -1534,6 +1534,42 @@ await gm.waitForFunction(() => ['cn-g1', 'cn-g2'].every((id) => window.__store.o
 check('the cone hurts the tokens in it, not the others', await gm.evaluate(() => ['cn-g1', 'cn-g2'].every((id) => window.__store.objects.get(id)?.props.bar1?.value < 80) && ['cn-side', 'cn-back'].every((id) => (window.__store.objects.get(id)?.props.bar1?.value ?? 80) === 80)))
 await gm.evaluate(() => window.__store.deleteObjects(['cn-m', 'cn-g1', 'cn-g2', 'cn-side', 'cn-back']))
 
+// 57c. Zone: a Spirit Guardians-like emanation stays on the map around its caster (both
+// players see it); a goblin walking in takes its damage; the zone goes with concentration.
+await gm.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'char.create', id: 'zn-cleric', character: { name: 'Warden', sheet: { kind: 'pc', level: 5, abilities: { str: 10, dex: 10, con: 12, int: 10, wis: 16, cha: 10 }, hp: { current: 30, max: 30, temp: 0 },
+    spellcasting: { ability: 'wis', slots: { 3: { max: 2, used: 0 } } },
+    spells: [{ id: 'guard', name: 'Guardians', level: 3, concentration: true, save: 'wis', damage: '3d8', damage_type: 'radiant', duration: '10 minutes', range_ft: 0,
+      area: { shape: 'emanation', size_ft: 10 }, zone: { when: ['enter', 'turn_end'], follows: true, affects: 'enemies' } }] } } })
+})
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'zn-cleric'), null, { timeout: 3000 })
+await gm.evaluate(() => {
+  const s = window.__store
+  const t = (id, x, y, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([
+    t('zn-c', 1295, 1925, { name: 'Warden', represents: 'zn-cleric' }),
+    t('zn-g', 1855, 1925, { name: 'Zone Goblin', represents: 'ar-gob' }),
+  ])
+  s.setSelection(['zn-c'])
+  window.__engine.centerOn(1500, 1925)
+})
+await gm.waitForFunction(() => window.__store.objects.has('zn-g'), null, { timeout: 3000 })
+await gm.locator('.bar .slot').first().waitFor({ timeout: 3000 }).catch(() => {})
+await gm.keyboard.press('1')
+await gm.waitForFunction(() => !!window.__store.targeting, null, { timeout: 3000 }).catch(() => {})
+await gm.keyboard.press('Enter')
+const zoneUp = (page) => page.waitForFunction(() => window.__engine.zones.children.length === 1, null, { timeout: 4000 }).then(() => true, () => false)
+check('a zone spell stays on the map around its caster, for the GM…', await zoneUp(gm))
+check('…and for the player', await zoneUp(pl))
+await gm.evaluate(() => window.__store.updateObjects([{ id: 'zn-g', x: 1435, y: 1925 }]))
+const zoneHurt = await gm.waitForFunction(() => window.__store.objects.get('zn-g')?.props.bar1?.value < 80 && window.__store.chat.some((m) => m.roll?.card?.notes?.some((n) => n.includes('enters Guardians'))), null, { timeout: 4000 }).then(() => true, () => false)
+check('a goblin walking into the zone makes its save and takes the damage', zoneHurt)
+await gm.screenshot({ path: `${OUT}/gm-zone.png` })
+await gm.evaluate(() => window.__store.endConcentration('zn-c'))
+check('the zone goes when its concentration ends', await gm.waitForFunction(() => window.__engine.zones.children.length === 0, null, { timeout: 4000 }).then(() => true, () => false))
+await gm.evaluate(() => window.__store.deleteObjects(['zn-c', 'zn-g']))
+
 
 // 58. Combat flow: the GM ends the old fight and starts a new one with two tokens; the
 // player rolls initiative from the prompt; Begin shows the ribbon; End combat clears it.

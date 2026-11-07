@@ -414,6 +414,17 @@ def spell(s: SpellDef) -> Lines:
         m.kind == "ward" for a in s.effects if a.to == "self" for m in a.effect.modifiers
     ):
         add(L("Also a reaction when a spell it stops damages the caster"))
+    if s.zone:
+        z = s.zone
+        when = _list([_value("when", w) for w in z.when])
+        add(L("Stays on the map; creatures are affected: {when}", when=when))
+        add(L("Affects: {who}", who=_value("affects", z.affects)), 1)
+        if z.follows:
+            add(L("The area moves with the caster"), 1)
+        if z.once_per_turn:
+            add(L("At most once per turn for each creature"), 1)
+        if z.leave_ends:
+            add(L("Its effects end when a creature leaves the area"), 1)
     if s.attack:
         add(L("Spell attack roll"))
     if s.save:

@@ -364,4 +364,10 @@ IT_GAME: dict[str, str] = {
     "{spell}: no damage": "{spell}: nessun danno",
     "{source}: no damage": "{source}: nessun danno",
     "{name} uses Legendary Resistance: the spell goes on": "{name} usa la Resistenza leggendaria: l'incantesimo resta",
+    "no creature affected yet": "ancora nessuna creatura colpita",
+    "{name} stays on the map": "{name} resta sulla mappa",
+    "{name} starts its turn in {zone}": "{name} inizia il turno in {zone}",
+    "{name} ends its turn in {zone}": "{name} finisce il turno in {zone}",
+    "{zone} reaches {name}": "{zone} raggiunge {name}",
+    "{name} enters {zone}": "{name} entra in {zone}",
 }
