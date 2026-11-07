@@ -31,6 +31,8 @@
   const sheets = $derived(store.characters.filter((c) => c.sheet && store.canEditCharacter(c)))
 
   const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑', condition: '🩹' } as const
+  // How much Frolls resolves of a spell (spell audit).
+  const AUTO = { full: '●', partial: '◐', manual: '○', narrative: '¶' } as const
 
   function choose(k: CompendiumKind | 'homebrew') {
     kind = k
@@ -78,6 +80,10 @@
         {@const sp = entry.spell}
         <p class="muted">{sp.level === 0 ? t('s5.cantrip') : t('play.level', { n: sp.level })} · {entry.school}{sp.concentration ? ` · ${t('s5.concentration')}` : ''}{sp.ritual ? ` · ${t('s5.ritual')}` : ''}</p>
         {#if entry.classes?.length}<p class="muted small">{entry.classes.join(', ')}</p>{/if}
+        {#if sp.automation}
+          <p class="small"><span class="auto {sp.automation}">{AUTO[sp.automation]}</span> {t(`comp.auto.${sp.automation}`)}</p>
+          {#if sp.by_hand}<p class="small hand">✋ {t('card.byHand', { text: sp.by_hand })}</p>{/if}
+        {/if}
         {#if store.isGm}<button class="link" onclick={() => store.editRules('spell', entry.key)}>{t('ed.editForGame')}</button>{/if}
         <p class="text">{sp.description}</p>
         {#if sheets.length}
@@ -115,7 +121,7 @@
           <button class="result" draggable={kind === 'monster' && store.isGm} ondragstart={(e) => drag(e, item.key)}
             onclick={() => kind !== 'homebrew' && store.openCompendium(kind, item.key)}
             title={kind === 'monster' && store.isGm ? t('comp.openDrag') : t('journal.open')}>
-            <span class="name">{#if item.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{item.name}</span>
+            <span class="name">{#if item.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{item.name}{#if item.automation}<span class="auto {item.automation}" title={t(`comp.auto.${item.automation}`)}>{AUTO[item.automation]}</span>{/if}</span>
             <small class="muted">{kind === 'monster' ? `${t('enc.cr', { cr: item.cr ?? '' })} · ${item.type}` : item.level === 0 ? t('s5.cantrip') : t('play.level', { n: item.level ?? 0 })}</small>
           </button>
         </li>
@@ -155,6 +161,23 @@
 </div>
 
 <style>
+  .auto {
+    margin-left: 6px;
+    font-size: 0.75rem;
+  }
+  .auto.full {
+    color: var(--success);
+  }
+  .auto.partial {
+    color: var(--connecting);
+  }
+  .auto.manual,
+  .auto.narrative {
+    color: var(--text-muted);
+  }
+  .hand {
+    color: var(--connecting);
+  }
   .compendium {
     display: flex;
     flex-direction: column;

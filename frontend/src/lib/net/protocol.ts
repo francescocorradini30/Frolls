@@ -287,6 +287,8 @@ export interface CombatCard {
   rows: CardRow[]
   reasons?: string[]
   warnings?: string[]
+  /** What the GM resolves by hand (spell audit: partial and manual spells). */
+  by_hand?: string
   notes?: string[]
   text?: string
   duration?: string
@@ -548,7 +550,7 @@ export interface SheetSpell {
   targets?: number
   upcast_targets?: number
   cantrip_scaling?: 'dice' | 'targets' | 'none'
-  heal?: '' | 'healing' | 'temp'
+  heal?: '' | 'healing' | 'temp' | 'stable'
   add_modifier?: boolean
   casting_time?: 'action' | 'bonus' | 'reaction' | 'long'
   /** Feet; 0 = self, 5 = touch. */
@@ -560,6 +562,12 @@ export interface SheetSpell {
   on?: '' | 'hit' | 'hit_by' | 'damaged' | 'cast_near'
   /** It stays on the map in its area (Spirit Guardians, Moonbeam). */
   zone?: ZoneDef | null
+  /** The caster picks the damage type among these (Sorcerous Burst). */
+  damage_choice?: string[]
+  /** How much Frolls resolves (spell audit); "" = not audited. */
+  automation?: '' | 'full' | 'partial' | 'manual' | 'narrative'
+  /** What the GM resolves by hand. */
+  by_hand?: string
   ref?: string
   always_prepared?: boolean
   /** Where it comes from (class, lineage, feat key); "" = added by hand. */
@@ -676,7 +684,7 @@ export interface EffectDef {
   triggers: Trigger[]
   vars: Record<string, LevelTable>
   /** The creator picks an ability (Hex) or a damage type (Fiendish Resilience). */
-  choose?: { kind: 'ability' | 'damage_type'; options: string[] } | null
+  choose?: { kind: 'ability' | 'damage_type' | 'skill'; options: string[] } | null
 }
 
 /** Mirror of LevelTable in backend/app/rules5e/effects.py. */
@@ -1160,6 +1168,8 @@ export interface CompendiumItem {
   size?: string
   level?: number
   school?: string
+  /** Spells: how much Frolls resolves (spell audit). */
+  automation?: SheetSpell['automation']
   /** Items. */
   kind?: SheetItem['kind']
   rarity?: string | null

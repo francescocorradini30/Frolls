@@ -86,8 +86,16 @@ ModKind = Literal[
     # instead, unless the damage is of one of `types` ("critical": a critical hit)
     # (Undead Fortitude).
     "undying",
+    # Damage of `types` (none = any) taken by the bearer is reduced by value + dice, before
+    # resistances (Resistance: 1d4 of the chosen type, once per turn with `once`).
+    "reduce",
 ]
-CANT =("actions", "bonus_actions", "reactions", "concentrate", "attack", "cast")
+# "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
+# attacks (Shocking Grasp).
+CANT = (
+    "actions", "bonus_actions", "reactions", "concentrate", "attack", "cast", "heal",
+    "opportunity",
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -190,8 +198,12 @@ class Modifier(BaseModel):
     against: bool = False
     # In a definition: the value comes from the variable of that name (Rage damage by level).
     scale: Name = ""
-    # Damage parts: only once per turn (Sneak Attack), counted by the source's name.
+    # Damage parts and reductions: only once per turn (Sneak Attack, Resistance), counted by
+    # the source's name.
     once: Literal["", "turn"] = ""
+    # The first roll it changes ends its effect (Vicious Mockery: the next attack roll; with
+    # `against`, Guiding Bolt: the next attack roll against the bearer).
+    spent: bool = False
     # Healing: + this much per level of the spell slot.
     per_slot: Annotated[int, Field(ge=0, le=10)] = 0
     # In a definition with `choose`: the creator's choice fills the filter's abilities or

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.i18n import L, Msg, damage_name, join, status_name
+from app.i18n import L, Msg, damage_name, join, skill_name, status_name
 from app.rules5e import editor_docs
 from app.rules5e.conditions import ConditionDef
 from app.rules5e.data import ABILITY_NAMES
@@ -26,6 +26,8 @@ CANT = {
     "concentrate": L("concentrate"),
     "attack": L("attack"),
     "cast": L("cast spells"),
+    "heal": L("regain hit points"),
+    "opportunity": L("make Opportunity Attacks"),
 }
 # Names inside a sentence (lower case where the language wants it).
 ROLLS = {
@@ -135,8 +137,8 @@ def _amount(m: Modifier) -> str:
     return _signed(m.value)
 
 
-def modifier(m: Modifier) -> Msg:
-    """One modifier as a sentence."""
+def modifier(m: Modifier, chosen: str = "ability") -> Msg:
+    """One modifier as a sentence; `chosen`: what the creator picks for `chosen` (Choose.kind)."""
     f = m.filter
     rolls = _rolls(f)
     value = _amount(m)
@@ -234,6 +236,14 @@ def modifier(m: Modifier) -> Msg:
         text = L("{value} to the spell save DC", value=value)
     elif k == "ward":
         text = L("No damage from these rolls")
+    elif k == "reduce":
+        amount = " + ".join(x for x in (m.dice, str(m.value) if m.value else "") if x) or "0"
+        if m.chosen:
+            text = L("Damage of the chosen type taken is reduced by {amount}", amount=amount)
+        elif m.types:
+            text = L("{types} damage taken is reduced by {amount}", types=types, amount=amount)
+        else:
+            text = L("Damage taken is reduced by {amount}", amount=amount)
     elif k == "undying":
         ability = _ability(f.abilities[0] if f.abilities else "con")
         text = L(
@@ -248,10 +258,12 @@ def modifier(m: Modifier) -> Msg:
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
     if m.chosen and not m.types and k not in ("resist", "immune", "vulnerable", "damage_bonus",
-                                              "damage_dice"):  # fmt: skip
-        extra.append(L("the chosen ability"))
+                                              "damage_dice", "reduce"):  # fmt: skip
+        extra.append(L("the chosen skill") if chosen == "skill" else L("the chosen ability"))
     if m.once:
         extra.append(L("once per turn"))
+    if m.spent:
+        extra.append(L("the first roll it changes ends it"))
     if m.scale and m.kind in ("cant", "resist", "immune", "condition_immunity", "condition",
                               "advantage", "disadvantage"):  # fmt: skip
         extra.append(L("while {name} isn't 0", name=m.scale))
@@ -352,13 +364,19 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     if d.concentration:
         add(L("Concentration"))
     for m in d.modifiers:
-        add(modifier(m))
+        add(modifier(m, d.choose.kind if d.choose else "ability"))
     for t in d.triggers:
         add(trigger(t))
     if d.choose:
         ability = d.choose.kind == "ability"
-        options = _list([_ability(o) if ability else damage_name(o) for o in d.choose.options])
-        if ability:
+        options = _list([
+            _ability(o) if ability else skill_name(o) if d.choose.kind == "skill" else damage_name(o)
+            for o in d.choose.options
+        ])
+        if d.choose.kind == "skill":
+            add(L("The creator picks a skill among {options}", options=options) if d.choose.options
+                else L("The creator picks a skill"))  # fmt: skip
+        elif ability:
             add(L("The creator picks an ability among {options}", options=options) if d.choose.options
                 else L("The creator picks an ability"))  # fmt: skip
         else:

@@ -199,6 +199,7 @@ def summary(kind: Kind, item: dict[str, Any]) -> dict[str, Any]:
         "name": item["name"],
         "level": item["level"],
         "school": item["school"],
+        "automation": (item.get("spell") or {}).get("automation", ""),
     }
 
 

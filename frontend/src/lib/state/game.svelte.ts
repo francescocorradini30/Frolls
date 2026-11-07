@@ -67,7 +67,7 @@ import { GameSocket, type ConnectionStatus } from '../net/socket'
 import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
-import { abilityName, damageType, i18n, t } from '../i18n/index.svelte'
+import { abilityName, damageType, i18n, skillName, SKILLS, t } from '../i18n/index.svelte'
 import { modifiersOf, speed as speedAfter } from '../util/conditions'
 import { covered, place } from '../canvas/areas'
 import { ui } from './ui.svelte'
@@ -1211,6 +1211,18 @@ export class GameStore {
   /** Metamagic for a spell (Sorcerer): undefined when the caster has none that fits or no
    *  points, null if the player cancels. */
   async pickMetamagic(sheet: Sheet | null | undefined, sp: SheetSpell): Promise<{ ids: string[]; retype?: string } | null | undefined> {
+    const meta = await this.pickMetaOptions(sheet, sp)
+    if (meta === null || meta?.retype || !sp.damage_choice?.length) return meta
+    // A spell whose damage type the caster picks (Sorcerous Burst).
+    const kind = await ui.choose(
+      t('store.pickDamageType', { name: sp.name }),
+      sp.damage_choice.map((k) => ({ value: k, label: damageType(k) })),
+    )
+    if (kind === null) return null
+    return { ids: meta?.ids ?? [], retype: kind }
+  }
+
+  private async pickMetaOptions(sheet: Sheet | null | undefined, sp: SheetSpell): Promise<{ ids: string[]; retype?: string } | null | undefined> {
     if (!sheet) return undefined
     const left = (id: string | null | undefined): number => {
       const r = sheet.resources.find((x) => x.id === id)
@@ -1280,10 +1292,12 @@ export class GameStore {
   async pickChoice(effects: EffectApply[] | undefined, label: string): Promise<string | null | undefined> {
     const choose = (effects ?? []).map((a) => a.effect.choose).find((c) => c)
     if (!choose) return undefined
-    const all = choose.kind === 'ability' ? ['str', 'dex', 'con', 'int', 'wis', 'cha'] : DAMAGE_TYPES
+    const all = choose.kind === 'ability' ? ['str', 'dex', 'con', 'int', 'wis', 'cha'] : choose.kind === 'skill' ? SKILLS : DAMAGE_TYPES
     const keys = choose.options.length ? choose.options : all
-    const options = keys.map((k) => ({ value: k, label: choose.kind === 'ability' ? abilityName(k) : damageType(k) }))
-    return ui.choose(t(choose.kind === 'ability' ? 'store.pickAbility' : 'store.pickDamageType', { name: label }), options)
+    const name = (k: string) => (choose.kind === 'ability' ? abilityName(k) : choose.kind === 'skill' ? skillName(k) : damageType(k))
+    const options = keys.map((k) => ({ value: k, label: name(k) }))
+    const ask = { ability: 'store.pickAbility', skill: 'store.pickSkill', damage_type: 'store.pickDamageType' } as const
+    return ui.choose(t(ask[choose.kind], { name: label }), options)
   }
 
   // --- Target mode ---------------------------------------------------------------

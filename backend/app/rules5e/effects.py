@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.rules5e import defs
 from app.rules5e import modifiers as mods5e
+from app.rules5e.data import SKILLS
 from app.rules5e.modifiers import Modifier, Roll, Trigger
 from app.rules5e.zones import Emanation, Zone
 
@@ -197,11 +198,11 @@ class LevelTable(BaseModel):
 
 
 class Choose(BaseModel):
-    """Something the creator picks when making the effect: an ability (Hex) or a damage type
-    (Fiendish Resilience), among `options` (empty = all). It fills the modifiers marked
-    `chosen`."""
+    """Something the creator picks when making the effect: an ability (Hex), a damage type
+    (Fiendish Resilience, Resistance) or a skill (Guidance), among `options` (empty = all).
+    It fills the modifiers marked `chosen`."""
 
-    kind: Literal["ability", "damage_type"]
+    kind: Literal["ability", "damage_type", "skill"]
     options: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=20)] = []
 
 
@@ -213,7 +214,11 @@ DAMAGE_TYPES = (
 
 
 def choice_options(choose: Choose) -> list[str]:
-    return list(choose.options) or list(ABILITIES if choose.kind == "ability" else DAMAGE_TYPES)
+    if choose.options:
+        return list(choose.options)
+    if choose.kind == "skill":
+        return list(SKILLS)
+    return list(ABILITIES if choose.kind == "ability" else DAMAGE_TYPES)
 
 
 class EffectDef(BaseModel):
@@ -284,7 +289,8 @@ def instantiate(
     if defn.choose is not None:
         options = choice_options(defn.choose)
         choice = choice if choice in options else options[0]
-        name = f"{name} ({choice.upper() if defn.choose.kind == 'ability' else choice})"
+        label = {"ability": choice.upper(), "skill": choice.replace("_", " ").title()}
+        name = f"{name} ({label.get(defn.choose.kind, choice)})"
     bearer = defn.ends_on == "bearer"
     ending = (
         Ending(when=defn.when, of=source or "", rounds=defn.rounds, bearer=bearer)
@@ -303,6 +309,8 @@ def instantiate(
         if m.chosen and defn.choose is not None and choice:
             if defn.choose.kind == "ability":
                 update["filter"] = m.filter.model_copy(update={"abilities": [choice]})
+            elif defn.choose.kind == "skill":
+                update["filter"] = m.filter.model_copy(update={"skills": [choice]})
             else:
                 update["types"] = [choice]
         modifiers.append(m.model_copy(update=update))
@@ -359,8 +367,14 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
     _preset("bless", "Bless", "1 minute", conc=True,
             modifiers=[_dice("1d4", "attack", "save")]),
     _preset("bane", "Bane", "1 minute", conc=True, modifiers=[_dice("-1d4", "attack", "save")]),
-    _preset("guidance", "Guidance", "1 minute", conc=True, modifiers=[_dice("1d4", "check")]),
-    _preset("resistance", "Resistance", "1 minute", conc=True, modifiers=[_dice("1d4", "save")]),
+    _preset("guidance", "Guidance", "1 minute", conc=True, choose={"kind": "skill"},
+            modifiers=[{**_dice("1d4", "check"), "chosen": True}]),
+    # 2024: damage of the chosen type taken is reduced by 1d4, once per turn.
+    _preset("resistance", "Resistance", "1 minute", conc=True,
+            choose={"kind": "damage_type", "options": [
+                "acid", "bludgeoning", "cold", "fire", "lightning", "necrotic", "piercing",
+                "poison", "radiant", "slashing", "thunder"]},
+            modifiers=[{"kind": "reduce", "dice": "1d4", "chosen": True, "once": "turn"}]),
     _preset("shield_of_faith", "Shield of Faith", "10 minutes", 100, conc=True,
             modifiers=[{"kind": "ac_bonus", "value": 2}]),
     _preset("haste", "Haste", "1 minute", conc=True,

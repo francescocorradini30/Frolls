@@ -24,6 +24,7 @@ from srd_characters import (  # noqa: E402
     parse_items,
     parse_species,
 )
+from srd_spells import SPELL_AUDIT  # noqa: E402
 
 from app.rules5e.effects import PRESETS  # noqa: E402
 
@@ -992,6 +993,7 @@ def spell(s: dict) -> dict:
     }
     data |= targets(s, data["area"] is not None)
     data |= SPELL_FIXES.get(s["name"], {})
+    data |= SPELL_AUDIT.get(s["name"], {})
     data["school"] = (s.get("school") or {}).get("name", "")
     return {
         "key": s["key"],

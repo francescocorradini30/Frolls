@@ -556,6 +556,7 @@ class ActionsMixin(ServerBase):
             )
             target = self.objects[target.id]
             result = resolve.attack(self._combatant(actor), attack, self._combatant(target), ctx)
+            await self._use_up(actor, target, result.tags)
             reasons += [r for r in result.reasons if r not in reasons]
             warnings += [w for w in result.warnings if w not in warnings]
             if result.once:
@@ -952,6 +953,8 @@ class ActionsMixin(ServerBase):
                 if threat.id == mover.id or threat.page_id != mover.page_id:
                     continue
                 if not self._active(threat) or "neutral" in (side, self.disposition(threat)):
+                    continue
+                if self._cant(threat, "opportunity"):
                     continue
                 if self.disposition(threat) == side:
                     continue
@@ -2125,6 +2128,10 @@ class ActionsMixin(ServerBase):
             sheet = Sheet.model_validate(character.sheet)
             if meta.retype:
                 spell = spell.model_copy(update={"damage_type": meta.retype})
+        if spell.damage_choice and not (meta and meta.retype):
+            # Sorcerous Burst: the caster picks the type (the first one if none is given).
+            picked = retype if retype in spell.damage_choice else spell.damage_choice[0]
+            spell = spell.model_copy(update={"damage_type": picked})
         if spell.per_day is not None and not free:
             warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
         elif spell.level > 0 and not (ritual and spell.ritual) and not free:
@@ -2243,6 +2250,9 @@ class ActionsMixin(ServerBase):
             await self._save_rows(
                 card, inline, save, parts if not spell.heal else [], targets, meta
             )
+        elif spell.heal == "stable":
+            for t in targets:
+                await self._stabilize(t, card, spell.name)
         elif spell.heal and damage:
             kind = "temp" if spell.heal == "temp" else "healing"
             heal_roll = mods5e.Roll(
@@ -2343,6 +2353,8 @@ class ActionsMixin(ServerBase):
             card["notes"] = [*card.get("notes", []), L("range doubled")]
         if spell.description:
             card["text"] = spell.description
+        if spell.by_hand and spell.automation in ("partial", "manual"):
+            card["by_hand"] = spell.by_hand
         if caster and msg:
             self._flash(caster, msg, spell.area)
         if caster is not None and not card["hidden"]:
@@ -2354,6 +2366,28 @@ class ActionsMixin(ServerBase):
                 card["options"] = options
         speaker = caster.props.get("name") if caster else character.name
         await self._post_card(player, speaker or character.name, card, inline, card["hidden"])
+
+    async def _stabilize(self, target: MapObject, card: dict[str, Any], name: str) -> None:
+        """A creature at 0 hit points that isn't dead becomes Stable (Spare the Dying)."""
+        health, _ = self._health(target)
+        out = damage5e.Outcome(health)
+        if "dead" in health.conditions:
+            out.notes.append(L("the dead cannot be healed"))
+        elif health.current > 0:
+            out.notes.append(L("not at 0 hit points"))
+        else:
+            out.health = damage5e.Health(**{**health.__dict__, "successes": 3, "failures": 0})
+            out.notes.append(L("stable"))
+            await self._write_health(target, out, f'{name} on "{target.props.get("name")}"')
+        row = {
+            "token_id": target.id,
+            "name": target.props.get("name") or "Token",
+            "monster": self._is_monster(target),
+            "outcome": "affected",
+            "notes": out.notes,
+        }
+        self._row_health(target, row)
+        card["rows"].append(row)
 
     async def _spend_slot(
         self, character: Any, spell: Any, slot: int, caster: MapObject | None = None
@@ -2603,6 +2637,7 @@ class ActionsMixin(ServerBase):
             )
             me.sheet = sheet
             result = resolve.attack(me, attack, self._combatant(target), ctx)
+            await self._use_up(caster, target, result.tags)
             reasons += [r for r in result.reasons if r not in reasons]
             warnings += [w for w in result.warnings if w not in warnings]
             row = self._attack_row(target, result, inline)
@@ -2775,6 +2810,7 @@ class ActionsMixin(ServerBase):
             if stops:
                 parts = []
                 row["notes"] = [*row.get("notes", []), L("{source}: no damage", source=stops)]
+        parts = self._reduced(target, parts, row)
         if self.option_or("auto_apply", "auto") != "auto" and not row.get("applying"):
             row["pending_apply"] = {
                 "parts": [list(x) for x in parts],
@@ -2819,6 +2855,51 @@ class ActionsMixin(ServerBase):
         await self._concentration_save(self.objects[target.id], out.taken)
         if was:
             row["conc"] = "kept" if self.objects[target.id].props.get("concentrating") else "lost"
+
+    def _reduced(
+        self, target: MapObject, parts: list[tuple[int, str]], row: dict[str, Any]
+    ) -> list[tuple[int, str]]:
+        """Damage parts after the target's reductions (Resistance: 1d4 off damage of the
+        chosen type, once per turn), noted on the row."""
+        if not parts:
+            return parts
+        out = [[amount, type_] for amount, type_ in parts]
+        spent = self._spent_once(target)
+        used: list[str] = []
+        for name, m in effects5e.sourced(self._modded(target)):
+            if m.kind != "reduce" or m.against or (m.once and (name in spent or name in used)):
+                continue
+            types = {t.lower() for t in m.types}
+            part = next(
+                (x for x in out if x[0] > 0 and (not types or (x[1] or "").lower() in types)),
+                None,
+            )
+            if part is None:
+                continue
+            cut = min(part[0], max(0, m.value + (int(_roll(m.dice)["total"]) if m.dice else 0)))
+            part[0] -= cut
+            row["notes"] = [*row.get("notes", []), L("−{n} damage: {source}", n=cut, source=name)]
+            if m.once:
+                used.append(name)
+        self._mark_once(target, used)
+        return [(amount, type_) for amount, type_ in out]
+
+    async def _use_up(
+        self, attacker: MapObject | None, target: MapObject, tags: list[str]
+    ) -> None:
+        """End the effects whose `spent` modifier this attack roll used: the attacker's
+        (Vicious Mockery's Disadvantage) and the target's against it (Guiding Bolt)."""
+        roll = mods5e.Roll("attack", attack=frozenset(tags))
+        ended: dict[str, list[str]] = {}
+        for obj, against in ((attacker, False), (target, True)):
+            for e in self._effects(obj):
+                if any(
+                    m.spent and m.against == against and m.filter.matches(roll)
+                    for m in e.modifiers
+                ):
+                    ended.setdefault(obj.id, []).append(e.id)  # type: ignore[union-attr]
+        if ended:
+            await self._drop_effects(ended, "effects used up")
 
     def _ward_options(self, target: MapObject) -> list[dict[str, Any]]:
         """Spells with `on` "hit_by" whose effects on the caster stop the damage of the spell

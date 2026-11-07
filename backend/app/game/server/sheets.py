@@ -363,6 +363,7 @@ class SheetsMixin(ServerBase):
             frozenset(sheet["immunities"] if sheet else ()) | mods5e.types_of(mods, "immune"),
             frozenset(sheet["vulnerabilities"] if sheet else ())
             | mods5e.types_of(mods, "vulnerable"),
+            mods5e.cant(mods, "heal") or "",
         )
         pc = self._linked_pc(obj)
         if pc and pc.sheet:

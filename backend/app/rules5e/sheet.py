@@ -226,8 +226,9 @@ class SpellDef(BaseModel):
     # How a cantrip grows at character levels 5, 11 and 17: more dice, or one more target
     # (beams).
     cantrip_scaling: Literal["dice", "targets", "none"] = "dice"
-    # The dice heal (Cure Wounds) or give temporary hit points (False Life) instead of damage.
-    heal: Literal["", "healing", "temp"] = ""
+    # The dice heal (Cure Wounds) or give temporary hit points (False Life) instead of damage;
+    # "stable": a creature at 0 hit points becomes Stable (Spare the Dying).
+    heal: Literal["", "healing", "temp", "stable"] = ""
     # Add the spellcasting modifier to the dice ("2d8 plus your spellcasting ability modifier").
     add_modifier: bool = False
     casting_time: Literal["action", "bonus", "reaction", "long"] = "action"
@@ -248,6 +249,14 @@ class SpellDef(BaseModel):
     # The spell stays on the map in its area (Spirit Guardians, Moonbeam, Web): creatures
     # there are affected again when they enter it, start or end a turn in it.
     zone: ZoneDef | None = None
+    # The caster picks the damage type among these when casting (Sorcerous Burst).
+    damage_choice: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
+    # How much of it Frolls resolves (spell audit, stage 10): "full" all of it, "partial" the
+    # numbers (`by_hand` says what is left), "manual" only the card, "narrative" nothing to
+    # resolve (the text is the effect); "" = not audited.
+    automation: Literal["", "full", "partial", "manual", "narrative"] = ""
+    # What the GM resolves by hand, shown on the spell card.
+    by_hand: Annotated[str, Field(max_length=400)] = ""
 
     @model_validator(mode="before")
     @classmethod

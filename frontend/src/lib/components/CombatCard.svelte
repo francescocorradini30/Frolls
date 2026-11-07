@@ -279,6 +279,7 @@
   {/if}
   {#if card.notes?.length}<div class="sub">{card.notes.join(' · ')}</div>{/if}
   {#if card.warnings?.length}<div class="warn">{card.warnings.join(' · ')}</div>{/if}
+  {#if card.by_hand}<div class="hand" data-testid="by-hand">✋ {t('card.byHand', { text: card.by_hand })}</div>{/if}
   {#if store.isGm && waiting.length && !stale}
     <button class="more" onclick={() => store.rollRest(msg.id)}>{t('card.rollRest', { n: waiting.length })}</button>
   {/if}
@@ -545,6 +546,11 @@
   }
   .warn {
     color: var(--danger);
+  }
+  .hand {
+    padding: 0 10px 4px;
+    font-size: 0.74rem;
+    color: var(--connecting);
   }
   .details {
     border-top: 1px solid var(--border);

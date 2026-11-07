@@ -96,6 +96,11 @@ def damage_name(key: str | None) -> Any:
     return L(key) if key else ""
 
 
+def skill_name(key: str) -> Msg:
+    """A skill id ("sleight_of_hand") in the reader's language."""
+    return L(key.replace("_", " ").title())
+
+
 def status_name(key: str) -> Msg:
     """A condition or status id ("prone") in the reader's language."""
     return L(key.replace("_", " "))

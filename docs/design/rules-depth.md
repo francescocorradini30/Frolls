@@ -495,6 +495,29 @@ time it is computed (tied initiatives without `combat.begin` never started a new
 Left to the GM: Death Burst, Berserk, Loathsome Limbs, Multiple Heads, Gibbering, Mucus
 Cloud, Vile Appearance, Adhesive's disadvantage, sunlight and running water.
 
+Stage 10a (spell audit, cantrips): `SpellDef.automation` ("full" / "partial" / "manual" /
+"narrative"; "" = not audited) and `SpellDef.by_hand` (shown on the spell card, "✋ By
+hand: …", and on the compendium page; badges ● ◐ ○ ¶ in the compendium results, summary
+field `automation`). Audit data in `scripts/srd_spells.py` (`SPELL_AUDIT`, `AUDITED_LEVELS`),
+merged by the importer after `SPELL_FIXES` and applied in place by
+`scripts/apply_spell_audit.py`; `scripts/spell_audit.py` writes `docs/design/spell-audit.md`
+(per level: classification, the editor's summary, what is left). `tests/test_spell_audit.py`:
+every audited spell classified, partial/manual ones say what is left, full/partial ones have
+a check in `CHECKS` (cast at a goblin, expect damage / effects / Stable), the compendium
+equals the audit, and every one of the 339 SRD spells casts without an error (smoke test).
+New blocks: `Choose.kind` "skill" (Guidance; `i18n.skill_name`), modifier `reduce` (value +
+dice off damage of `types` before resistances, `once` "turn": Resistance 2024,
+`_reduced` in `_hurt`), `cant` "heal" (`Defenses.no_heal`, healing refused with a note;
+Chill Touch) and "opportunity" (no prompt: Shocking Grasp), `Modifier.spent` (the first
+attack roll it changes ends its effect, the attacker's or with `against` the target's:
+`_use_up` after every attack roll; Vicious Mockery), `SpellDef.damage_choice` (the client
+asks the type in `pickMetamagic`, sent as `retype`; Sorcerous Burst), `heal` "stable"
+(`_stabilize`: Spare the Dying). Data fixes: Vicious Mockery is a save (not an attack),
+Guidance and Resistance no longer deal their 1d4 as damage, Produce Flame hurls at 60 ft,
+the Guidance and Resistance presets follow the 2024 rules. Cantrips: 13 full, 2 partial
+(Produce Flame, Sorcerous Burst's cap on extra d8s), 2 manual (Shillelagh, True Strike), 10
+narrative.
+
 ## Stages
 
 | # | Stage | Content |
@@ -509,12 +532,28 @@ Cloud, Vile Appearance, Adhesive's disadvantage, sunlight and running water.
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10 (spell audit)
+## Next: stage 10b (level 1 spells)
 
-Stage 9 (monsters) closed. Stage 10: all 339 SRD spells classified (full / partial /
-manual), data filled where the blocks allow it, one test per automated spell; to plan and
-split when the owner gives the go. Possible small follow-up: draw monster auras on the map
-(the client only sees token effects, not sheet passives).
+Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
+per automated spell; split by spell level. 10a (the audit, cantrips) done. Next:
+
+- **10b: level 1** (57 spells): add 1 to `AUDITED_LEVELS`, classify each in
+  `scripts/srd_spells.py`, run `apply_spell_audit.py` and `spell_audit.py`, a check per
+  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: `Modifier.spent` with
+  `against` (Guiding Bolt's next attack), `damage_choice` (Chromatic Orb; its leap left to
+  the GM), Mage Armor (AC 13 + Dex: an `ac_min`-like base AC), Sleep / Color Spray-like
+  conditions on a failed save, Command / Charm Person / Hideous Laughter (conditions with
+  repeat saves), Entangle (zone, Restrained), Sanctuary / Protection from Evil and Good
+  (attack restrictions), Longstrider / Expeditious Retreat / Jump (speed), Ice Knife
+  (attack then a small area save), Thunderwave (push left to the GM), Find Familiar and
+  Unseen Servant manual.
+- **10c: level 2**, **10d: level 3**, **10e: levels 4–5**, **10f: levels 6–9** (each:
+  classify, fill data, new blocks where several spells share one, a check per automated
+  spell). Summons, Polymorph and teleports stay "manual" until a later stage gives them
+  blocks.
+
+Possible small follow-up: draw monster auras on the map (the client only sees token
+effects, not sheet passives).

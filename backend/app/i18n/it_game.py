@@ -388,4 +388,7 @@ IT_GAME: dict[str, str] = {
     "Strength (Athletics) check": "Prova di Forza (Atletica)",
     "Dexterity (Acrobatics) check": "Prova di Destrezza (Acrobazia)",
     "escapes": "si libera",
+    "can't regain hit points: {source}": "non può recuperare punti ferita: {source}",
+    "not at 0 hit points": "non è a 0 punti ferita",
+    "−{n} damage: {source}": "−{n} danni: {source}",
 }

@@ -761,17 +761,18 @@ class CombatMixin(ServerBase):
                     parts.append(L("{n} damage", n=out.taken))
                 if fired.heal:
                     total = int(chat.roll_to_dict(dice_roll(t.heal))["total"])
-                    health, _ = self._health(obj)
+                    health, defenses = self._health(obj)
                     revived = t.revive and "dead" in health.conditions
                     if revived:
                         health = dataclasses.replace(
                             health, conditions=health.conditions - {"dead"}
                         )
-                    out = damage5e.apply(health, "healing", total)
+                    out = damage5e.apply(health, "healing", total, None, defenses)
                     if revived:
                         out.removed |= {"dead"}
                     await self._write_health(obj, out, f'{e.name} on "{name}"')
-                    parts.append(L("{n} healed", n=total))
+                    healed = L("{n} healed", n=total)
+                    parts.append(join(out.notes) if defenses.no_heal else healed)
                 if fired.end and e.id in passive:
                     fired.end = False
                 if fired.end:

@@ -25,6 +25,8 @@ class Defenses:
     resistances: frozenset[str] = frozenset()
     immunities: frozenset[str] = frozenset()
     vulnerabilities: frozenset[str] = frozenset()
+    # What keeps the creature from regaining hit points (Chill Touch), if anything.
+    no_heal: str = ""
 
 
 @dataclass
@@ -88,6 +90,9 @@ def apply(
     if kind == "healing":
         if "dead" in h.conditions:
             out.notes.append(L("the dead cannot be healed"))
+            return out
+        if defenses is not None and defenses.no_heal:
+            out.notes.append(L("can't regain hit points: {source}", source=defenses.no_heal))
             return out
         was_down = h.current == 0
         h.current = min(h.max, h.current + max(0, amount))

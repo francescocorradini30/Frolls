@@ -30,6 +30,7 @@ def test_search_and_filters() -> None:
         "name": "Fireball",
         "level": 3,
         "school": "Evocation",
+        "automation": "",
     }
 
 

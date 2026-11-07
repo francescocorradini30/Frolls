@@ -1796,6 +1796,22 @@ check('…a successful check frees it', escaped)
 await gm.screenshot({ path: `${OUT}/gm-aura-escape.png` })
 await gm.evaluate((id) => window.__store.deleteObjects([id, 'fa-g']), elementalId)
 
+// 58e. Spell audit: the compendium marks how much of a spell Frolls resolves (● full,
+// ◐ partial with what is left to the GM, ¶ narrative).
+await gm.getByRole('button', { name: 'Compendium' }).click()
+await gm.locator('.compendium .seg button', { hasText: 'Spells' }).click()
+await gm.getByLabel('Search the compendium').fill('sorcerous burst')
+const burstRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Sorcerous Burst/ }) })
+check('a partly automated spell is marked ◐ in the compendium', await burstRow.locator('.auto.partial').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await burstRow.click({ timeout: 3000 }).catch(() => {})
+check('…and its page says what is left to the GM', (await gm.locator('.compendium .hand').textContent({ timeout: 3000 }).catch(() => ''))?.includes('spellcasting modifier'))
+await gm.locator('.compendium').getByRole('button', { name: /Back|←/ }).first().click({ timeout: 2000 }).catch(() => {})
+await gm.getByLabel('Search the compendium').fill('light')
+const lightRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Light/ }) })
+check('a spell with no combat rule is marked ¶', await lightRow.first().locator('.auto.narrative').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
+await gm.getByRole('button', { name: 'Chat' }).click()
+
 
 // 59. Sheet in play mode: the player adds a Potion of Healing from the inventory picker,
 // drinks it (Enter = on yourself), and Undo on the card gives back both the potion and the HP.
