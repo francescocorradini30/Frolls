@@ -1809,6 +1809,14 @@ await gm.locator('.compendium').getByRole('button', { name: /Back|←/ }).first(
 await gm.getByLabel('Search the compendium').fill('light')
 const lightRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Light/ }) })
 check('a spell with no combat rule is marked ¶', await lightRow.first().locator('.auto.narrative').waitFor({ timeout: 4000 }).then(() => true, () => false))
+// 58f. Level 1 spells audited too: Mage Armor is fully automated, Command partly (the GM
+// plays out the command).
+await gm.getByLabel('Search the compendium').fill('mage armor')
+const armorRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Mage Armor/ }) })
+check('a level 1 spell is classified too (Mage Armor ●)', await armorRow.locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.getByLabel('Search the compendium').fill('command')
+const commandRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Command/ }) })
+check('…and Command is marked ◐', await commandRow.first().locator('.auto.partial').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
 await gm.getByRole('button', { name: 'Chat' }).click()
 

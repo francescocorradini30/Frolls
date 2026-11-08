@@ -544,7 +544,7 @@ IT_EDITOR: dict[str, str] = {
     "Dodge": "Schivata",
     # --- Help texts ---------------------------------------------------------------------
     "0 until every one of these levels is reached (class key -> level).": "0 finché non si raggiungono tutti questi livelli (chiave della classe -> livello).",
-    "A class key (barbarian), level (the character's), slot (the spell's) or an ability (cha).": "Una chiave di classe (barbarian), level (quello del personaggio), slot (quello dell'incantesimo) o una caratteristica (cha).",
+    "A class key (barbarian), level (the character's), slot (the spell's), an ability (cha) or spell (the spellcasting ability).": "Una chiave di classe (barbarian), level (quello del personaggio), slot (quello dell'incantesimo), una caratteristica (cha) o spell (la caratteristica da incantatore).",
     "A saving throw first; without a DC it takes the creator's.": "Prima un tiro salvezza; senza CD prende quella di chi lo crea.",
     "Add the spellcasting ability modifier to the dice.": "Aggiunge ai dadi il modificatore della caratteristica da incantatore.",
     "An effect always on while the feature is on the sheet.": "Un effetto sempre attivo finché il privilegio è nella scheda.",
@@ -783,4 +783,8 @@ IT_EDITOR: dict[str, str] = {
     "regain hit points": "recuperare punti ferita",
     "the chosen skill": "l'abilità scelta",
     "the first roll it changes ends it": "il primo tiro che modifica lo fa finire",
+    "Only rolls whose other creature is of one of these types (Protection from Evil and Good: attacks by Fiends, Undead…).": "Solo tiri in cui l'altra creatura è di uno di questi tipi (Protezione dal bene e dal male: attacchi di Immondi, Non morti…).",
+    "Base AC without armor": "CA base senza armatura",
+    "the other creature is: {list}": "l'altra creatura è: {list}",
+    "Without armor, base AC {value} + Dexterity modifier": "Senza armatura, CA base {value} + modificatore di Destrezza",
 }

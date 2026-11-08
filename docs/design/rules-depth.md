@@ -518,6 +518,26 @@ the Guidance and Resistance presets follow the 2024 rules. Cantrips: 13 full, 2 
 (Produce Flame, Sorcerous Burst's cap on extra d8s), 2 manual (Shillelagh, True Strike), 10
 narrative.
 
+Stage 10b (level 1 spells): 57 spells, 21 full, 17 partial, 5 manual, 14 narrative. New
+blocks: modifier `ac_base` (without body armor the base AC becomes value + the bearer's
+Dexterity modifier if higher; a shield and AC bonuses still add: `inventory.bare(sheet)` =
+(Dex, shield and item bonuses) or None when armored, passed to `armor_class` by
+`resolve.target_ac` and the sheet attack; Mage Armor), `Filter.creature_types` + `Roll.other_type`
+(the other creature's type: the target for the attacker's own modifiers, the attacker for
+modifiers against the bearer; Protection from Evil and Good), effect variable `spell` (the
+spellcasting ability modifier, in `class_levels`: Heroism's temporary hit points each turn).
+Data fixes: Bane, Bless, Faerie Fire, Protection from Evil and Good and Sanctuary were
+marked as spell attacks (Bane and Bless dealt their d4 as damage), Sanctuary and Ice Knife
+had a save on the target, Chromatic Orb had no damage type (now chosen), Entangle had no
+area, self-range spells without a range (Burning Hands, Color Spray, Thunderwave, Divine
+Favor, False Life, Expeditious Retreat), False Life +5 per slot level, Heroism no longer heals
+on cast. Effects added: Color Spray (Blinded), Guiding Bolt (next attack with Advantage,
+spent), Ray of Sickness (Poisoned), Charm Person / Animal Friendship (Charmed), Entangle
+(Restrained), Hideous Laughter (Prone status, Incapacitated, Wisdom save each turn end),
+Sleep (Incapacitated until the end of its next turn), Longstrider, Mage Armor, Heroism,
+Faerie Fire (no benefit from Invisible), Sanctuary (marker). `CHECKS` gained "status",
+"save", "heal", "temp", "smite" and "elsewhere" (reactions tested in their own files).
+
 ## Stages
 
 | # | Stage | Content |
@@ -532,28 +552,26 @@ narrative.
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit (10a audit and cantrips ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10b (level 1 spells)
+## Next: stage 10c (level 2 spells)
 
 Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
-per automated spell; split by spell level. 10a (the audit, cantrips) done. Next:
+per automated spell; split by spell level. 10a (the audit, cantrips) and 10b (level 1) done.
+Next:
 
-- **10b: level 1** (57 spells): add 1 to `AUDITED_LEVELS`, classify each in
+- **10c: level 2** (57 spells): add 2 to `AUDITED_LEVELS`, classify each in
   `scripts/srd_spells.py`, run `apply_spell_audit.py` and `spell_audit.py`, a check per
-  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: `Modifier.spent` with
-  `against` (Guiding Bolt's next attack), `damage_choice` (Chromatic Orb; its leap left to
-  the GM), Mage Armor (AC 13 + Dex: an `ac_min`-like base AC), Sleep / Color Spray-like
-  conditions on a failed save, Command / Charm Person / Hideous Laughter (conditions with
-  repeat saves), Entangle (zone, Restrained), Sanctuary / Protection from Evil and Good
-  (attack restrictions), Longstrider / Expeditious Retreat / Jump (speed), Ice Knife
-  (attack then a small area save), Thunderwave (push left to the GM), Find Familiar and
-  Unseen Servant manual.
-- **10c: level 2**, **10d: level 3**, **10e: levels 4–5**, **10f: levels 6–9** (each:
-  classify, fill data, new blocks where several spells share one, a check per automated
-  spell). Summons, Polymorph and teleports stay "manual" until a later stage gives them
-  blocks.
+  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: Hold Person (Paralyzed
+  with a save each turn end), Blindness/Deafness (condition chosen), Invisibility (ends on
+  attack or cast), Enhance Ability (advantage on the chosen ability's checks), Aid (max HP
+  raise), Spiritual Weapon (attack each turn: manual or an attack from the effect), Scorching
+  Ray (several rays), Shatter, Moonbeam and Flaming Sphere (zones, already in), Misty Step
+  and teleports manual, Lesser Restoration (remove a condition).
+- **10d: level 3**, **10e: levels 4–5**, **10f: levels 6–9** (each: classify, fill data, new
+  blocks where several spells share one, a check per automated spell). Summons, Polymorph
+  and teleports stay "manual" until a later stage gives them blocks.
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

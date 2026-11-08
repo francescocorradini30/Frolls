@@ -122,6 +122,8 @@ def _only(f: Filter) -> list[Msg]:
         out.append(L("only against spells"))
     if f.ally_near:
         out.append(L("with an ally next to the target"))
+    if f.creature_types:
+        out.append(L("the other creature is: {list}", list=_list(f.creature_types)))
     return out
 
 
@@ -178,6 +180,8 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
         text = L("{value} to AC", value=value)
     elif k == "ac_min":
         text = L("AC can't be lower than {value}", value=m.value)
+    elif k == "ac_base":
+        text = L("Without armor, base AC {value} + Dexterity modifier", value=m.value)
     elif k == "resist":
         text = L("Resistance to {types}", types=types)
     elif k == "immune":

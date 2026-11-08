@@ -39,6 +39,9 @@ ModKind = Literal[
     # Armor Class.
     "ac_bonus",  # + value
     "ac_min",  # AC can't be lower than value (Barkskin)
+    # Without body armor, the base AC is value + the bearer's Dexterity modifier if that is
+    # higher (Mage Armor: 13); a shield and AC bonuses still add to it.
+    "ac_base",
     # Damage taken, by type (`types`).
     "resist",
     "immune",
@@ -121,6 +124,9 @@ class Roll:
     concentration: bool = False
     # Damage types the spell or attack deals.
     damage_types: frozenset[str] = frozenset()
+    # The creature type of the other creature of the roll (the attacker, for a roll made
+    # against the bearer), lowercase; "" = unknown.
+    other_type: str = ""
 
 
 class Filter(BaseModel):
@@ -154,6 +160,9 @@ class Filter(BaseModel):
     # Only attack rolls with an ally of the attacker within 5 feet of the target, known
     # before the d20 (Pack Tactics).
     ally_near: bool = False
+    # The other creature is of one of these types (Protection from Evil and Good: attacks
+    # by Fiends, Undead…). Unknown type: no match.
+    creature_types: Annotated[list[Name], Field(max_length=14)] = []
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -176,6 +185,10 @@ class Filter(BaseModel):
             )
             and (not self.magical or bool(roll.spell) or roll.spell_level is not None)
             and (not self.ally_near or bool(roll.ally_near))
+            and (
+                not self.creature_types
+                or any(t.lower() in roll.other_type for t in self.creature_types if t)
+            )
         )
 
 
@@ -394,7 +407,12 @@ def speed(base: int, mods: Sourced) -> int:
     return out
 
 
-def armor_class(base: int, mods: Sourced) -> int:
+def armor_class(base: int, mods: Sourced, bare: tuple[int, int] | None = None) -> int:
+    """AC after the modifiers. `bare`: (Dexterity modifier, shield and item bonuses) of a
+    bearer without body armor, for a new base AC (Mage Armor); None = armored."""
+    if bare is not None:
+        bases = [m.value + bare[0] + bare[1] for _, m in mods if m.kind == "ac_base"]
+        base = max([base, *bases])
     ac = base + sum(m.value for _, m in mods if m.kind == "ac_bonus")
     floors = [m.value for _, m in mods if m.kind == "ac_min"]
     return max([ac, *floors])

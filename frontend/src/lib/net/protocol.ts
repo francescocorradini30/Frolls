@@ -591,6 +591,7 @@ export interface Modifier {
     | 'auto_fail'
     | 'ac_bonus'
     | 'ac_min'
+    | 'ac_base'
     | 'resist'
     | 'immune'
     | 'vulnerable'
@@ -630,6 +631,8 @@ export interface Modifier {
     concentration?: boolean
     /** Only spells or attacks dealing one of these damage types (Elemental Affinity). */
     damage_types?: string[]
+    /** The other creature is of one of these types (Protection from Evil and Good). */
+    creature_types?: string[]
   }
   value: number
   dice: string

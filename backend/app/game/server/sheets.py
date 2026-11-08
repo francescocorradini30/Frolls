@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import update
@@ -173,9 +174,16 @@ class SheetsMixin(ServerBase):
                 roll_ = mods5e.attack_roll(
                     ability, attack.melee, attack.ability == "spell", near, attack.tags
                 )
-                own = effects5e.roll_mods(self._modded(actor, sheet), roll_)
+                own = effects5e.roll_mods(
+                    self._modded(actor, sheet),
+                    replace(
+                        roll_,
+                        other_type=(target_sheet.creature_type if target_sheet else "").lower(),
+                    ),
+                )
                 against = mods5e.against_mods(
-                    effects5e.toward(self._modded(target), actor.id if actor else None), roll_
+                    effects5e.toward(self._modded(target), actor.id if actor else None),
+                    replace(roll_, other_type=sheet.creature_type.lower()),
                 )
                 test = rolls5e.d20_test(
                     "attack",
@@ -193,7 +201,9 @@ class SheetsMixin(ServerBase):
                 marker, result = inline(test.formula(bonus, own.dice + against.dice))
                 fields.append([_attack_label(test.mode), marker])
                 ac = (
-                    effects5e.armor_class(target_sheet.ac, self._modded(target))
+                    effects5e.armor_class(
+                        target_sheet.ac, self._modded(target), inventory.bare(target_sheet)
+                    )
                     if target_sheet
                     else None
                 )

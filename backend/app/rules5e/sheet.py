@@ -732,11 +732,13 @@ class Sheet(BaseModel):
 
 
 def class_levels(sheet: Sheet) -> dict[str, int]:
-    """What effect variables are read from: class levels ("fighter"), "level" and the
-    ability modifiers ("cha")."""
+    """What effect variables are read from: class levels ("fighter"), "level", the
+    ability modifiers ("cha") and the spellcasting ability modifier ("spell")."""
     out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
     out["level"] = sheet.level
     out |= {a: ability_mod(sheet, a) for a in ABILITIES}
+    if sheet.spellcasting.ability:
+        out["spell"] = out[sheet.spellcasting.ability]
     return out
 
 

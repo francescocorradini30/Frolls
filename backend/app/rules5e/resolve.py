@@ -19,6 +19,7 @@ from app.i18n import L, status_name
 from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry
+from app.rules5e import inventory as inventory5e
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -101,10 +102,15 @@ class AttackResult:
         return self.outcome == "critical hit"
 
 
+def _type(c: Combatant) -> str:
+    return (c.sheet.creature_type if c.sheet else "").lower()
+
+
 def target_ac(target: Combatant, cover: int) -> int | None:
     if target.sheet is None:
         return None
-    return effects5e.armor_class(target.sheet.ac, target.effects) + cover
+    bare = inventory5e.bare(target.sheet)
+    return effects5e.armor_class(target.sheet.ac, target.effects, bare) + cover
 
 
 def attack(
@@ -153,10 +159,10 @@ def attack(
     roll_ = replace(
         roll_, ally_near=any(geometry.gap(a, target.box, ctx.cell) == 0 for a in ctx.allies)
     )
-    own = effects5e.roll_mods(actor.effects, roll_)
+    own = effects5e.roll_mods(actor.effects, replace(roll_, other_type=_type(target)))
     # The target's effects on attacks against it; those of a mark only for its source.
     toward = effects5e.toward(target.effects, actor.id)
-    against = mods5e.against_mods(toward, roll_)
+    against = mods5e.against_mods(toward, replace(roll_, other_type=_type(actor)))
     me = rolls5e.Side(actor.id, cond5e.sources_of(actor.effects))
     them = rolls5e.Side(target.id, cond5e.sources_of(target.effects))
     held = mods5e.cant(cond5e.sourced(actor.conditions, me.sources, target.id), "attack", roll_)

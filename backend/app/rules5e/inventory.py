@@ -75,6 +75,22 @@ def armor_class(sheet: Sheet, unarmored: list[tuple[str, int]] | None = None) ->
     return ArmorClass(value, " + ".join(parts))
 
 
+def bare(sheet: Sheet) -> tuple[int, int] | None:
+    """(Dexterity modifier, shield and item AC bonuses) of a creature without body armor,
+    for a base AC that replaces armor (Mage Armor); None = it wears body armor, or its AC
+    is set by hand."""
+    armor, shield = worn_armor(sheet)
+    if sheet.overrides.ac is not None or (armor and armor.armor):
+        return None
+    extra = shield.armor.base + shield.bonus_ac if shield and shield.armor else 0
+    extra += sum(
+        i.bonus_ac
+        for i in sheet.inventory
+        if i.kind not in ("armor", "shield") and i.bonus_ac and active(i)
+    )
+    return modifier(sheet.abilities.dex), extra
+
+
 def weapon_trained(sheet: Sheet, item: Item, training: str | None) -> bool:
     """Class weapon training: "simple", "martial", "martial_light", "martial_finesse_light";
     None = a hand-made sheet (trained with everything)."""

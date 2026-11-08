@@ -493,8 +493,8 @@ def resistances(effects: list[Effect]) -> set[str]:
     return mods5e.types_of(sourced(effects), "resist")
 
 
-def armor_class(base: int, effects: list[Effect]) -> int:
-    return mods5e.armor_class(base, sourced(effects))
+def armor_class(base: int, effects: list[Effect], bare: tuple[int, int] | None = None) -> int:
+    return mods5e.armor_class(base, sourced(effects), bare)
 
 
 def attacked_with(effects: list[Effect]) -> tuple[list[str], list[str]]:
