@@ -1833,6 +1833,13 @@ check('a level 3 spell is classified too (Mass Healing Word ●)', await massRow
 await gm.getByLabel('Search the compendium').fill('revivify')
 const reviveRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Revivify/ }) })
 check('…and Revivify is marked ◐', await reviveRow.first().locator('.auto.partial').waitFor({ timeout: 4000 }).then(() => true, () => false))
+// 58i. Levels 4 and 5: Death Ward is fully automated, Wall of Force is left to the GM.
+await gm.getByLabel('Search the compendium').fill('death ward')
+const wardRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Death Ward/ }) })
+check('a level 4 spell is classified too (Death Ward ●)', await wardRow.first().locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.getByLabel('Search the compendium').fill('wall of force')
+const forceRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Wall of Force/ }) })
+check('…and the level 5 Wall of Force is marked ○', await forceRow.first().locator('.auto.manual').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
 await gm.getByRole('button', { name: 'Chat' }).click()
 
