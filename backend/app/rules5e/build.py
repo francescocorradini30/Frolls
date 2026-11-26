@@ -33,8 +33,10 @@ from app.rules5e.sheet import (
     Slot,
     Spell,
     Use,
+    ability_bonuses,
     ability_floors,
     item_hp,
+    speed_floor,
 )
 
 PREFIX = "srd-2024_"
@@ -569,6 +571,11 @@ def _built(sheet: Sheet) -> Sheet:
     abilities = _abilities(build)
     if abilities:
         data["abilities"] = abilities
+        # Items that add to a score (Belt of Dwarvenkind: +2) stop at 20; only on scores
+        # computed again here, so they never add up over saves.
+        for ability, plus in ability_bonuses(sheet).items():
+            own = data["abilities"][ability]
+            data["abilities"][ability] = max(own, min(20, own + plus))
     # Items that set a score (Gauntlets of Ogre Power) raise it, never lower it.
     for ability, score in ability_floors(sheet).items():
         data["abilities"][ability] = max(data["abilities"][ability], score)
@@ -619,6 +626,8 @@ def _built(sheet: Sheet) -> Sheet:
     speed += rules.speed_bonus(c, armor_cat, shield is not None)
     if armor and armor.armor and armor.armor.str_req and sheet.abilities.str < armor.armor.str_req:
         speed -= 10
+    # Boots of Striding and Springing: at least 30 feet.
+    speed = max(speed, speed_floor(sheet))
     data["speed"] = sheet.overrides.speed if sheet.overrides.speed is not None else max(0, speed)
     if species and species["sizes"] and data["size"] not in species["sizes"]:
         data["size"] = species["sizes"][-1]
@@ -712,7 +721,37 @@ def _normalize(sheet: Sheet) -> Sheet:
         # Martial Arts: only without armor and shield.
         if c.lv("monk") and armor is None and shield is None:
             martial = rules.martial_arts_die(c)
-    return inventory.materialize(sheet, weapon_training(sheet), unarmored, martial)
+    sheet = inventory.materialize(sheet, weapon_training(sheet), unarmored, martial)
+    return item_powers(sheet)
+
+
+def item_powers(sheet: Sheet) -> Sheet:
+    """The active items' spells as spells of the sheet (`item` = the item's id) and their
+    uses offered on combat cards (Ring of Evasion) as features (`source` "item"), both
+    rewritten from the inventory on every save."""
+    spells = [s for s in sheet.spells if not s.item]
+    features = [f for f in sheet.features if f.source != "item"]
+    for item in sheet.inventory:
+        if not inventory.active(item):
+            continue
+        for n, power in enumerate(item.spells):
+            entry = spell_entry(power.spell)
+            if entry is None or "spell" not in entry:
+                continue
+            data = dict(entry["spell"])
+            data.update(
+                id=stable_id("is", f"{item.id}:{n}"), ref=power.spell, source=item.ref,
+                auto=True, always_prepared=True, prepared=True, item=item.id,
+                item_charges=power.charges, item_upcast=power.upcast, item_dc=power.dc,
+                item_attack=power.attack, cast_level=power.level, cost=power.cost,
+            )  # fmt: skip
+            spells.append(Spell.model_validate(data))
+        if item.use is not None and item.use.on:
+            features.append(
+                Feature(id=item.id, ref=item.ref, name=item.name, source="item",
+                        resource_id=item.id, use=item.use, cost=item.use.cost)  # fmt: skip
+            )
+    return sheet.model_copy(update={"spells": spells[:200], "features": features[:150]})
 
 
 # --- Building -----------------------------------------------------------------------------------

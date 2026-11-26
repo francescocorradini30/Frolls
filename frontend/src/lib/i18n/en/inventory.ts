@@ -47,6 +47,7 @@ export const inventory = {
   'ab.once': 'once until its next turn',
   'ab.onceSpent': 'used until its next turn',
   'ab.atWill': 'at will',
+  'ab.charges': (p: { n: number }) => (p.n === 1 ? '1 charge' : `${p.n} charges`),
   'ab.perDay': (p: { left: number; max: number }) => `${p.left}/${p.max} per day`,
   'ab.castsSpell': 'casts a spell',
   'ab.gmResolves': 'the GM resolves it',

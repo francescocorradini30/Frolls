@@ -78,6 +78,29 @@
     const slots = sheet?.spellcasting.slots[String(sp.level)]
     const left = slots ? slots.max - slots.used : 0
     const what = sp.heal ? `${sp.damage} ${sp.heal === 'temp' ? t('play.tempHpShort') : t('play.healing')}` : `${sp.damage} ${damageType(sp.damage_type)}`.trim()
+    if (sp.item) {
+      // From an item: no slot, its charges (at will without a cost).
+      const level = sp.cast_level ?? sp.level
+      const it = sheet?.inventory.find((i) => i.id === sp.item)
+      const left = store.itemCharges(sheet, sp)
+      const cost = sp.item_charges ?? 0
+      return {
+        key: `s:${sp.id}`,
+        glyph: sp.heal ? '♥' : '✦',
+        name: sp.name,
+        info: [
+          it?.name ?? '',
+          level ? t('play.lv', { n: level }) : t('s5.cantrip'),
+          cost ? t('ab.charges', { n: cost }) : t('ab.atWill'),
+          what,
+          sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : '',
+          costLabel(sp.cost ?? sp.casting_time),
+        ].filter(Boolean).join(' · '),
+        pips: cost && it?.charges ? [left ?? 0, it.charges.max] : undefined,
+        dim: !!cost && (left ?? 0) < cost,
+        run: () => startSpell(sp),
+      }
+    }
     if (sp.per_day != null) {
       // A monster's spell: no slot, at will or X per day (this token's uses).
       const level = sp.cast_level ?? sp.level

@@ -544,10 +544,12 @@ class SheetsMixin(ServerBase):
         for t in targets:
             statuses = (set(t.props.get("statuses") or []) | out.added) - out.removed
             patch: dict[str, Any] = {"statuses": sorted(statuses) or None}
-            if out.taken and out.types:
+            if out.taken:
+                # Untyped damage counts too (Cloak of Displacement: hurt at all).
+                types = out.types or {"untyped"}
                 state = self._npc(t)
-                if not out.types <= set(state["took"]):
-                    state["took"] = sorted(set(state["took"]) | out.types)
+                if not types <= set(state["took"]):
+                    state["took"] = sorted(set(state["took"]) | types)
                     patch["npc"] = state
             if pc is None:
                 patch.update(self._bars(h.current, h.max, h.temp))
@@ -680,15 +682,20 @@ class SheetsMixin(ServerBase):
             raise GameError("{name} is not at 0 hit points", name=character.name)
         tokens = self._tokens_of(character)
         # Effects on its token (Beacon of Hope: Advantage; Bless: +1d4).
-        mods = effects5e.roll_mods(
-            self._modded(tokens[0], sheet) if tokens else [], Roll("save", death=True)
-        )
+        own = self._modded(tokens[0], sheet) if tokens else sheet5e.passive_effects(sheet)
+        mods = effects5e.roll_mods(own, Roll("save", death=True))
         test = rolls5e.d20_test(
             "save", extra_adv=mods.adv, extra_dis=mods.dis, extra_fail=mods.auto_fail
         )
         result = chat.roll_to_dict(dice_roll(test.formula(mods.bonus, mods.dice)))
         nat = rolls5e.natural(result) or 0
         total = 1 if test.auto_fail else int(result["total"])
+        floor, why = mods5e.d20_min(effects5e.sourced(own), Roll("save", death=True))
+        if not test.auto_fail and nat < floor:
+            # Periapt of Wound Closure: a 9 or lower counts as a 10.
+            total += floor - nat
+            nat = floor
+            test.reasons.append(L("the roll counts as {n}: {source}", n=floor, source=why))
         health = damage5e.Health(
             0,
             sheet.hp.max,

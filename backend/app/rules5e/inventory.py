@@ -215,6 +215,8 @@ ITEM_FIELDS = (
     "passive",
     "extra_damage",
     "effects",
+    "spells",
+    "unarmored",
     "automation",
     "by_hand",
 )

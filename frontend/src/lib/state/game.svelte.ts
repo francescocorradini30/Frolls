@@ -1680,8 +1680,30 @@ export class GameStore {
   }
 
   /** Target mode for a spell: its area follows the cursor, an emanation sits on the caster. */
+  /** Charges left on the item a spell is cast from (null: not from an item, or no charges). */
+  itemCharges(sheet: Sheet | null | undefined, sp: SheetSpell): number | null {
+    const it = sp.item ? sheet?.inventory.find((i) => i.id === sp.item) : undefined
+    return it?.charges ? it.charges.max - it.charges.used : null
+  }
+
   startSpell(actorId: string, sp: SheetSpell, slot: number | null = null, choice?: string, meta?: { ids: string[]; retype?: string }, readied = false): void {
     const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+    if (sp.item && sp.item_upcast && slot === null) {
+      // Eyes of Charming, Necklace of Fireballs: each extra charge one level higher.
+      const base = sp.cast_level ?? sp.level
+      const left = this.itemCharges(sheet, sp) ?? 0
+      const cost = sp.item_charges ?? 1
+      if (left < cost) return this.toast(t('store.noCharges', { name: sp.name }), 'error')
+      const levels = Array.from({ length: Math.min(9, base + left - cost) - base + 1 }, (_, i) => base + i)
+      if (levels.length > 1) {
+        void ui.choose(t('store.pickSlot', { name: sp.name }), levels.map((n) => ({
+          value: String(n), label: t('store.chargeLevel', { n, charges: cost + n - base }) }))).then((v) => {
+          if (v) this.startSpell(actorId, sp, Number(v), choice, meta, readied)
+        })
+        return
+      }
+      slot = base
+    }
     if (choice === undefined) {
       void this.pickChoice(sp.effects, sp.name).then((c) => {
         if (c !== null) this.startSpell(actorId, sp, slot, c ?? '', meta, readied)

@@ -52,6 +52,8 @@ export const play: typeof en = {
   'featSrc.custom': 'Personalizzati',
   'featSrc.monster': 'Mostro',
   'featSrc.granted': 'Dati dal GM',
+  'featSrc.item': 'Dagli oggetti',
+  'play.fromItem': (p) => `Da ${p.name}`,
   'play.give': '＋ Dai un privilegio',
   'play.giveSearch': 'Cerca privilegi',
   'play.giveNone': 'Nessun privilegio trovato.',

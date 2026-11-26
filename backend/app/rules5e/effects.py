@@ -90,6 +90,9 @@ class Effect(BaseModel):
     # Works only while the bearer is Bloodied, at half its hit points or fewer (Bloodied
     # Fury).
     bloodied: bool = False
+    # Does nothing once the bearer has taken damage, until the start of its next turn (Cloak
+    # of Displacement).
+    off_when_hurt: bool = False
     # A grapple the bearer can escape with an action: Strength (Athletics) or Dexterity
     # (Acrobatics) check against this DC ends the effect.
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
@@ -273,6 +276,7 @@ class EffectDef(BaseModel):
     choose: Choose | None = None
     form: bool = False
     statuses: Annotated[list[Name], Field(max_length=6)] = []
+    off_when_hurt: bool = False
     drops_concentration: bool = False
     emanation: Emanation | None = None
     bloodied: bool = False
@@ -384,6 +388,7 @@ def instantiate(
         drops_concentration=defn.drops_concentration,
         emanation=defn.emanation,
         bloodied=defn.bloodied,
+        off_when_hurt=defn.off_when_hurt,
         escape_dc=defn.escape_dc,
         broken_by=defn.broken_by,
         curse=defn.curse,

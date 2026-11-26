@@ -8,10 +8,13 @@ the audited groups without an entry get a default (`default_audit`): plain weapo
 shields are fully automatic, gear and tools narrative.
 """
 
+from srd_wondrous import WONDROUS_AUDIT
+
 P = "srd-2024_"
 
-# Stage 11a: weapons, armor, shields, ammunition, gear, tools, plain focuses.
-AUDITED_KINDS = {"weapon", "armor", "shield", "ammo", "gear", "tool"}
+# Stage 11a: weapons, armor, shields, ammunition, gear, tools, plain focuses; 11b: wondrous
+# items (`srd_wondrous.py`).
+AUDITED_KINDS = {"weapon", "armor", "shield", "ammo", "gear", "tool", "wondrous"}
 
 NARRATIVE = {"automation": "narrative"}
 FULL = {"automation": "full"}
@@ -422,6 +425,7 @@ ITEM_AUDIT: dict[str, dict] = {
     P + "druidic-focus-sprig-of-mistletoe": NARRATIVE,
     P + "druidic-focus-wooden-staff": NARRATIVE,
     P + "druidic-focus-yew-wand": NARRATIVE,
+    **WONDROUS_AUDIT,
 }
 
 

@@ -50,6 +50,8 @@ export const play = {
   'featSrc.custom': 'Custom',
   'featSrc.monster': 'Monster',
   'featSrc.granted': 'Given by the GM',
+  'featSrc.item': 'From items',
+  'play.fromItem': (p: { name: string }) => `From ${p.name}`,
   'play.give': '＋ Give a feature',
   'play.giveSearch': 'Search features',
   'play.giveNone': 'No feature found.',

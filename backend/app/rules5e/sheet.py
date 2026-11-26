@@ -340,6 +340,14 @@ class Spell(SpellDef):
     # What casting it costs this creature, if not its casting time (a priest's Divine Aid:
     # Bless with a Bonus Action).
     cost: Literal["action", "bonus", "reaction"] | None = None
+    # Cast from an item (its id, filled by normalize from `Item.spells`): no slot, the item's
+    # `item_charges` per casting (each extra one a level higher with `item_upcast`), the
+    # item's save DC and attack bonus when it has them.
+    item: Annotated[str, Field(max_length=36)] = ""
+    item_charges: Annotated[int, Field(ge=0, le=50)] = 0
+    item_upcast: bool = False
+    item_dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    item_attack: Annotated[int, Field(ge=-10, le=30)] | None = None
 
 
 class Resource(BaseModel):
@@ -475,11 +483,12 @@ class Use(BaseModel):
     # attack that hit it, which may then miss (a monster's Parry). disadvantage: the attack
     # roll that hit is rolled again with Disadvantage, the lower die counts (Protection).
     # strike: an opportunity attack with the user's melee attack against the creature, its
-    # `effects` on that creature if it hits (Sentinel: Halt).
+    # `effects` on that creature if it hits (Sentinel: Halt). succeed: the failed save
+    # succeeds instead (Ring of Evasion; `attack` filters the save).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
         "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
-        "shape", "unshape", "ac", "disadvantage", "strike",
+        "shape", "unshape", "ac", "disadvantage", "strike", "succeed",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -493,7 +502,7 @@ class Use(BaseModel):
     effects: Annotated[list[Apply], Field(max_length=4)] = []
     cost: Cost = "action"
     target: Literal["self", "creature"] = "creature"
-    # Item: quantity −1. Feature: its resource − `amount`.
+    # Item: quantity −1, or `amount` charges. Feature: its resource − `amount`.
     consume: bool = True
     amount: Annotated[int, Field(ge=1, le=20)] = 1
     # save_failed: a save the bearer failed; miss: an attack roll of the bearer that missed;
@@ -589,6 +598,26 @@ class Charges(BaseModel):
     regain: Formula = ""
 
 
+class ItemSpell(BaseModel):
+    """A spell an item casts (Ring of Animal Influence, Necklace of Fireballs): no spell slot,
+    the item's charges instead."""
+
+    # Spell reference ("srd-2024_fireball").
+    spell: Key
+    # The level it is cast at ("level 3 version"); None = its own.
+    level: Annotated[int, Field(ge=1, le=9)] | None = None
+    # Charges of the item each casting spends (0 = at will while the item is active).
+    charges: Annotated[int, Field(ge=0, le=50)] = 1
+    # Each extra charge spent raises the spell's level by one (Eyes of Charming).
+    upcast: bool = False
+    # The item's own save DC and attack bonus; None = the wielder's (8 + Proficiency Bonus
+    # and the Proficiency Bonus for a wielder without Spellcasting).
+    dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    attack: Annotated[int, Field(ge=-10, le=30)] | None = None
+    # What casting it costs, if not its casting time (Necklace of Prayer Beads: Bonus Action).
+    cost: Literal["action", "bonus", "reaction"] | None = None
+
+
 class Item(BaseModel):
     id: Annotated[str, Field(min_length=1, max_length=36)]
     ref: Key = ""
@@ -622,6 +651,10 @@ class Item(BaseModel):
     extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
     # What a hit with the weapon also does to the target.
     effects: Annotated[list[Apply], Field(max_length=4)] = []
+    # Spells it casts with its charges (stage 11b).
+    spells: Annotated[list[ItemSpell], Field(max_length=20)] = []
+    # Its passive works only while the wearer has no armor and no shield (Bracers of Defense).
+    unarmored: bool = False
     # How much of it Frolls resolves (item audit, stage 11), as for spells.
     automation: Literal["", "full", "partial", "manual", "narrative"] = ""
     by_hand: Annotated[str, Field(max_length=400)] = ""
@@ -644,7 +677,8 @@ class Feature(BaseModel):
     ref: Key = ""
     name: Text = "Feature"
     source: Literal[
-        "class", "subclass", "species", "background", "feat", "custom", "monster", "granted"
+        "class", "subclass", "species", "background", "feat", "custom", "monster", "granted",
+        "item",
     ] = "custom"
     level: Annotated[int, Field(ge=0, le=20)] = 0
     # Custom and monster text; SRD text comes from `ref`.
@@ -831,6 +865,8 @@ def item_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
 
     levels = class_levels(sheet)
     out = []
+    # Bracers of Defense: only without armor and shield.
+    armored = any(i.equipped and i.armor for i in sheet.inventory)
     for item in sheet.inventory:
         mods: list[Modifier] = []
         if item.equipped and item.armor and item.armor.stealth_dis and item.kind == "armor":
@@ -844,7 +880,7 @@ def item_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
             mods.append(
                 Modifier(kind="roll_bonus", value=item.bonus_save, filter=Filter(rolls=["save"]))
             )
-        if item.passive is not None:
+        if item.passive is not None and not (item.unarmored and armored):
             made = instantiate(
                 item.passive, None, False, None, values_of(item.passive, levels),
                 item.choice or None,
@@ -884,6 +920,26 @@ def ability_floors(sheet: Sheet) -> dict[str, int]:
                 for a in m.filter.abilities:
                     out[a] = max(out.get(a, 0), m.value)
     return out
+
+
+def ability_bonuses(sheet: Sheet) -> dict[str, int]:
+    """Points the active items add to scores, up to 20 (Belt of Dwarvenkind: Constitution +2),
+    by ability."""
+    out: dict[str, int] = {}
+    for effect in item_effects(sheet):
+        for m in effect.modifiers:
+            if m.kind == "ability_bonus":
+                for a in m.filter.abilities:
+                    out[a] = out.get(a, 0) + m.value
+    return out
+
+
+def speed_floor(sheet: Sheet) -> int:
+    """The Speed the active items give at least (Boots of Striding and Springing: 30)."""
+    return max(
+        [m.value for e in item_effects(sheet) for m in e.modifiers if m.kind == "speed_min"],
+        default=0,
+    )
 
 
 def upgrade(raw: dict[str, Any]) -> dict[str, Any]:

@@ -49,6 +49,7 @@ export const inventory: typeof en = {
   'ab.once': 'una volta fino al suo turno',
   'ab.onceSpent': 'usata fino al suo turno',
   'ab.atWill': 'a volontà',
+  'ab.charges': (p) => (p.n === 1 ? '1 carica' : `${p.n} cariche`),
   'ab.perDay': (p) => `${p.left}/${p.max} al giorno`,
   'ab.castsSpell': 'lancia un incantesimo',
   'ab.gmResolves': 'la risolve il GM',

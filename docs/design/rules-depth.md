@@ -681,6 +681,34 @@ a Dexterity save); gear, tools and plain focuses 133 (6 manual, 127 narrative). 
 badges ● ◐ ○ ¶ in the inventory and its search, «✋ By hand» and the passive's choice in the
 item details.
 
+Stage 11b (wondrous items): 162 items, 37 full, 43 partial, 42 manual, 40 narrative (data in
+`scripts/srd_wondrous.py`, merged into `ITEM_AUDIT`). **Spells from items**: `Item.spells` =
+`ItemSpell` (`spell`, `level`, `charges`, `upcast`, `dc`, `attack`, `cost`); `build.item_powers`
+(end of `_normalize`, on every save) writes the active items' spells into the sheet as
+`Spell` with `item` = the item id, `item_charges`, `item_upcast`, `item_dc`, `item_attack`, so
+casting, aiming, areas and cards are the spell's own. `_cast` spends the item's charges
+(`_spend_charges`: one more per level above the base with `item_upcast`) instead of a slot and
+casts with `_item_casting` (the item's DC and attack bonus, else the wielder's, else 8 + PB
+and PB); `_spell_slots` offers an item's reaction spell with its charges (Cube of Force:
+Shield). **Item reactions**: an active item whose `use` has `on` becomes a feature with
+`source` "item" (`resource_id` = the item id): `_has_uses`/`_spend_feature` count the item's
+charges; `_save_options` now filters on `use.attack` against the save (with the spell's
+fields: the Scarab's Necromancy), leaves out reaction uses without a reaction, and spends it.
+`Use.kind` "succeed" (the failed save succeeds: Ring of Evasion, Scarab of Protection); an
+item use spends `amount` charges. Gloves of Missile Snaring reuse "reduce" on "hit_by". New
+modifiers: `ability_bonus` (+value up to 20, only on scores the rebuild computes: Belt of
+Dwarvenkind), `speed_min` (rebuild: Boots of Striding and Springing), `d20_min` (death saves:
+Periapt of Wound Closure; `mods5e.d20_min`). `Item.unarmored` (passive only without armor
+and shield: Bracers of Defense). `EffectDef.off_when_hurt` (`_modded` drops it once
+`npc.took` is set, until the bearer's next turn: Cloak of Displacement; untyped damage is
+now remembered as "untyped"). Uses as data: Ring of Invisibility, Dust of Disappearance,
+Dust of Sneezing and Choking, Bead of Force, Bag of Beans, Horn of Blasting, Pipes of
+Haunting, Gem of Brightness, Rope of Entanglement, Decanter's geyser, Robe of Scintillating
+Colors, Pearl of Power, Periapt of Health, Boots of Speed. Summons (elemental bowls,
+figurines, Bag of Tricks…) are manual. Client: item spells in the action bar (charges pips)
+and in the Spells tab (◈ charges left), the level for extra charges asked by `startSpell`,
+features "From items".
+
 ## Stages
 
 | # | Stage | Content |
@@ -696,23 +724,13 @@ item details.
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
-| 11 | Items and resources (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items; 11c wands, staffs, rods, consumables, rest rules) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
+| 11 | Items and resources (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 11b (wondrous items)
+## Next: stage 11c (wands, staffs, rods, consumables, rest rules)
 
-The 162 wondrous items (rings, cloaks, amulets, belts, boots…), classified like the
-weapons in 11a with the same blocks. Already possible as data: Cloak and Ring of Protection
-(bonuses), Ring of Resistance (choice), Periapt of Proof against Poison, Ring of Free Action
-(condition immunities), Stone of Good Luck, Mantle of Spell Resistance, Gauntlets of Ogre
-Power, Headband of Intellect, Amulet of Health, Belts of Giant Strength (`ability_set`),
-Cloak of Elvenkind, Boots of Elvenkind (Advantage on Stealth). Probably new blocks: Bracers of
-Defense (+2 AC only without armor and shield: a filter on what is worn), speed from items
-(Boots of Striding and Springing: a Speed floor), Periapt of Wound Closure (stable at 0 and
-doubled hit dice), Ring of Regeneration (hit points over time), items with uses that cast or
-give an effect (Boots of Speed, Cloak of Displacement, Ring of Evasion: reaction).
-
-Then 11c: wands, staffs and rods cast their spells with charges (DC and attack of the item
-or the wielder; recharge at dawn, destroyed on a 1 when the last charge is spent), potions
+Wands, staffs and rods cast their spells with charges, now with `Item.spells` from 11b (DC
+and attack of the item or the wielder; still to add: destroyed on a 1 when the last charge
+is spent, Staff of Power's retributive strike), potions
 (Resistance, Giant Strength, Invisibility, Speed…), Spell Scrolls (cast once; a check above
 the reader's level), oils, magic ammunition (+N on the shot), rest recovery rules in one
 place.

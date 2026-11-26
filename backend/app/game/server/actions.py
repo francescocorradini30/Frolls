@@ -21,6 +21,7 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
+from app.game.server.combat import SPELL_FIELDS
 from app.i18n import L, damage_name, freeze, status_name
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import build as build5e
@@ -217,9 +218,9 @@ class ActionsMixin(ServerBase):
             use, title = item.use, item.name
             raw = next(i for i in data["inventory"] if i["id"] == item.id)
             if item.charges is not None:
-                if raw["charges"]["used"] >= raw["charges"]["max"]:
+                if raw["charges"]["used"] + use.amount > raw["charges"]["max"]:
                     raise GameError("{name} has no charges left", name=item.name)
-                raw["charges"]["used"] += 1
+                raw["charges"]["used"] += use.amount
             elif use.consume:
                 raw["qty"] -= 1
                 if raw["qty"] <= 0:
@@ -603,8 +604,15 @@ class ActionsMixin(ServerBase):
         }
 
     def _has_uses(self, sheet: Sheet, feature: sheet5e.Feature) -> bool:
+        need = feature.use.amount if feature.use else 1
+        if feature.source == "item":
+            # An item's use (Ring of Evasion): its charges, or always without any.
+            item = next((i for i in sheet.inventory if i.id == feature.resource_id), None)
+            return item is not None and (
+                item.charges is None or item.charges.max - item.charges.used >= need
+            )
         res = next((x for x in sheet.resources if x.id == feature.resource_id), None)
-        return res is None or res.max - res.used >= (feature.use.amount if feature.use else 1)
+        return res is None or res.max - res.used >= need
 
     def _reaction_used(self, obj: MapObject) -> bool:
         return self._turn_used(obj, "reaction")
@@ -1205,7 +1213,9 @@ class ActionsMixin(ServerBase):
             target, save["ability"], save["dc"], mode, spell=card.get("spell")
         )
         resist = self._legendary_resistance_left(target)
-        options = self._save_options(target, save["ability"]) if not success else []
+        options = (
+            self._save_options(target, save["ability"], card.get("spell")) if not success else []
+        )
         if not success and (resist or options):
             # The failure may still turn into a success: remember how things were.
             health, _ = self._health(target)
@@ -1402,16 +1412,29 @@ class ActionsMixin(ServerBase):
         r["notes"] = [*r.get("notes", []), L("Legendary Resistance: succeeds instead")]
         await self._store_turned(row, roll, card, rows, seq)
 
-    def _save_options(self, obj: MapObject, ability: str | None = None) -> list[dict[str, Any]]:
-        """Features the creature may use on a saving throw it failed (Indomitable), with
-        uses left, and its effects that add a die (Bardic Inspiration)."""
+    def _save_options(
+        self, obj: MapObject, ability: str | None = None, spell: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
+        """Features the creature may use on a saving throw it failed (Indomitable, Ring of
+        Evasion on a Dexterity save), with uses left, and its effects that add a die (Bardic
+        Inspiration). `spell`: what the save is against (a Necromancy spell: Scarab)."""
         sheet = self._sheet_for_token(obj)
         if sheet is None:
             return []
+        if not self._can_react(obj):
+            sheet = sheet.model_copy(
+                update={"features": [f for f in sheet.features
+                                     if f.use is None or f.use.cost != "reaction"]}
+            )  # fmt: skip
+        roll = mods5e.Roll(
+            "save", ability, **{k: v for k, v in (spell or {}).items() if k in SPELL_FIELDS}
+        )
         return [
             {"id": f.id, "name": f.name}
+            | ({"cost": "reaction"} if f.use.cost == "reaction" else {})
             for f in sheet.features
             if f.use is not None and f.use.on == "save_failed" and self._has_uses(sheet, f)
+            and (f.use.attack is None or f.use.attack.matches(roll))
         ] + self._boost_effects(obj, mods5e.Roll("save", ability))
 
     async def _spend_feature(self, obj: MapObject, feature: sheet5e.Feature, summary: str) -> None:
@@ -1421,6 +1444,16 @@ class ActionsMixin(ServerBase):
         if not feature.resource_id or use is None or not use.consume or character is None:
             return
         data = _copy_sheet(character.sheet)
+        if feature.source == "item":
+            item = next((i for i in data["inventory"] if i["id"] == feature.resource_id), None)
+            if item is None:
+                raise GameError("no uses of {name} left", name=feature.name)
+            if item.get("charges"):
+                if item["charges"]["used"] + use.amount > item["charges"]["max"]:
+                    raise GameError("{name} has no charges left", name=feature.name)
+                item["charges"]["used"] += use.amount
+                await self._set_sheet(character, data, summary)
+            return
         res = next((x for x in data["resources"] if x["id"] == feature.resource_id), None)
         if res is None or res["used"] + use.amount > res["max"]:
             raise GameError("no uses of {name} left", name=feature.name)
@@ -1487,8 +1520,14 @@ class ActionsMixin(ServerBase):
         async with self._action("combat.option", summary, True) as cap:
             cap.card_ids.append(row.id)
             await self._spend_feature(target, feature, summary)
+            if feature.use.cost == "reaction":
+                await self._spend(target, "reaction", sheet)
             formula = _use_formula(feature.use.formula, sheet, feature.use.vars)
-            if feature.use.kind == "boost":
+            if feature.use.kind == "succeed":
+                # Ring of Evasion: the save succeeds, no roll.
+                success, result = True, None
+                text = L("succeeds instead")
+            elif feature.use.kind == "boost":
                 # Dark One's Own Luck: the die added to the roll already made.
                 result = _roll(formula or "0")
                 total = int(r.get("total") or 0) + int(result["total"])
@@ -1502,7 +1541,10 @@ class ActionsMixin(ServerBase):
                 )
             if result is not None:
                 roll["inline"] = [*(roll.get("inline") or []), result]
-            if feature.use.kind == "boost" and success:
+            if feature.use.kind == "succeed":
+                await self._turn_save(self.objects[target.id], card, r, summary)
+                note = L("{feature}: succeeds instead", feature=feature.name)
+            elif feature.use.kind == "boost" and success:
                 await self._turn_save(self.objects[target.id], card, r, summary)
                 note = L("{feature}: {result}: succeeds", feature=feature.name, result=text)
             elif feature.use.kind == "boost":
@@ -2128,6 +2170,12 @@ class ActionsMixin(ServerBase):
         if spell.per_day is not None:
             # A monster's spell (at will, X per day): at its own level, no slot.
             slot = spell.cast_level or spell.level
+        item_spell = bool(getattr(spell, "item", ""))
+        if item_spell:
+            # Cast from an item: its level, higher only with extra charges (upcast).
+            base = spell.cast_level or spell.level
+            slot = max(base, slot_level or 0) if spell.item_upcast else base
+            sheet = sheet.model_copy(update={"spellcasting": _item_casting(sheet, spell)})
         name = caster.props.get("name") if caster else character.name
         # Effects the caster had before: casting ends those it breaks (Invisibility).
         had = {e.id for e in self._effects(caster)} if caster else set()
@@ -2147,7 +2195,9 @@ class ActionsMixin(ServerBase):
             # Sorcerous Burst: the caster picks the type (the first one if none is given).
             picked = retype if retype in spell.damage_choice else spell.damage_choice[0]
             spell = spell.model_copy(update={"damage_type": picked})
-        if spell.per_day is not None and not free:
+        if item_spell and not free:
+            await self._spend_charges(character, spell, slot)
+        elif spell.per_day is not None and not free:
             warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
         elif spell.level > 0 and not (ritual and spell.ritual) and not free:
             await self._spend_slot(character, spell, slot, caster)
@@ -2649,6 +2699,21 @@ class ActionsMixin(ServerBase):
         await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
         return []
 
+    async def _spend_charges(self, character: Any, spell: Spell, slot: int) -> None:
+        """The charges a spell cast from an item costs: its own, one more per level above
+        the base with `item_upcast`."""
+        cost = spell.item_charges + max(0, slot - (spell.cast_level or spell.level))
+        if not cost:
+            return
+        data = _copy_sheet(character.sheet)
+        item = next((i for i in data["inventory"] if i["id"] == spell.item), None)
+        ch = item.get("charges") if item else None
+        if item is None or not ch or ch["max"] - ch["used"] < cost:
+            name = item["name"] if item else spell.name
+            raise GameError("{name} has no charges left", name=name)
+        ch["used"] += cost
+        await self._set_sheet(character, data, f"{character.name} used {item['name']}")
+
     def _use_innate(self, caster: MapObject, spell: Spell) -> list[str]:
         """One use of a spell a monster casts X per day (each token its own)."""
         if not spell.per_day:
@@ -2670,6 +2735,12 @@ class ActionsMixin(ServerBase):
             level = spell.cast_level or spell.level
             left = not spell.per_day or self._npc(caster)["uses"].get(spell.id, 0) < spell.per_day
             return [level] if left else []
+        if spell.item:
+            # From an item (Cube of Force: Shield): its level, with the charges left.
+            item = next((i for i in sheet.inventory if i.id == spell.item), None)
+            free = item.charges.max - item.charges.used if item and item.charges else 0
+            need = spell.item_charges
+            return [spell.cast_level or spell.level] if not need or free >= need else []
         return self._free_slots(sheet, spell.level) if spell.level else [0]
 
     @staticmethod
@@ -3722,6 +3793,19 @@ def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> d
         "outcome": outcome,
         **extra,
     }
+
+
+def _item_casting(sheet: Sheet, spell: Spell) -> sheet5e.Spellcasting:
+    """The spellcasting a spell cast from an item uses: the item's DC and attack bonus, else
+    the wielder's, else 8 + Proficiency Bonus and the Proficiency Bonus."""
+    pb = sheet5e.proficiency(sheet)
+    dc = spell.item_dc or sheet5e.spell_dc(sheet) or 8 + pb
+    attack = spell.item_attack
+    if attack is None:
+        attack = sheet5e.spell_attack(sheet)
+    return sheet.spellcasting.model_copy(
+        update={"dc": dc, "attack": pb if attack is None else attack}
+    )
 
 
 def _use_formula(

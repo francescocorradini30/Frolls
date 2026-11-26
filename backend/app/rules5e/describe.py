@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app import compendium
 from app.i18n import L, Msg, damage_name, join, skill_name, status_name
 from app.rules5e import editor_docs
 from app.rules5e.conditions import ConditionDef
@@ -282,6 +283,13 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
         text = L("{abilities} at least {n}", abilities=_list([_ability(a) for a in f.abilities]),
                  n=m.value)  # fmt: skip
         return text
+    elif k == "ability_bonus":
+        return L("{abilities} {n}, up to 20", abilities=_list([_ability(a) for a in f.abilities]),
+                 n=_signed(m.value))  # fmt: skip
+    elif k == "speed_min":
+        return L("Speed at least {value} ft", value=m.value)
+    elif k == "d20_min":
+        text = L("A d20 below {value} counts as {value} on {rolls}", value=m.value, rolls=rolls)
     else:  # boost
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
@@ -433,6 +441,8 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("The bearer loses its concentration"))
     if d.bloodied:
         add(L("Works only while the bearer is Bloodied"))
+    if d.off_when_hurt:
+        add(L("Off once the bearer takes damage, until the start of its next turn"))
     if d.broken_by:
         add(L("Ends at once when: {what}",
               what=_list([_value("broken_by", b) for b in d.broken_by])))  # fmt: skip
@@ -726,6 +736,8 @@ def use(u: Use, depth: int = 0) -> Lines:
         add(L("The attack roll is rolled again with Disadvantage: the lower die counts"))
     elif k == "strike":
         add(L("An opportunity attack against that creature, with the user's melee attack"))
+    elif k == "succeed":
+        add(L("The failed saving throw succeeds instead"))
     else:  # unshape
         add(L("Back to the user's own form"))
     if u.save and k in ("save", "effect", "damage"):
@@ -840,8 +852,27 @@ def item(i: Item) -> Lines:
         add(L("{n} charges, back at {reset}", n=c.max, reset=_value("reset", c.reset)))
     if i.use:
         out += use(i.use)
+    for sp in i.spells:
+        entry = compendium.get("spell", sp.spell)
+        name = entry["name"] if entry else sp.spell
+        add(
+            L("Casts {spell} for {n} charges", spell=name, n=sp.charges)
+            if sp.charges > 1
+            else L("Casts {spell} for 1 charge", spell=name)
+            if sp.charges
+            else L("Casts {spell} at will", spell=name)
+        )
+        if sp.level:
+            add(L("At level {level}", level=sp.level), 1)
+        if sp.upcast:
+            add(L("Each extra charge: one level higher"), 1)
+        if sp.dc:
+            add(L("Save DC {dc}", dc=sp.dc), 1)
+        if sp.attack is not None:
+            add(L("Spell attack {n}", n=_signed(sp.attack)), 1)
     if i.passive:
-        add(L("While worn or wielded:"))
+        add(L("While worn or wielded, without armor or shield:") if i.unarmored
+            else L("While worn or wielded:"))  # fmt: skip
         out += effect(i.passive, 1)
     return out
 

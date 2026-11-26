@@ -583,6 +583,10 @@ export interface SheetSpell {
   cast_level?: number | null
   /** What casting it costs the creature, if not its casting time. */
   cost?: 'action' | 'bonus' | 'reaction' | null
+  /** Cast from an item (its id): its charges per casting, one more per level with upcast. */
+  item?: string
+  item_charges?: number
+  item_upcast?: boolean
 }
 
 /** Mirror of Modifier in backend/app/rules5e/modifiers.py: one building block of a mechanic. */
@@ -842,6 +846,7 @@ export interface SheetUse {
     | 'ac'
     | 'disadvantage'
     | 'strike'
+    | 'succeed'
   formula: string
   /** Numbers by level for `{name}` in the formula. */
   vars?: Record<string, LevelTable>
@@ -959,6 +964,10 @@ export interface SheetItem {
   passive?: { name: string; choose?: { kind: 'ability' | 'damage_type' | 'skill' | 'condition'; options: string[] } | null } | null
   /** The option picked for the passive (Armor of Resistance: the damage type). */
   choice?: string
+  /** Spells it casts with its charges (stage 11b). */
+  spells?: { spell: string; level: number | null; charges: number; upcast: boolean; dc: number | null; attack: number | null; cost: string | null }[]
+  /** Its passive works only without armor and shield (Bracers of Defense). */
+  unarmored?: boolean
   /** How much Frolls resolves, and what the GM does by hand. */
   automation?: '' | 'full' | 'partial' | 'manual' | 'narrative'
   by_hand?: string
@@ -969,7 +978,7 @@ export interface SheetFeature {
   id: string
   ref: string
   name: string
-  source: 'class' | 'subclass' | 'species' | 'background' | 'feat' | 'custom' | 'monster' | 'granted'
+  source: 'class' | 'subclass' | 'species' | 'background' | 'feat' | 'custom' | 'monster' | 'granted' | 'item'
   level: number
   text: string
   cost: 'action' | 'bonus' | 'reaction' | 'other' | 'passive'

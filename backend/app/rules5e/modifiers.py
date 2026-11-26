@@ -104,6 +104,15 @@ ModKind = Literal[
     # The bearer's scores of the filter's abilities are at least `value` (Gauntlets of Ogre
     # Power: Strength 19); only on an item, for a built character.
     "ability_set",
+    # + value to the scores of the filter's abilities, up to 20 (Belt of Dwarvenkind); only
+    # on an item, for a built character.
+    "ability_bonus",
+    # The bearer's Speed is at least `value` (Boots of Striding and Springing: 30); only on
+    # an item, for a built character.
+    "speed_min",
+    # A d20 of the filter's rolls below `value` counts as `value` (Periapt of Wound Closure:
+    # death saving throws of 9 or lower are a 10).
+    "d20_min",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -424,6 +433,15 @@ def cant(mods: Sourced, what: str, roll: Roll | None = None) -> str | None:
         if m.filter == Filter() or (roll is not None and m.filter.matches(roll)):
             return name
     return None
+
+
+def d20_min(mods: Sourced, roll: Roll) -> tuple[int, str]:
+    """The lowest a d20 of this roll counts as (0 = no floor), and what sets it."""
+    best, why = 0, ""
+    for name, m in mods:
+        if m.kind == "d20_min" and not m.against and m.filter.matches(roll) and m.value > best:
+            best, why = m.value, name
+    return best, why
 
 
 def speed(base: int, mods: Sourced) -> int:

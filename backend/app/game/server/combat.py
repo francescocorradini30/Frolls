@@ -228,8 +228,14 @@ class CombatMixin(ServerBase):
         effects += [*self._auras(obj), *self._zone_inside(obj)] if obj else []
         conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
         bloodied = bool(obj) and any(e.bloodied for e in effects) and self._bloodied(obj)
+        # Cloak of Displacement: off once hurt, until the bearer's next turn.
+        hurt = bool(obj) and bool((obj.props.get("npc") or {}).get("took"))
         return [
-            e for e in effects if not conditions & set(e.unless) and (bloodied or not e.bloodied)
+            e
+            for e in effects
+            if not conditions & set(e.unless)
+            and (bloodied or not e.bloodied)
+            and not (hurt and e.off_when_hurt)
         ]
 
     def _bloodied(self, obj: MapObject | None) -> bool:

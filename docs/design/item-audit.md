@@ -395,4 +395,169 @@ rule, the text is the effect.
 | Weaver's Tools (1 GP) | narrative | Tool | — |
 | Woodcarver's Tools (1 GP) | narrative | Tool | — |
 
-## Wondrous items (162: not audited yet)
+## Wondrous items (162: 37 full, 43 partial, 42 manual, 40 narrative)
+
+| Item | Automation | What Frolls does | Left to the GM |
+|---|---|---|---|
+| Amulet of Health | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Constitution at least 19 | — |
+| Belt of Giant Strength (Cloud) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 27 | — |
+| Belt of Giant Strength (Fire) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 25 | — |
+| Belt of Giant Strength (Frost or Stone) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 23 | — |
+| Belt of Giant Strength (Hill) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 21 | — |
+| Belt of Giant Strength (Storm) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 29 | — |
+| Boots of Elvenkind | full | Wondrous item; While worn or wielded:; · Until removed; · Advantage on every roll (skills: stealth) | — |
+| Boots of Levitation | full | Wondrous item; Requires attunement; Casts Levitate at will | — |
+| Boots of the Winterlands | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Resistance to cold | — |
+| Bracers of Defense | full | Wondrous item; Requires attunement; While worn or wielded, without armor or shield:; · Until removed; · +2 to AC | — |
+| Brooch of Shielding | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Resistance to force; · No damage from these rolls (spells: srd-2024_magic-missile) | — |
+| Cape of the Mountebank | full | Wondrous item; 1 charges, back at Dawn; Casts Dimension Door for 1 charge | — |
+| Chime of Opening | full | Wondrous item; 10 charges, back at None; Casts Knock for 1 charge | — |
+| Circlet of Blasting | full | Wondrous item; 1 charges, back at Dawn; Casts Scorching Ray for 1 charge; · Spell attack +5 | — |
+| Cloak of Protection | full | Wondrous item; +1 to AC; +1 to saving throws; Requires attunement | — |
+| Crystal Ball | full | Wondrous item; Requires attunement; Casts Scrying at will; · Save DC 17 | — |
+| Cubic Gate | full | Wondrous item; 3 charges, back at Dawn; Casts Gate for 1 charge; Casts Plane Shift for 1 charge | — |
+| Eyes of Charming | full | Wondrous item; Requires attunement; 3 charges, back at Dawn; Casts Charm Person for 1 charge; · Each extra charge: one level higher; · Save DC 13 | — |
+| Gauntlets of Ogre Power | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Strength at least 19 | — |
+| Hat of Disguise | full | Wondrous item; Requires attunement; Casts Disguise Self at will | — |
+| Headband of Intellect | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Intelligence at least 19 | — |
+| Helm of Comprehending Languages | full | Wondrous item; Casts Comprehend Languages at will | — |
+| Helm of Teleportation | full | Wondrous item; Requires attunement; 3 charges, back at Dawn; Casts Teleport for 1 charge | — |
+| Mantle of Spell Resistance | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Advantage on saving throws (only against spells) | — |
+| Medallion of Thoughts | full | Wondrous item; Requires attunement; 5 charges, back at Dawn; Casts Detect Thoughts for 1 charge; · Save DC 13 | — |
+| Periapt of Proof against Poison | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Immunity to poison; · The bearer can't be poisoned | — |
+| Ring of Evasion | full | Wondrous item; Requires attunement; 3 charges, back at Dawn; The failed saving throw succeeds instead; Offered on the combat card when: A save of the bearer failed | — |
+| Ring of Invisibility | full | Wondrous item; Requires attunement; Applies its effects; Costs: Action; On the user: Ring of Invisibility; · until dismissed: until removed; · The bearer is invisible | — |
+| Ring of Jumping | full | Wondrous item; Requires attunement; Casts Jump at will | — |
+| Ring of Protection | full | Wondrous item; +1 to AC; +1 to saving throws; Requires attunement | — |
+| Ring of Resistance | full | Wondrous item; While worn or wielded:; · Until removed; · Resistance to the chosen type; · The creator picks a damage type among acid, cold, fire, force, lightning, necrotic, poison, psychic, radiant, thunder | — |
+| Ring of Telekinesis | full | Wondrous item; Requires attunement; Casts Telekinesis at will | — |
+| Ring of Three Wishes | full | Wondrous item; 3 charges, back at None; Casts Wish for 1 charge | — |
+| Ring of Warmth | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · cold damage taken is reduced by 2d8 | — |
+| Ring of Water Walking | full | Wondrous item; Casts Water Walk at will | — |
+| Robe of the Archmagi | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Without armor, base AC 15 + Dexterity modifier; · Advantage on saving throws (only against spells); · +2 to the spell save DC; · +2 to attack rolls (attacks: spell) | — |
+| Stone of Good Luck (Luckstone) | full | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · +1 to ability checks, saving throws | — |
+| Bag of Beans | partial | Wondrous item; The target makes a saving throw; Dexterity saving throw, DC 15; Costs: Action | Dumped beans explode in a 10-foot Sphere (you too); planted, roll on the table. |
+| Bead of Force | partial | Wondrous item; The target makes a saving throw; Dexterity saving throw, DC 15; Costs: Action | Each creature in a 10-foot Sphere; those who fail are trapped in a sphere of force for 1 minute. |
+| Belt of Dwarvenkind | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Constitution +2, up to 20; · Resistance to poison | Advantage on saves against Poisoned and on Persuasion with dwarves; Darkvision and Poison Resistance only for those who aren't dwarves. |
+| Boots of Speed | partial | Wondrous item; Requires attunement; 1 charges, back at Long rest; Applies its effects; Costs: Bonus Action; On the user: Boots of Speed; · until dismissed: until removed; · Speed × 200 % | Opportunity Attacks against you have Disadvantage; 10 minutes in all per Long Rest; click again (remove the effect) to stop. |
+| Boots of Striding and Springing | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Speed at least 30 ft | Heavy armor and weight don't reduce your Speed; once per turn, jump 30 feet for 10 feet of movement. |
+| Bracers of Archery | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · +2 damage on spell damage (only with this item) | Proficiency with the Longbow and Shortbow. |
+| Cloak of Arachnida | partial | Wondrous item; Requires attunement; 1 charges, back at Dawn; Casts Web for 1 charge; · Save DC 13; While worn or wielded:; · Until removed; · Resistance to poison | Climb Speed and Spider Climb; webs don't hold you; its Web fills twice the area. |
+| Cloak of Displacement | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · attack rolls against the bearer have Disadvantage; · Off once the bearer takes damage, until the start of its next turn | It doesn't work while your Speed is 0. |
+| Cloak of Elvenkind | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Advantage on every roll (skills: stealth) | Perception checks to perceive you have Disadvantage. |
+| Cloak of the Bat | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Advantage on every roll (skills: stealth) | In Dim Light or Darkness: Fly Speed 40 feet, and once per dawn Polymorph into a Bat. |
+| Crystal Ball of Mind Reading | partial | Wondrous item; Requires attunement; Casts Scrying at will; · Save DC 17 | Detect Thoughts (DC 17) through the sensor, without Concentration. |
+| Crystal Ball of Telepathy | partial | Wondrous item; Requires attunement; Casts Scrying at will; · Save DC 17 | Telepathy through the sensor; Suggestion (DC 17) once per dawn. |
+| Crystal Ball of True Seeing | partial | Wondrous item; Requires attunement; Casts Scrying at will; · Save DC 17 | Truesight 120 feet around the sensor. |
+| Cube of Force | partial | Wondrous item; Requires attunement; 10 charges, back at Dawn; Casts Mage Armor for 1 charge; · Save DC 17; Casts Shield for 1 charge; · Save DC 17; Casts Tiny Hut for 3 charges; · Save DC 17; Casts Private Sanctum for 4 charges; · Save DC 17; Casts Resilient Sphere for 4 charges; · Save DC 17; Casts Wall of Force for 5 charges; · Save DC 17 | Its faces' spells come from its charges; nothing else. |
+| Decanter of Endless Water | partial | Wondrous item; The target makes a saving throw; Strength saving throw, DC 13; Costs: Action; On the targets: Geyser; · Ends at the start of the creator's turn, after 10 turns; · Gives prone, which stay after the effect | Geyser: one creature in a 30-foot Line. Splash and Fountain only pour water. |
+| Dragon Orb | partial | Wondrous item; Requires attunement; 7 charges, back at Dawn; Casts Cure Wounds for 4 charges; · At level 9; Casts Daylight for 1 charge; Casts Death Ward for 2 charges; Casts Detect Magic at will; Casts Scrying for 3 charges; · Save DC 18 | Controlling it takes a DC 15 Charisma save (Charmed on a failure); Call Dragons. |
+| Dust of Disappearance | partial | Wondrous item; Applies its effects; Costs: Action; On the targets: Dust of Disappearance; · 2d4 minutes: until removed; · The bearer is invisible; · Ends at once when: It makes an attack roll, It casts a spell, It deals damage | Pick yourself and every creature within 10 feet. |
+| Dust of Sneezing and Choking | partial | Wondrous item; The target makes a saving throw; Constitution saving throw, DC 15; Costs: Action; Only creatures of these types: aberration, beast, celestial, dragon, fey, fiend, giant, humanoid, monstrosity; On the targets: Sneezing; · 1 minute: ends at the start of the creator's turn, after 10 turns; · The bearer is incapacitated; · At the end of the bearer's turn: Constitution save, DC 15; a success ends the effect | Every creature within 30 feet, you too; they are suffocating; Lesser Restoration ends it. |
+| Eyes of the Eagle | partial | Wondrous item; While worn or wielded:; · Until removed; · Advantage on every roll (skills: perception) | Only Perception checks that rely on sight. |
+| Gem of Brightness | partial | Wondrous item; 50 charges, back at None; The target makes a saving throw; Constitution saving throw, DC 15; Costs: Action; On the targets: Blinded; · 1 minute: ends at the start of the creator's turn, after 10 turns; · The bearer is blinded; · At the end of the bearer's turn: Constitution save, DC 15; a success ends the effect | The 30-foot Cone costs 5 charges; light without charges. |
+| Gloves of Missile Snaring | partial | Wondrous item; Requires attunement; Reduces the damage of the hit by 1d10+@dex; Offered on the combat card when: An attack hits the bearer | Only with a free hand; reduced to 0, you can catch the missile. |
+| Helm of Brilliance | partial | Wondrous item; Requires attunement; Casts Daylight at will; · Save DC 18; Casts Fireball at will; · Save DC 18; Casts Prismatic Spray at will; · Save DC 18; Casts Wall of Fire at will; · Save DC 18; While worn or wielded:; · Until removed; · Resistance to fire | Each spell uses up one of its gems (opal, fire opal, diamond, ruby); Resistance only while it has a ruby; Diamond Light and Fire Opal flames. |
+| Helm of Telepathy | partial | Wondrous item; Requires attunement; 2 charges, back at Dawn; Casts Detect Thoughts for 1 charge; · Save DC 13; Casts Suggestion for 1 charge; · Save DC 13 | Each spell once per dawn; telepathy 30 feet. |
+| Horn of Blasting | partial | Wondrous item; The target makes a saving throw; Constitution saving throw, DC 15; Costs: Action; On the targets: Deafened; · 1 minute: ends at the start of the creator's turn, after 10 turns; · The bearer is deafened | A 30-foot Cone; 20% chance it explodes (10d6 Force to you). |
+| Necklace of Fireballs | partial | Wondrous item; 6 charges, back at None; Casts Fireball for 1 charge; · At level 3; · Each extra charge: one level higher; · Save DC 15 | It has 1d6 + 3 beads: set its charges. Each bead after the first adds 1d6 (cast it higher). |
+| Necklace of Prayer Beads | partial | Wondrous item; Requires attunement; 6 charges, back at Dawn; Casts Bless for 1 charge; Casts Cure Wounds for 1 charge; · At level 2; Casts Greater Restoration for 1 charge; Casts Shining Smite for 1 charge; Casts Guardian of Faith for 1 charge; Casts Wind Walk for 1 charge | Only the beads it has (remove the others when editing the item); each bead once per dawn. |
+| Pearl of Power | partial | Wondrous item; Requires attunement; 1 charges, back at Dawn; Spell slots back, of level 3 at most, with levels adding up to 3; Costs: Action | One spell slot of level 3 or lower (not several lower ones). |
+| Periapt of Health | partial | Wondrous item; Requires attunement; 1 charges, back at Dawn; Heals 2d4+2 hit points; Costs: Action | Advantage on saves to avoid or end the Poisoned condition. |
+| Periapt of Wound Closure | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · A d20 below 10 counts as 10 on saving throws (only death saves) | Hit Point Dice spent to heal restore twice as many Hit Points. |
+| Pipes of Haunting | partial | Wondrous item; 3 charges, back at Dawn; The target makes a saving throw; Wisdom saving throw, DC 15; Costs: Action; On the targets: Pipes of Haunting; · 1 minute: ends at the start of the creator's turn, after 10 turns; · The bearer is frightened; · At the end of the bearer's turn: Wisdom save, DC 15; a success ends the effect | Creatures of your choice within 30 feet; a success makes one immune for 24 hours. |
+| Ring of Animal Influence | partial | Wondrous item; 3 charges, back at Dawn; Casts Animal Friendship for 1 charge; · Save DC 13; Casts Fear for 1 charge; · Save DC 13; Casts Speak with Animals for 1 charge; · Save DC 13 | Its Fear affects only Beasts. |
+| Ring of Elemental Command | partial | Wondrous item; Requires attunement; 5 charges, back at Dawn; While worn or wielded:; · Until removed; · Advantage on attack rolls (the other creature is: elemental); · attack rolls against the bearer have Disadvantage (the other creature is: elemental) | The plane's benefits, its spells (DC 18, charges) and Elemental Compulsion (DC 18 Wisdom). |
+| Ring of Free Action | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · The bearer can't be paralyzed, restrained | Only magic can't paralyze or restrain you, nor reduce your Speed; Difficult Terrain costs no extra movement. |
+| Ring of Shooting Stars | partial | Wondrous item; Requires attunement; 6 charges, back at Dawn; Casts Dancing Lights at will; Casts Light at will; Casts Faerie Fire for 1 charge | Lightning Spheres (2 charges) and Shooting Stars (1 to 3 charges, DC 15 Dexterity, 5d4 Radiant each). |
+| Ring of Spell Turning | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Advantage on saving throws (only against spells) | A successful save against a spell of level 7 or lower: no effect on you; a single-target spell can be turned back on its caster with a Reaction. |
+| Robe of Eyes | partial | Wondrous item; Requires attunement; While worn or wielded:; · Until removed; · Advantage on every roll (skills: perception) | Only checks that rely on sight; Darkvision and Truesight 120 feet; Light or Daylight on it blinds you. |
+| Robe of Scintillating Colors | partial | Wondrous item; Requires attunement; 3 charges, back at Dawn; Applies its effects; Costs: Action; On the user: Scintillating Colors; · until the end of your next turn: ends at the end of the creator's turn, after 1 turns; · attack rolls against the bearer have Disadvantage | Creatures in its Bright Light that see you: DC 15 Wisdom save or Stunned until it ends. |
+| Robe of Stars | partial | Wondrous item; +1 to saving throws; Requires attunement; 6 charges, back at Dawn; Casts Magic Missile for 1 charge; · At level 5 | Its stars come back at dusk; it can carry you to the Astral Plane. |
+| Rope of Entanglement | partial | Wondrous item; The target makes a saving throw; Dexterity saving throw, DC 15; Costs: Action; On the targets: Rope of Entanglement; · until dismissed: until removed; · The bearer is restrained; · Escape DC 15: Strength (Athletics) or Dexterity (Acrobatics), with an action | One creature within 20 feet; the rope has AC 20 and 20 HP. |
+| Scarab of Protection | partial | Wondrous item; +1 to AC; Requires attunement; 12 charges, back at Long rest; The failed saving throw succeeds instead; Offered on the combat card when: A save of the bearer failed; While worn or wielded:; · Until removed; · Advantage on saving throws (only against spells) | Also against harmful effects of Undead; it crumbles when its last charge is spent. |
+| Talisman of Pure Good | partial | Wondrous item; Requires attunement; 7 charges, back at Long rest; While worn or wielded:; · Until removed; · +2 to attack rolls (attacks: spell) | Pure Rebuke (DC 20 Dexterity, Disadvantage for Fiends and Undead: destroyed on a failure, 4d6 Psychic on a success); it burns Fiends and Undead that touch it. |
+| Talisman of Ultimate Evil | partial | Wondrous item; Requires attunement; 6 charges, back at Long rest; While worn or wielded:; · Until removed; · +2 to attack rolls (attacks: spell) | Ultimate End (DC 20 Dexterity, Disadvantage for Celestials: destroyed on a failure, 4d6 Psychic on a success); it burns others that touch it. |
+| Wind Fan | partial | Wondrous item; Casts Gust of Wind at will; · Save DC 13 | Each use after the first before dawn: a cumulative 20% chance it tears. |
+| Amulet of the Planes | manual | Wondrous item; Requires attunement | A DC 15 Intelligence (Arcana) check: Plane Shift on a success, a random destination on a failure. |
+| Apparatus of the Crab | manual | Wondrous item | A vehicle: AC 20, 200 HP; its claws hit at +8. |
+| Bag of Tricks | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (roll on the bag's table; three per dawn) |
+| Bowl of Commanding Water Elementals | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (Water Elemental, once per dawn) |
+| Brazier of Commanding Fire Elementals | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (Fire Elemental, once per dawn) |
+| Candle of Invocation | manual | Wondrous item; Requires attunement | Lit: Advantage on D20 Tests in its light; Clerics and Druids cast level 1 spells without slots; or Gate once. |
+| Censer of Controlling Air Elementals | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (Air Elemental, once per dawn) |
+| Dust of Dryness | manual | Wondrous item | On a water Elemental within 5 feet: DC 13 Constitution save, 10d6 Necrotic, half on a success. |
+| Efreeti Bottle | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (an Efreeti; roll on the table the first time) |
+| Elemental Gem | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (an Elemental by the gem's color; then it is no longer magical) |
+| Feather Token (Bird) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Roc that can't attack) |
+| Feather Token (Whip) | manual | Wondrous item | A floating whip: a Bonus Action melee spell attack (+9) within 10 feet of it, 1d6 + 5 Force; it lasts 1 hour. |
+| Figurine of Wondrous Power (Bronze Griffon) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Griffon for 6 hours) |
+| Figurine of Wondrous Power (Ebony Fly) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Giant Fly for 12 hours) |
+| Figurine of Wondrous Power (Golden Lions) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Lion for 1 hour each) |
+| Figurine of Wondrous Power (Ivory Goats) | manual | Wondrous item; 24 charges, back at Long rest | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (the goat of its kind) |
+| Figurine of Wondrous Power (Marble Elephant) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (an Elephant for 24 hours) |
+| Figurine of Wondrous Power (Obsidian Stead) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Nightmare for 24 hours) |
+| Figurine of Wondrous Power (Onyx Dog) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Mastiff for 6 hours) |
+| Figurine of Wondrous Power (Serpentine Owl) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Giant Owl for 8 hours) |
+| Figurine of Wondrous Power (Silver Raven) | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Raven for 12 hours) |
+| Horn of Valhalla | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (2 to 5 Berserkers; once every 7 days) |
+| Ioun Stone | manual | Wondrous item | Its benefit depends on the stone: edit the item for this game (Rules editor) to give it the stone's passive. |
+| Iron Bands | manual | Wondrous item | A ranged attack (Dexterity + Proficiency Bonus): Restrained until released; a DC 20 Strength (Athletics) check breaks it. Once per dawn. |
+| Iron Flask | manual | Wondrous item | A creature from another plane within 60 feet: DC 17 Wisdom save or trapped in the flask. |
+| Manual of Bodily Health | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Manual of Gainful Exercise | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Manual of Quickness of Action | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Mirror of Life Trapping | manual | Wondrous item | Creatures that see their reflection within 30 feet: DC 15 Charisma save or trapped. |
+| Mysterious Deck | manual | Wondrous item | Each card drawn: apply its effect by hand. |
+| Necklace of Adaptation | manual | Wondrous item; Requires attunement | Advantage on saves to avoid or end the Poisoned condition; you breathe in any environment. |
+| Pipes of the Sewers | manual | Wondrous item; Requires attunement | Calls Swarms of Rats; a swarm within 30 feet: DC 15 Wisdom save or it obeys while you play. |
+| Ring of Djinni Summoning | manual | Wondrous item; Requires attunement | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (a Djinni, with Concentration up to 1 hour) |
+| Ring of Regeneration | manual | Wondrous item; Requires attunement | 1d6 Hit Points every 10 minutes while you have at least 1. |
+| Ring of Spell Storing | manual | Wondrous item; Requires attunement | Up to 5 levels of stored spells, cast with the original caster's DC and attack bonus. |
+| Ring of the Ram | manual | Wondrous item; Requires attunement; 3 charges, back at Dawn | 1 to 3 charges: a ranged spell attack (+7), 2d10 Force per charge and pushed 5 feet per charge. |
+| Sphere of Annihilation | manual | Wondrous item | Controlled with a DC 25 Intelligence (Arcana) check; touched: DC 19 Dexterity save or 8d10 Force. |
+| Stone of Controlling Earth Elementals | manual | Wondrous item | It summons a creature: place its token from the compendium; it acts right after you and obeys you. (Earth Elemental, once per dawn) |
+| Talisman of the Sphere | manual | Wondrous item; Requires attunement | Advantage on the Arcana check to control a Sphere of Annihilation, which moves farther. |
+| Tome of Clear Thought | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Tome of Leadership and Influence | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Tome of Understanding | manual | Wondrous item | Studying it raises the score by 2 (maximum 30): change it on the sheet. |
+| Airship | narrative | Wondrous item | — |
+| Amulet of Proof against Detection and Location | narrative | Wondrous item; Requires attunement | — |
+| Bag of Devouring | narrative | Wondrous item | — |
+| Bag of Holding | narrative | Wondrous item | — |
+| Broom of Flying | narrative | Wondrous item; Requires attunement | — |
+| Carpet of Flying | narrative | Wondrous item | — |
+| Cloak of the Manta Ray | narrative | Wondrous item; Requires attunement | — |
+| Deck of Illusions | narrative | Wondrous item | — |
+| Dimensional Shackles | narrative | Wondrous item | — |
+| Efficient Quiver | narrative | Wondrous item | — |
+| Eversmoking Bottle | narrative | Wondrous item | — |
+| Eyes of Minute Seeing | narrative | Wondrous item | — |
+| Feather Token (Anchor) | narrative | Wondrous item | — |
+| Feather Token (Fan) | narrative | Wondrous item | — |
+| Feather Token (Swan Boat) | narrative | Wondrous item | — |
+| Feather Token (Tree) | narrative | Wondrous item | — |
+| Folding Boat | narrative | Wondrous item | — |
+| Gem of Seeing | narrative | Wondrous item; Requires attunement; 3 charges, back at Dawn | — |
+| Gloves of Swimming and Climbing | narrative | Wondrous item; Requires attunement | — |
+| Goggles of Night | narrative | Wondrous item | — |
+| Handy Haversack | narrative | Wondrous item | — |
+| Horseshoes of Speed | narrative | Wondrous item | — |
+| Horseshoes of a Zephyr | narrative | Wondrous item | — |
+| Instant Fortress | narrative | Wondrous item; Requires attunement | — |
+| Lantern of Revealing | narrative | Wondrous item | — |
+| Manual of Golems | narrative | Wondrous item | — |
+| Marvelous Pigments | narrative | Wondrous item | — |
+| Portable Hole | narrative | Wondrous item | — |
+| Ring of Feather Falling | narrative | Wondrous item; Requires attunement | — |
+| Ring of Mind Shielding | narrative | Wondrous item; Requires attunement | — |
+| Ring of Swimming | narrative | Wondrous item | — |
+| Ring of X-ray Vision | narrative | Wondrous item; Requires attunement | — |
+| Robe of Useful Items | narrative | Wondrous item | — |
+| Rope of Climbing | narrative | Wondrous item | — |
+| Slippers of Spider Climbing | narrative | Wondrous item; Requires attunement | — |
+| Sovereign Glue | narrative | Wondrous item | — |
+| Universal Solvent | narrative | Wondrous item | — |
+| Well of Many Worlds | narrative | Wondrous item | — |
+| Winged Boots | narrative | Wondrous item; Requires attunement | — |
+| Wings of Flying | narrative | Wondrous item; Requires attunement | — |

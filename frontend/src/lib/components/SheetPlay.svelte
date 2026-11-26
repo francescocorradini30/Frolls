@@ -99,7 +99,7 @@
   }
 
   function cast(sp: SheetSpell) {
-    const slot = sp.level === 0 ? null : slotFor(sp)
+    const slot = sp.level === 0 || sp.item ? null : slotFor(sp)
     if (sp.level > 0 && slot === null) return store.toast(t('play.noSlots', { name: sp.name }))
     const tok = token()
     if (tok) store.startSpell(tok, sp, slot)
@@ -151,7 +151,18 @@
   const spellLevels = $derived([...new Set(spells.map((s) => s.level))])
   const TIME: Record<string, string> = { action: 'A', bonus: 'BA', reaction: 'R', long: '1 min+' }
 
-  const SOURCES = ['class', 'subclass', 'species', 'background', 'feat', 'granted', 'custom', 'monster'] as const
+  const SOURCES = ['class', 'subclass', 'species', 'background', 'feat', 'granted', 'item', 'custom', 'monster'] as const
+
+  function itemName(id: string): string {
+    return sheet.inventory.find((i) => i.id === id)?.name ?? ''
+  }
+
+  /** "2/3" charges left on the item, or "at will". */
+  function itemCharges(sp: SheetSpell): string {
+    const it = sheet.inventory.find((i) => i.id === sp.item)
+    if (!sp.item_charges || !it?.charges) return t('ab.atWill')
+    return `${it.charges.max - it.charges.used}/${it.charges.max}`
+  }
   const features = $derived(SOURCES.map((src) => [src, sheet.features.filter((f) => f.source === src)] as const).filter(([, fs]) => fs.length))
 
   function expand(id: string, ref: string) {
@@ -304,7 +315,7 @@
             <div class="spell-row">
               <button class="action" onclick={() => cast(sp)} title={t('play.cast', { name: sp.name })}>
                 <span class="tag time">{TIME[sp.casting_time ?? 'action']}</span>
-                <span class="name">{sp.name}{#if sp.concentration}<small title={t('card.concentration')}> ◎</small>{/if}{#if sp.ritual}<small title={t('play.ritual')}> ®</small>{/if}</span>
+                <span class="name">{sp.name}{#if sp.item}<small class="muted" title={t('play.fromItem', { name: itemName(sp.item) })}> ◈ {itemCharges(sp)}</small>{/if}{#if sp.concentration}<small title={t('card.concentration')}> ◎</small>{/if}{#if sp.ritual}<small title={t('play.ritual')}> ®</small>{/if}</span>
                 {#if sp.damage}<span class="dmg">{sp.damage} {sp.heal ? 'healing' : sp.damage_type}</span>{/if}
                 {#if sp.save}<span class="hit">{t('card.save', { ability: abilityShort(sp.save) })}</span>{:else if sp.attack}<span class="hit">{t('play.attack')}</span>{/if}
               </button>

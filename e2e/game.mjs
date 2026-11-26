@@ -1890,6 +1890,32 @@ const potionCard = await pl.evaluate(() => window.__store.chat.findLast((m) => m
 await pl.evaluate((id) => window.__store.send({ type: 'combat.undo', card_id: id }), potionCard)
 await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.hp.current === 10, null, { timeout: 3000 }).catch(() => {})
 check('Undo gives back the potion and the hit points', await pl.evaluate(() => { const sh = window.__store.character('ab-hero')?.sheet; return sh?.hp.current === 10 && sh.inventory.some((i) => i.name === 'Potion of Healing') }))
+
+// 59b. Wondrous items (stage 11b): a Hat of Disguise, worn and attuned, puts its spell in the
+// Spells tab, cast from the item (◈) at will.
+// Target mode for the potion closed the sheet: open it again on the inventory.
+await pl.evaluate(() => (window.__store.openCharacterId = 'ab-hero'))
+await pl.locator('.play').waitFor({ timeout: 3000 }).catch(() => {})
+await pl.locator('.play .tabs').getByText('Inventory').click()
+if (!(await pl.getByLabel('Search items').isVisible())) await pl.getByText('+ Add item').click()
+await pl.getByLabel('Search items').fill('hat of disguise')
+const hatRow = pl.locator('.picker .result', { has: pl.locator('.name', { hasText: /^Hat of Disguise/ }) })
+check('a wondrous item is marked ● in the picker', await hatRow.first().locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await hatRow.first().getByText('Add').click()
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.name === 'Hat of Disguise'), null, { timeout: 3000 }).catch(() => {})
+await gm.evaluate(() => {
+  const c = window.__store.character('ab-hero')
+  const sheet = JSON.parse(JSON.stringify(c.sheet))
+  for (const i of sheet.inventory) if (i.name === 'Hat of Disguise') Object.assign(i, { equipped: true, attuned: true })
+  window.__store.send({ type: 'char.update', id: 'ab-hero', patch: { sheet } })
+})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.spells.some((s) => s.name === 'Disguise Self' && s.item), null, { timeout: 4000 }).catch(() => {})
+check('the worn hat gives its spell, cast from the item', await pl.evaluate(() => window.__store.character('ab-hero')?.sheet?.spells.some((s) => s.name === 'Disguise Self' && s.item)))
+await pl.locator('.play .tabs').getByText('Spells').click()
+const hatSpell = pl.locator('.play .spell-row', { hasText: 'Disguise Self' })
+check('…shown in the Spells tab with ◈ at will', (await hatSpell.first().textContent({ timeout: 3000 }).catch(() => ''))?.includes('◈'))
+await pl.screenshot({ path: `${OUT}/pl-item-spell.png` })
+await pl.locator('.play .tabs').getByText('Inventory').click()
 await pl.keyboard.press('Escape')
 await gm.evaluate(() => window.__store.deleteObjects(['iv-h']))
 
