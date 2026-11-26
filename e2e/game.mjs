@@ -1840,6 +1840,13 @@ check('a level 4 spell is classified too (Death Ward ●)', await wardRow.first(
 await gm.getByLabel('Search the compendium').fill('wall of force')
 const forceRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Wall of Force/ }) })
 check('…and the level 5 Wall of Force is marked ○', await forceRow.first().locator('.auto.manual').waitFor({ timeout: 4000 }).then(() => true, () => false))
+// 58j. Levels 6 to 9: Power Word Kill is fully automated, Wish is left to the GM.
+await gm.getByLabel('Search the compendium').fill('power word kill')
+const killRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Power Word Kill/ }) })
+check('a level 9 spell is classified too (Power Word Kill ●)', await killRow.first().locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.getByLabel('Search the compendium').fill('wish')
+const wishRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Wish/ }) })
+check('…and Wish is marked ○', await wishRow.first().locator('.auto.manual').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
 await gm.getByRole('button', { name: 'Chat' }).click()
 

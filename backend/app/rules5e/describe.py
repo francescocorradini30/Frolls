@@ -610,8 +610,20 @@ def spell(s: SpellDef) -> Lines:
             if s.cure_limit
             else L("Ends these conditions on each target: {conditions}", conditions=conditions)
         )  # fmt: skip
-    if s.heal == "revive":
+    if s.heal == "revive" and s.heal_full:
+        add(L("A dead creature comes back to life with all its hit points"))
+    elif s.heal == "revive":
         add(L("A dead creature comes back to life with {dice} hit points", dice=s.damage or "1"))
+    elif s.heal_full:
+        add(L("The targets regain all their hit points"))
+    if s.lethal:
+        add(L("A creature its damage drops to 0 hit points dies"))
+    for tier in sorted(s.by_hp, key=lambda x: x.hp):
+        if tier.kill:
+            add(L("A creature with {n} hit points or fewer dies instead", n=tier.hp))
+        else:
+            add(L("A creature with {n} hit points or fewer gets instead:", n=tier.hp))
+            out += _applies(tier.effects, 1)
     if s.dispels == "spells":
         add(L("Ends the spells on each target up to the slot's level; a spellcasting check for each higher one"))
     elif s.dispels == "curses":
@@ -619,7 +631,8 @@ def spell(s: SpellDef) -> Lines:
     if s.drain:
         add(L("The caster regains {n}% of the damage dealt", n=s.drain))
     out += _applies(s.effects, 0)
-    if not (s.attack or s.save or s.damage or s.effects or s.cures or s.dispels or s.heal):
+    if not (s.attack or s.save or s.damage or s.effects or s.cures or s.dispels or s.heal
+            or s.by_hp):  # fmt: skip
         add(L("Nothing automatic: the text says what happens"))
     return out
 

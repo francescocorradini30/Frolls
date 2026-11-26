@@ -9,7 +9,7 @@ tests/test_spell_audit.py checks it and casts each automated spell.
 """
 
 # Levels whose spells are all classified here (the audit goes level by level).
-AUDITED_LEVELS = {0, 1, 2, 3, 4, 5}
+AUDITED_LEVELS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
 
 # Until the end of the caster's next turn / the start of it; until the start or the end of
 # the bearer's next turn.
@@ -1290,5 +1290,498 @@ SPELL_AUDIT: dict[str, dict] = {
         "by_hand": "Draw the wall (ten 10-by-10-foot panels, AC 15, 30 Hit Points per inch of "
         "thickness); a creature enclosed by it makes a Dexterity save to move out with its "
         "Reaction.",
+    },
+    # --- Level 6 -----------------------------------------------------------------------
+    "Blade Barrier": {
+        "automation": "partial",
+        "area": {"shape": "line", "size_ft": 100, "width_ft": 5},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+        "by_hand": "The wall can be a ring 60 feet across instead. It gives Three-Quarters Cover "
+        "and its space is Difficult Terrain.",
+    },
+    "Chain Lightning": {
+        "automation": "partial",
+        "targets": 4,
+        "by_hand": "The three other targets must be within 30 feet of the first.",
+    },
+    "Circle of Death": {"automation": "full"},
+    "Conjure Fey": {
+        "automation": "partial",
+        "targets": 1,
+        "effects": effect("Conjure Fey", **UNTIL_CASTER_START, modifiers=gives("frightened")),
+        "by_hand": "The spirit attacks a creature within 5 feet of it (place a token for it). "
+        "On later turns a Bonus Action teleports it up to 30 feet and attacks again: cast "
+        "again and give the slot back.",
+    },
+    "Contingency": {
+        "automation": "manual",
+        "by_hand": "When the trigger occurs, cast the contingent spell (level 5 or lower, on "
+        "you) without spending its slot again; then Contingency ends.",
+    },
+    "Create Undead": {
+        "automation": "manual",
+        "by_hand": "Place a Ghoul token per corpse (more, or Ghasts, Wights and Mummies, with a "
+        "higher slot) and give them to the caster's player; a Bonus Action commands them.",
+    },
+    "Disintegrate": {"automation": "full", "upcast": "3d6", "lethal": True},
+    "Eyebite": {
+        "automation": "partial",
+        "range_ft": 60,
+        "targets": 1,
+        "effects": effect("Eyebite", **MINUTE_CONC,
+                          choose={"kind": "condition",
+                                  "options": ["unconscious", "frightened", "poisoned"]},
+                          modifiers=[{"kind": "condition", "chosen": True}]),
+        "by_hand": "Asleep: the target wakes if it takes damage or is shaken awake. Panicked: "
+        "it Dashes away from you on its turns. A Magic action on later turns targets another "
+        "creature: cast again and give the slot back.",
+    },
+    "Find the Path": NARRATIVE,
+    "Flesh to Stone": {
+        "automation": "partial",
+        "effects": [
+            {"to": "targets", "effect": {"name": "Flesh to Stone", **MINUTE_CONC,
+                                         "modifiers": gives("restrained")}},
+            {"to": "saved", "effect": {"name": "Flesh to Stone (slowed)", **UNTIL_CASTER_START,
+                                       "modifiers": [{"kind": "speed_set", "value": 0}]}},
+        ],
+        "by_hand": "The Restrained target saves again at the end of each of its turns: three "
+        "successes end the spell, three failures make it Petrified. Constructs succeed.",
+    },
+    "Forbiddance": {
+        "automation": "manual",
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Creatures of the chosen types take 5d10 Radiant or Necrotic damage when they "
+        "enter the area for the first time on a turn or end their turn there. No teleporting "
+        "or planar travel into it.",
+    },
+    "Freezing Sphere": {
+        "automation": "partial",
+        "by_hand": "On water it freezes a 30-foot square (swimmers Restrained). The globe can "
+        "be kept and thrown later instead.",
+    },
+    "Globe of Invulnerability": {
+        "automation": "manual",
+        "by_hand": "Spells of level 5 or lower (one level higher per slot level above 6) cast "
+        "from outside the 10-foot Emanation have no effect on anything inside it.",
+    },
+    "Guards and Wards": NARRATIVE,
+    "Harm": {
+        "automation": "partial",
+        "by_hand": "On a failed save the target's Hit Point maximum drops by the Necrotic damage "
+        "it took (not below 1).",
+    },
+    "Heal": {
+        "automation": "full",
+        "heal": "healing",
+        "damage": "70",
+        "upcast": "10",
+        "cures": ["blinded", "deafened", "poisoned"],
+    },
+    "Heroes' Feast": {
+        "automation": "partial",
+        "damage": "",
+        "damage_type": "",
+        "area": None,
+        "targets": 12,
+        "effects": effect("Heroes' Feast", duration="24 hours", rounds=None, modifiers=[
+            {"kind": "resist", "types": ["poison"]},
+            {"kind": "condition_immunity", "types": ["frightened", "poisoned"]},
+        ]),
+        "by_hand": "The benefits start after the hour-long feast. Each creature's Hit Point "
+        "maximum and current Hit Points also increase by 2d10.",
+    },
+    "Instant Summons": NARRATIVE,
+    "Irresistible Dance": {
+        "automation": "partial",
+        "attack": False,
+        "effects": effect("Irresistible Dance", **MINUTE_CONC, modifiers=[
+            *gives("charmed"),
+            {"kind": "disadvantage", "filter": {"rolls": ["save"], "abilities": ["dex"]}},
+            {"kind": "disadvantage", "filter": {"rolls": ["attack"]}},
+            {"kind": "advantage", "against": True, "filter": {"rolls": ["attack"]}},
+            {"kind": "speed_set", "value": 0},
+        ]),
+        "by_hand": "On each of its turns the target can take an action to repeat the save. On a "
+        "successful first save it still dances in place until the end of its next turn.",
+    },
+    "Magic Jar": {
+        "automation": "manual",
+        "save": None,
+        "by_hand": "Your body is catatonic. From the container you try to possess a Humanoid "
+        "within 100 feet (Charisma save): use its Hit Points, Strength, Dexterity, "
+        "Constitution and Speed, and keep your other statistics.",
+    },
+    "Mass Suggestion": {
+        "automation": "partial",
+        "targets": 12,
+        "effects": effect("Mass Suggestion", duration="24 hours", rounds=None,
+                          modifiers=gives("charmed"), broken_by=["harmed"]),
+        "by_hand": "Each Charmed target pursues the suggestion. A higher slot lasts longer (10, "
+        "30 or 366 days).",
+    },
+    "Move Earth": NARRATIVE,
+    "Planar Ally": NARRATIVE,
+    "Programmed Illusion": NARRATIVE,
+    "Sunbeam": {
+        "automation": "partial",
+        "range_ft": 0,
+        "effects": effect("Sunbeam", **UNTIL_CASTER_START, modifiers=gives("blinded")),
+        "by_hand": "A Magic action on later turns creates a new Line: cast again and give the "
+        "slot back. The mote above you sheds sunlight.",
+    },
+    "Transport via Plants": NARRATIVE,
+    "True Seeing": {
+        "automation": "manual",
+        "targets": 1,
+        "by_hand": "The target has Truesight 120 feet: Invisibility and illusions give no "
+        "benefit against it.",
+    },
+    "Wall of Ice": {
+        "automation": "partial",
+        "damage_type": "cold",
+        "upcast": "2d6",
+        "area": {"shape": "line", "size_ft": 100, "width_ft": 5},
+        "by_hand": "The wall (AC 12, 30 Hit Points per 10-foot section, vulnerable to Fire) "
+        "pushes creatures to one side. A broken section leaves frigid air: 5d6 Cold "
+        "(Constitution save, half) to pass through, 1d6 more per slot level above 6.",
+    },
+    "Wall of Thorns": {
+        "automation": "partial",
+        "area": {"shape": "line", "size_ft": 60, "width_ft": 5},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+        "by_hand": "The damage when the wall appears is Piercing. Moving through it costs 4 "
+        "feet per foot; it blocks line of sight.",
+    },
+    "Wind Walk": {
+        "automation": "partial",
+        "damage_type": "",
+        "targets": 11,
+        "effects": effect("Wind Walk", duration="8 hours", rounds=None, modifiers=[
+            {"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
+            {"kind": "condition_immunity", "types": ["prone"]},
+        ]),
+        "by_hand": "Fly Speed 300 feet; the only actions are Dash or a Magic action to revert "
+        "(Stunned for the 1 minute it takes).",
+    },
+    "Word of Recall": NARRATIVE,
+    # --- Level 7 -----------------------------------------------------------------------
+    "Arcane Sword": {
+        "automation": "partial",
+        "targets": 1,
+        "by_hand": "On later turns a Bonus Action moves the sword up to 30 feet and attacks "
+        "again: cast again and give the slot back.",
+    },
+    "Conjure Celestial": {
+        "automation": "partial",
+        "save": "dex",
+        "half_on_save": False,
+        "damage": "6d12",
+        "damage_type": "radiant",
+        "upcast": "1d12",
+        "targets": 0,
+        "area": {"shape": "cylinder", "size_ft": 10},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "enemies", "move_ft": 30,
+                 "move_cost": "free"},
+        "by_hand": "You choose the light for each creature: Searing Light here hits your "
+        "enemies; Healing Light instead restores 4d12 + your spellcasting modifier (1d12 more "
+        "per slot level above 7).",
+    },
+    "Delayed Blast Fireball": {
+        "automation": "partial",
+        "by_hand": "Cast it here when the bead explodes (the spell ends); add 1d6 for each of "
+        "your turns that ended before (＋Damage).",
+    },
+    "Divine Word": {
+        "automation": "partial",
+        "targets": 0,
+        "by_hp": [
+            {"hp": 20, "kill": True},
+            {"hp": 30, "effects": effect("Divine Word", duration="1 hour", rounds=600,
+                                         modifiers=gives("blinded", "deafened", "stunned"))},
+            {"hp": 40, "effects": effect("Divine Word", duration="10 minutes", rounds=100,
+                                         modifiers=gives("blinded", "deafened"))},
+            {"hp": 50, "effects": effect("Divine Word", duration="1 minute", rounds=10,
+                                         modifiers=gives("deafened"))},
+        ],
+        "by_hand": "A Celestial, Elemental, Fey or Fiend that fails is sent back to its plane "
+        "and can't return for 24 hours.",
+    },
+    "Etherealness": {
+        "automation": "manual",
+        "damage_type": "",
+        "by_hand": "You are on the Border Ethereal: hide your token. Only creatures and effects "
+        "there can affect you, and you them.",
+    },
+    "Finger of Death": {
+        "automation": "partial",
+        "by_hand": "A Humanoid killed by it rises at the start of your next turn as a Zombie "
+        "that obeys you.",
+    },
+    "Fire Storm": {
+        "automation": "partial",
+        "by_hand": "The storm is up to ten contiguous 10-foot Cubes: here one; the creatures in "
+        "the others save by hand (each only once).",
+    },
+    "Forcecage": {
+        "automation": "manual",
+        "save": None,
+        "by_hand": "Draw the cage (20-foot bars) or box (10 feet, blocks spells): creatures "
+        "inside can't leave by nonmagical means; teleporting out needs a Charisma save.",
+    },
+    "Magnificent Mansion": {**NARRATIVE, "area": None},
+    "Mirage Arcane": NARRATIVE,
+    "Plane Shift": NARRATIVE,
+    "Prismatic Spray": {
+        "automation": "manual",
+        "save": None,
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Each creature in the Cone makes a Dexterity save; roll 1d8 for its ray: 1–5 "
+        "12d6 Fire, Acid, Lightning, Poison or Cold (half on a success); 6 Restrained, "
+        "Petrified after three failed saves; 7 Blinded, then another plane; 8 two rays.",
+    },
+    "Project Image": NARRATIVE,
+    "Regenerate": {
+        "automation": "full",
+        "targets": 1,
+        "effects": effect("Regenerate", **HOUR,
+                          triggers=[{"on": "turn_start", "heal": "1"}]),
+    },
+    "Resurrection": {
+        "automation": "partial",
+        "heal": "revive",
+        "heal_full": True,
+        "targets": 1,
+        "effects": effect("Resurrection", duration="until 4 Long Rests", rounds=None,
+                          wanes=True,
+                          modifiers=[{"kind": "roll_bonus", "value": -4,
+                                      "filter": {"rolls": ["attack", "check", "save"]}}]),
+        "by_hand": "Not a creature that died of old age or was Undead; it needs a 1,000 GP "
+        "diamond. Reviving one dead for a year or more: until a Long Rest you can't cast "
+        "spells and have Disadvantage on D20 Tests.",
+    },
+    "Reverse Gravity": {
+        "automation": "manual",
+        "save": None,
+        "by_hand": "Creatures in the Cylinder fall upward unless a Dexterity save lets them "
+        "grab something fixed; they hover at the top and fall when the spell ends.",
+    },
+    "Sequester": NARRATIVE,
+    "Simulacrum": {
+        "automation": "manual",
+        "by_hand": "Copy the creature as a new token with half its Hit Point maximum, a "
+        "Construct obeying you; it acts on your turn.",
+    },
+    "Symbol": {
+        "automation": "manual",
+        "by_hand": "When the glyph triggers, everyone in the 60-foot Sphere (and later those "
+        "entering it or ending a turn there) saves against its effect: Death 10d10 Necrotic, "
+        "Discord, Fear, Pain, Sleep or Stunning.",
+    },
+    "Teleport": {**NARRATIVE, "damage": ""},
+    # --- Level 8 -----------------------------------------------------------------------
+    "Animal Shapes": {
+        "automation": "manual",
+        "heal": "",
+        "by_hand": "Each target becomes a Beast of Challenge Rating 4 or lower: give it the "
+        "Beast's statistics and Temporary Hit Points equal to the Beast's Hit Points.",
+    },
+    "Antimagic Field": {
+        "automation": "manual",
+        "by_hand": "In the 10-foot Emanation no spells, Magic actions or magic items work, and "
+        "magical effects there are suppressed.",
+    },
+    "Antipathy/Sympathy": {
+        "automation": "manual",
+        "save": None,
+        "by_hand": "A creature of the chosen kind coming within 120 feet of the target makes a "
+        "Wisdom save or is Frightened (antipathy) or Charmed (sympathy) by it.",
+    },
+    "Befuddlement": {
+        "automation": "partial",
+        "effects": effect("Befuddlement", duration="30 days", rounds=None,
+                          modifiers=[{"kind": "cant", "types": ["cast"]}]),
+        "by_hand": "The target can't take the Magic action either. It repeats the save every 30 "
+        "days; Greater Restoration, Heal or Wish end it.",
+    },
+    "Clone": NARRATIVE,
+    "Control Weather": {**NARRATIVE, "damage": ""},
+    "Demiplane": NARRATIVE,
+    "Dominate Monster": {
+        "automation": "partial",
+        "effects": effect("Dominate Monster", **HOUR_CONC, modifiers=gives("charmed"),
+                          triggers=[{"on": "hurt", "save": {"ability": "wis"},
+                                     "end_on_save": True}]),
+        "by_hand": "The target saves with Advantage if you or your allies are fighting it. You "
+        "command it telepathically; a level 9 slot lasts up to 8 hours.",
+    },
+    "Earthquake": {
+        "automation": "partial",
+        "damage": "",
+        "damage_type": "",
+        "half_on_save": False,
+        "zone": {"when": ["cast", "source_turn_end"], "affects": "all"},
+        "effects": effect("Earthquake", rounds=None, statuses=["prone"],
+                          drops_concentration=True),
+        "by_hand": "Only creatures on the ground. The area is Difficult Terrain; fissures and "
+        "collapsing structures (12d6 Bludgeoning, Dexterity save) by hand.",
+    },
+    "Glibness": {
+        "automation": "manual",
+        "by_hand": "A Charisma check can use 15 instead of the number rolled.",
+    },
+    "Holy Aura": {
+        "automation": "partial",
+        "attack": False,
+        "area": None,
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {"name": "Holy Aura", **MINUTE_CONC,
+                                              "aura": {"radius_ft": 30}, "modifiers": [
+            {"kind": "advantage", "filter": {"rolls": ["save"]}},
+            {"kind": "disadvantage", "against": True, "filter": {"rolls": ["attack"]}},
+        ]}}],
+        "by_hand": "Only creatures of your choice. A Fiend or Undead that hits one with a melee "
+        "attack makes a Constitution save or is Blinded until the end of its next turn.",
+    },
+    "Incendiary Cloud": {
+        "automation": "partial",
+        "by_hand": "The cloud is Heavily Obscured; a strong wind disperses it.",
+    },
+    "Maze": {
+        "automation": "manual",
+        "by_hand": "Hide the target's token: it is in a demiplane until it escapes with a DC 20 "
+        "Intelligence (Investigation) check (a Study action) or the spell ends.",
+    },
+    "Mind Blank": {
+        "automation": "full",
+        "damage_type": "",
+        "effects": effect("Mind Blank", duration="24 hours", rounds=None, modifiers=[
+            {"kind": "immune", "types": ["psychic"]},
+            {"kind": "condition_immunity", "types": ["charmed"]},
+        ]),
+    },
+    "Power Word Stun": {
+        "automation": "full",
+        "save": None,
+        "by_hp": [
+            {"hp": 150, "effects": effect("Power Word Stun", duration="until it saves",
+                                          rounds=None, modifiers=gives("stunned"),
+                                          triggers=repeat_save("con"))},
+        ],
+        "effects": effect("Power Word Stun (slowed)", **UNTIL_CASTER_START,
+                          modifiers=[{"kind": "speed_set", "value": 0}]),
+    },
+    "Sunburst": {
+        "automation": "full",
+        "effects": effect("Sunburst", duration="1 minute", rounds=10, modifiers=gives("blinded"),
+                          triggers=repeat_save("con")),
+    },
+    "Tsunami": {
+        "automation": "manual",
+        "save": None,
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Creatures in the wall make a Strength save (6d10 Bludgeoning, half on a "
+        "success); it moves 50 feet away at the start of your turns (5d10, 1d10 less each "
+        "round) until it is 0 feet high.",
+    },
+    # --- Level 9 -----------------------------------------------------------------------
+    "Astral Projection": NARRATIVE,
+    "Foresight": {
+        "automation": "full",
+        "attack": False,
+        "effects": effect("Foresight", duration="8 hours", rounds=None, modifiers=[
+            {"kind": "advantage", "filter": {"rolls": ["attack", "check", "save"]}},
+            {"kind": "disadvantage", "against": True, "filter": {"rolls": ["attack"]}},
+        ]),
+    },
+    "Gate": NARRATIVE,
+    "Imprisonment": {
+        "automation": "manual",
+        "save": None,
+        "by_hand": "On a failed Wisdom save the target is imprisoned (Burial, Chaining: "
+        "Restrained, Hedged Prison, Minimus Containment or Slumber: Unconscious) until the "
+        "trigger you set; on a success it is immune for 24 hours.",
+    },
+    "Mass Heal": {
+        "automation": "partial",
+        "cures": ["blinded", "deafened", "poisoned"],
+        "by_hand": "Restore up to 700 Hit Points divided as you choose among the targets (heal "
+        "each by hand).",
+    },
+    "Meteor Swarm": {
+        "automation": "partial",
+        "extra_damage": [{"formula": "20d6", "type": "bludgeoning"}],
+        "by_hand": "Four 40-foot Spheres: here one; the creatures in the others save by hand "
+        "(each only once).",
+    },
+    "Power Word Heal": {
+        "automation": "full",
+        "heal": "healing",
+        "heal_full": True,
+        "cures": ["charmed", "frightened", "paralyzed", "poisoned", "stunned"],
+    },
+    "Power Word Kill": {"automation": "full", "by_hp": [{"hp": 100, "kill": True}]},
+    "Prismatic Wall": {
+        "automation": "manual",
+        "save": None,
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Draw the wall or globe. A creature within 20 feet makes a Constitution save "
+        "or is Blinded for 1 minute; passing through, a Dexterity save per layer (as Prismatic "
+        "Spray's rays, in order).",
+    },
+    "Shapechange": {
+        "automation": "manual",
+        "heal": "",
+        "by_hand": "Take the chosen form's statistics (keeping your Hit Points, mental scores "
+        "and Spellcasting) and Temporary Hit Points equal to its Hit Points.",
+    },
+    "Storm of Vengeance": {
+        "automation": "partial",
+        "half_on_save": False,
+        "area": {"shape": "sphere", "size_ft": 300},
+        "effects": effect("Storm of Vengeance", **MINUTE_CONC, modifiers=gives("deafened")),
+        "by_hand": "Your later turns: 2 acid 4d6; 3 six bolts of 10d6 Lightning (Dexterity "
+        "save, half); 4 hail 2d6 Bludgeoning; 5–10 1d6 Cold, Difficult Terrain, Heavily "
+        "Obscured, no ranged weapon attacks.",
+    },
+    "Time Stop": {
+        "automation": "manual",
+        "damage": "",
+        "by_hand": "You take 1d4 + 1 turns in a row; it ends if you affect another creature or "
+        "move more than 1,000 feet away.",
+    },
+    "True Polymorph": {
+        "automation": "partial",
+        "heal": "",
+        "effects": effect("True Polymorph", **HOUR_CONC,
+                          modifiers=[{"kind": "cant", "types": ["cast"]}]),
+        "by_hand": "Give the target the new form's statistics and Temporary Hit Points equal to "
+        "its Hit Points (objects by hand). Kept for the full hour, it lasts until dispelled.",
+    },
+    "True Resurrection": {
+        "automation": "partial",
+        "heal": "revive",
+        "heal_full": True,
+        "by_hand": "Dead up to 200 years, not of old age. It can give a new body or restore an "
+        "Undead to its living form; it needs a 25,000 GP diamond.",
+    },
+    "Weird": {
+        "automation": "full",
+        "effects": effect("Weird", **MINUTE_CONC, modifiers=gives("frightened"),
+                          triggers=[{"on": "turn_end", "save": {"ability": "wis"},
+                                     "damage": "5d10", "damage_type": "psychic",
+                                     "end_on_save": True}]),
+    },
+    "Wish": {
+        "automation": "manual",
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Duplicate a spell of level 8 or lower (cast it without a slot) or choose "
+        "another effect; any other use costs 1d10 Necrotic per spell level on each cast until "
+        "a Long Rest.",
     },
 }  # fmt: skip

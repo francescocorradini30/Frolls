@@ -617,6 +617,35 @@ Invisibility, Phantasmal Killer, Polymorph (can't cast), Resilient Sphere, Stone
 Vitriolic Sphere, Contagion, Dispel Evil and Good, Geas, Hold Monster, Mislead, Modify
 Memory, Raise Dead, Telekinesis. Ice Storm and Flame Strike deal both damage types.
 
+Stage 10f (levels 6 to 9): 84 spells; stage 10 closed, all 339 SRD spells classified.
+Level 6: 3 full, 14 partial, 6 manual, 8 narrative; level 7: 1/7/6/6; level 8: 3/5/6/3;
+level 9: 4/5/5/2. New blocks: `SpellDef.by_hp` = `HpTier` list (`hp`, `kill`, `effects`):
+by the target's current hit points, after a failed save if the spell has one, the first
+tier it fits replaces the spell's damage and effects on it (`_tier_of`, `_apply_tier`; in
+`_cast` before the branches for spells without a save, in `_resolve_save_row` on a failure
+via `save["tiers"]`): Power Word Kill (dies at 100 or fewer, else 12d12), Power Word Stun
+(Stunned with a repeated save at 150 or fewer, else Speed 0 until the start of the caster's
+turn), Divine Word (four tiers); `damage.kill(out, why)` kills whatever the hit points.
+`SpellDef.lethal` (`card["lethal"]` → `Capture.lethal`, read by `_hurt`: damage that drops
+the creature to 0 kills it, a player character too; Death Ward still keeps it at 1:
+Disintegrate). `SpellDef.heal_full` (Power Word Heal regains all hit points; with "revive"
+the dead come back with all of them: Resurrection, True Resurrection). Spells can now give
+effects `to: "saved"` (`save["saved_effects"]`: Flesh to Stone's Speed 0 on a success). Test
+casters above level 5 are never warlocks (Mystic Arcanum has no slots). Data fixes:
+Disintegrate had no upcast; Heal and Power Word Heal didn't heal; Heroes' Feast dealt 2d10
+Poison; Irresistible Dance, Holy Aura and Foresight were spell attacks; Wall of Ice dealt
+Fire with a 1d6 upcast; Power Word Stun saved on the cast; manual spells (Prismatic Spray,
+Prismatic Wall, Tsunami, Wish, Time Stop…) lost their saves and damage. Zones added: Blade
+Barrier and Wall of Thorns (lines), Conjure Celestial (Searing Light on enemies, moved 30
+feet for free), Earthquake (Prone and concentration broken when cast and at the end of each
+of the caster's turns). Effects added: Conjure Fey, Eyebite (chosen condition), Flesh to
+Stone, Heroes' Feast, Irresistible Dance, Mass Suggestion, Sunbeam, Wind Walk, Regenerate
+(1 HP at the start of each turn), Resurrection (−4 that wanes), Befuddlement, Dominate
+Monster, Holy Aura (aura), Mind Blank, Sunburst, Foresight, Storm of Vengeance, True
+Polymorph, Weird (5d10 on each failed repeat save). Chain Lightning 4 targets, Meteor Swarm
+also 20d6 Bludgeoning, Mass Heal ends Blinded, Deafened, Poisoned (its 700 HP by hand).
+Still waiting for a maximum hit points block: Aid, Heroes' Feast's 2d10, Harm's reduction.
+
 ## Stages
 
 | # | Stage | Content |
@@ -631,24 +660,31 @@ Memory, Raise Dead, Telekinesis. Ice Storm and Flame Strike deal both damage typ
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10f (levels 6–9)
+## Next: stage 11 (items and resources)
 
-Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
-per automated spell; split by spell level. 10a (the audit, cantrips) to 10e (levels 4–5)
-done. Next:
+Stage 11 = the 587 SRD items like the spells: each classified (full / partial / manual /
+narrative, with what is left by hand), data filled where blocks allow it, one check per
+automated item. Today an item has `charges`, `requires_attunement`/`attuned`, bonuses
+(`bonus_hit`, `bonus_dmg`, `bonus_ac`, `bonus_save`) and a few `use`. Proposed split:
 
-- **10f: levels 6–9** (84 spells: 31 of level 6, 20 of 7, 17 of 8, 16 of 9): add them to
-  `AUDITED_LEVELS`, classify each in `scripts/srd_spells.py`, run `apply_spell_audit.py` and
-  `spell_audit.py`, a check per full/partial spell (`caster_level` gives level 11–17
-  casters). Likely blocks: Heal (healing + `cures`), Harm (damage that lowers the Hit Point
-  maximum), Disintegrate (dust at 0 HP), Power Word Kill/Stun (by current hit points),
-  Resurrection (`heal` "revive" + `wanes`), Forcecage and Prismatic Wall (manual), Sunbeam
-  and Sunburst (Blinded), Chain Lightning (more targets), Mass Suggestion, Feeblemind,
-  Finger of Death, Meteor Swarm (two damage types), Time Stop, Wish (narrative). Summons
-  and teleports stay "manual"; Aid and Heroes' Feast wait for a maximum hit points block.
+- **11a: item audit and passive items.** `ItemDef.automation`/`by_hand` (badges in the
+  compendium and inventory, line on the card), audit data in `scripts/srd_items.py` applied
+  in place like the spells; an item's `passive` effects (modifiers while it is active:
+  worn, and attuned if it must be) read by `_modded` like a feature's passives: Cloak and
+  Ring of Protection, resistance rings and armor, Boots of Speed, Gauntlets of Ogre Power
+  (`ability_set`?), Amulet of Health.
+- **11b: charges and spells from items.** Wands and staffs cast their spells with charges
+  (DC and attack of the item or of the wielder), recharge at dawn (`1d6+1`…, destroyed on
+  a 1 when the last charge is spent), rings and necklaces with uses.
+- **11c: consumables and the rest.** Potions (resistance, giant strength, invisibility…),
+  scrolls (cast the spell once, a check above the reader's level), oils, ammunition +N;
+  rest recovery rules gathered in one place.
+
+Before 11: maybe the maximum hit points block (Aid, Heroes' Feast, Harm, Amulet of Health
+needs it too).
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

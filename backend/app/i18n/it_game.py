@@ -400,4 +400,7 @@ IT_GAME: dict[str, str] = {
     "no spell to end": "nessun incantesimo da terminare",
     "{source}: drops to 1 hit point instead": "{source}: scende invece a 1 punto ferita",
     "{source}: {name} takes {n} {type} damage": "{source}: {name} subisce {n} danni da {type}",
+    "{source}: dies at 0 hit points": "{source}: muore a 0 punti ferita",
+    "{source}: {n} hit points or fewer": "{source}: {n} punti ferita o meno",
+    "dies": "muore",
 }

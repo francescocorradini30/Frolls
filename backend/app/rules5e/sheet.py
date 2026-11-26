@@ -113,6 +113,15 @@ class Apply(BaseModel):
     max_size: Size | None = None
 
 
+class HpTier(BaseModel):
+    """What a spell does to a creature with at most `hp` hit points (Power Word Kill,
+    Divine Word): it dies, or gets these effects."""
+
+    hp: Annotated[int, Field(ge=1, le=1000)]
+    kill: bool = False
+    effects: Annotated[list[Apply], Field(max_length=4)] = []
+
+
 class Attack(BaseModel):
     """A weapon attack, an NPC action, or an effect that forces a saving throw."""
 
@@ -272,6 +281,15 @@ class SpellDef(BaseModel):
     drain: Annotated[int, Field(ge=0, le=100)] = 0
     # The caster picks the damage type among these when casting (Sorcerous Burst).
     damage_choice: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
+    # A creature its damage drops to 0 hit points dies, a player character too (Disintegrate).
+    lethal: bool = False
+    # The targets regain all their hit points (Power Word Heal); with "revive" the dead come
+    # back with all of them (Resurrection).
+    heal_full: bool = False
+    # By the target's current hit points (after a failed save, if it has one): the first
+    # tier it fits replaces the spell's damage and effects on it (Power Word Kill: it dies
+    # at 100 or fewer, else 12d12 Psychic).
+    by_hp: Annotated[list[HpTier], Field(max_length=4)] = []
     # How much of it Frolls resolves (spell audit, stage 10): "full" all of it, "partial" the
     # numbers (`by_hand` says what is left), "manual" only the card, "narrative" nothing to
     # resolve (the text is the effect); "" = not audited.

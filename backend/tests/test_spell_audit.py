@@ -204,6 +204,54 @@ CHECKS: dict[str, dict] = {
     "Modify Memory": {"on": ["Modify Memory"]},
     "Raise Dead": {"elsewhere": "test_spell_audit.test_raise_dead_penalty_wanes_with_long_rests"},
     "Telekinesis": {"on": ["Telekinesis"]},
+    # Level 6
+    "Blade Barrier": {"hurt": True, "self": ["Blade Barrier"]},
+    "Chain Lightning": {"hurt": True},
+    "Circle of Death": {"hurt": True},
+    "Conjure Fey": {"hurt": True, "on": ["Conjure Fey"]},
+    "Disintegrate": {"hurt": True},
+    "Eyebite": {"on": ["Eyebite ("]},
+    "Flesh to Stone": {"on": ["Flesh to Stone"]},
+    "Freezing Sphere": {"hurt": True},
+    "Harm": {"hurt": True},
+    "Heal": {"heal": True},
+    "Heroes' Feast": {"on": ["Heroes' Feast"]},
+    "Irresistible Dance": {"on": ["Irresistible Dance"]},
+    "Mass Suggestion": {"on": ["Mass Suggestion"]},
+    "Sunbeam": {"hurt": True, "on": ["Sunbeam"]},
+    "Wall of Ice": {"hurt": True},
+    "Wall of Thorns": {"hurt": True, "self": ["Wall of Thorns"]},
+    "Wind Walk": {"on": ["Wind Walk"]},
+    # Level 7
+    "Arcane Sword": {"hurt": True},
+    "Conjure Celestial": {"hurt": True, "self": ["Conjure Celestial"]},
+    "Delayed Blast Fireball": {"hurt": True},
+    "Divine Word": {"elsewhere": "test_spell_audit.test_divine_word_by_hit_points"},
+    "Finger of Death": {"hurt": True},
+    "Fire Storm": {"hurt": True},
+    "Regenerate": {"heal": True},
+    "Resurrection": {"elsewhere": "test_spell_audit.test_resurrection_restores_every_hit_point"},
+    # Level 8
+    "Befuddlement": {"hurt": True, "on": ["Befuddlement"]},
+    "Dominate Monster": {"on": ["Dominate Monster"]},
+    "Earthquake": {"status": ["prone"], "self": ["Earthquake"]},
+    "Holy Aura": {"self": ["Holy Aura"]},
+    "Incendiary Cloud": {"hurt": True, "self": ["Incendiary Cloud"]},
+    "Mind Blank": {"on": ["Mind Blank"]},
+    "Power Word Stun": {"on": ["Power Word Stun (slowed)"]},
+    "Sunburst": {"hurt": True, "on": ["Sunburst"]},
+    # Level 9
+    "Foresight": {"on": ["Foresight"]},
+    "Mass Heal": {"cure": ["blinded"]},
+    "Meteor Swarm": {"hurt": True},
+    "Power Word Heal": {"heal": True},
+    "Power Word Kill": {"hurt": True},
+    "Storm of Vengeance": {"hurt": True, "on": ["Storm of Vengeance"]},
+    "True Polymorph": {"on": ["True Polymorph"]},
+    "True Resurrection": {
+        "elsewhere": "test_spell_audit.test_resurrection_restores_every_hit_point"
+    },
+    "Weird": {"hurt": True, "on": ["Weird"]},
 }
 SPELLS = sorted(compendium.entries("spell").values(), key=lambda s: (s["level"], s["name"]))
 
@@ -213,7 +261,9 @@ def audited() -> list[dict]:
 
 
 def caster_class(entry: dict) -> str:
-    return (entry["classes"] or ["Wizard"])[0].lower()
+    """The spell's first class; above level 5 not a warlock (Mystic Arcanum, no slots)."""
+    classes = [c for c in entry["classes"] if entry["level"] <= 5 or c != "Warlock"]
+    return (classes or ["Wizard"])[0].lower()
 
 
 def caster_level(entry: dict) -> int:
@@ -709,6 +759,93 @@ def test_flame_strike_deals_both_types_higher() -> None:
 
 def test_phantasmal_killer_scales_its_repeated_damage() -> None:
     assert spell_effect("Phantasmal Killer", slot=6).triggers[0].damage == "6d10"
+
+
+# --- What the level 6 to 9 blocks do ------------------------------------------------------
+
+
+def test_power_word_kill_by_hit_points(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 17), spell_key("Power Word Kill")), big(100))
+        row = cast(gm, "Power Word Kill", 9)["roll"]["card"]["rows"][0]
+        assert "dead" in server.objects["g"].props["statuses"], row
+        assert gob_hp() == 0 and "damage" not in row and "100" in str(row["notes"])
+
+
+def test_power_word_stun_by_hit_points(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 15), spell_key("Power Word Stun")), big(150))
+        cast(gm, "Power Word Stun", 8)
+        assert effect_names("g") == ["Power Word Stun"]
+        assert "stunned" in server.objects["g"].props["statuses"]
+        effect = server._effects(server.objects["g"])[0]
+        assert effect.triggers[0].save is not None and effect.triggers[0].end_on_save
+
+
+def test_divine_word_by_hit_points(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("cleric", 13), spell_key("Divine Word")), big(25))
+        dice.face = 1  # the goblin fails its save
+        row = cast(gm, "Divine Word", 7)["roll"]["card"]["rows"][0]
+        assert row["outcome"] == "failed"
+        assert {"blinded", "deafened", "stunned"} <= set(server.objects["g"].props["statuses"])
+        server.objects["g"].props.update(effects=[], statuses=[])
+        server.objects["g"].props["bar1"]["value"] = 20
+        server.characters["pc"].sheet["spellcasting"]["slots"]["7"]["used"] = 0
+        cast(gm, "Divine Word", 7)
+        assert "dead" in server.objects["g"].props["statuses"]
+        # A success: nothing.
+        server.objects["g"].props.update(effects=[], statuses=[])
+        server.objects["g"].props["bar1"]["value"] = 20
+        server.characters["pc"].sheet["spellcasting"]["slots"]["7"]["used"] = 0
+        dice.face = 20
+        cast(gm, "Divine Word", 7)
+        assert not server.objects["g"].props.get("statuses")
+
+
+def test_disintegrate_kills_a_character_at_0(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 11), spell_key("Disintegrate")), big())
+        server.characters["pc"].sheet["hp"]["current"] = 30
+        dice.face = 1
+        row = cast(gm, "Disintegrate", 6, targets=["b"])["roll"]["card"]["rows"][0]
+        statuses = server.objects["b"].props.get("statuses") or []
+        assert "dead" in statuses and "unconscious" not in statuses, row
+        assert "Disintegrate" in str(row["notes"])
+
+
+def test_flesh_to_stone_slows_on_a_success(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 11), spell_key("Flesh to Stone")), big())
+        dice.face = 20
+        cast(gm, "Flesh to Stone", 6)
+        assert effect_names("g") == ["Flesh to Stone (slowed)"]
+        assert "restrained" not in (server.objects["g"].props.get("statuses") or [])
+
+
+def test_resurrection_restores_every_hit_point(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        sheet = with_spell(built("cleric", 17), spell_key("Resurrection"))
+        setup_with(gm, with_spell(sheet, spell_key("True Resurrection")), big())
+        g = server.objects["g"]
+        for name, level in (("Resurrection", 7), ("True Resurrection", 9)):
+            g.props.update(statuses=["dead"], effects=[], bar1={**g.props["bar1"], "value": 0})
+            cast(gm, name, level)
+            assert gob_hp() == 200 and "dead" not in (g.props.get("statuses") or [])
+        assert effect_names("g") == []  # True Resurrection: no penalty
+        g.props.update(statuses=["dead"], bar1={**g.props["bar1"], "value": 0})
+        server.characters["pc"].sheet["spellcasting"]["slots"]["7"]["used"] = 0
+        cast(gm, "Resurrection", 7)
+        assert effect_names("g") == ["Resurrection"]
+
+
+def test_power_word_heal_restores_everything(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("bard", 17), spell_key("Power Word Heal")), big())
+        server.objects["g"].props["bar1"]["value"] = 3
+        server.objects["g"].props["statuses"] = ["stunned", "prone"]
+        cast(gm, "Power Word Heal", 9)
+        assert gob_hp() == 200 and server.objects["g"].props["statuses"] == ["prone"]
 
 
 # --- Every spell casts --------------------------------------------------------------------

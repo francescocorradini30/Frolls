@@ -59,6 +59,8 @@ class Capture:
     # The spell whose damage is dealt (`Roll` fields: spell, spell_level, school), for
     # what stops it (Shield against Magic Missile).
     spell: dict[str, Any] | None = None
+    # Name of the spell whose damage kills at 0 hit points (Disintegrate), if any.
+    lethal: str | None = None
 
 
 Handler = Callable[[Any, Connection, Any], Awaitable[None]]

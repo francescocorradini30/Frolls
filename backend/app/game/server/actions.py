@@ -1247,6 +1247,11 @@ class ActionsMixin(ServerBase):
                 await self._add_effect(effect, [self.objects[target.id]], source)
                 row["effect"] = effect.name
             return
+        tier = self._tier_of(self.objects[target.id], save["tiers"]) if save.get("tiers") else None
+        if tier is not None:
+            # Divine Word: what its hit points call for, instead of the effects.
+            await self._apply_tier(self.objects[target.id], tier, source, save["name"], row)
+            return
         made = [effects5e.Effect.model_validate(e) for e in save.get("effects") or []]
         if effects5e.preset(save.get("effect") or "") is not None:
             # A card saved before effect definitions (2026-11-05): a preset key.
@@ -2068,6 +2073,7 @@ class ActionsMixin(ServerBase):
             cap.fold = []
             cap.dealer = card.get("actor_id")
             cap.spell = card.get("spell")
+            cap.lethal = card.get("lethal")
             for r in todo:
                 target = self.objects.get(r["token_id"])
                 if target is None:
@@ -2188,7 +2194,10 @@ class ActionsMixin(ServerBase):
         card["spell"] = {k: info[k] for k in ("spell", "spell_level", "school")}
         if self.capture is not None:
             self.capture.spell = card["spell"]
-        mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
+        if spell.lethal:
+            card["lethal"] = spell.name
+            self.capture.lethal = spell.name
+        mods =effects5e.sourced(self._modded(caster, sheet)) if caster else []
         dc = sheet5e.spell_dc(sheet) or 10
         raised, why = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
         if raised and spell.save:
@@ -2227,6 +2236,24 @@ class ActionsMixin(ServerBase):
                 targets = []
 
         first_row = len(card["rows"])
+        tiers = [
+            {"hp": tier.hp, "kill": tier.kill,
+             "effects": self._made(tier.effects, "targets", caster, spell.concentration, dc,
+                                   levels, choice)}
+            for tier in sorted(spell.by_hp, key=lambda x: x.hp)
+        ]  # fmt: skip
+        tiered = False
+        if tiers and not spell.save:
+            # Power Word Kill: those with few enough hit points get their tier instead.
+            rest = []
+            for t in targets:
+                tier = self._tier_of(t, tiers)
+                if tier is None:
+                    rest.append(t)
+                else:
+                    tiered = True
+                    card["rows"].append(await self._apply_tier(t, tier, caster, spell.name))
+            targets = rest
         if zone is not None and not targets:
             if spell.zone and spell.zone.when:
                 card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
@@ -2251,6 +2278,12 @@ class ActionsMixin(ServerBase):
                 "source_id": caster.id if caster else None,
                 "name": spell.name,
             }
+            saved = self._made(spell.effects, "saved", caster, spell.concentration, dc, levels,
+                               choice)  # fmt: skip
+            if saved:
+                save["saved_effects"] = saved
+            if tiers:
+                save["tiers"] = tiers
             if meta and meta.heighten and targets:
                 # Heightened Spell: the first target saves with Disadvantage.
                 save["disadvantage"] = [targets[0].id]
@@ -2269,7 +2302,14 @@ class ActionsMixin(ServerBase):
                 await self._stabilize(t, card, spell.name)
         elif spell.heal == "revive":
             for t in targets:
-                await self._revive(t, card, spell.name, damage)
+                await self._revive(t, card, spell.name, damage, spell.heal_full)
+        elif spell.heal == "healing" and spell.heal_full:
+            # Power Word Heal: all their hit points.
+            for t in targets:
+                health, _ = self._health(t)
+                card["rows"].append(
+                    await self._heal_row(t, max(0, health.max - health.current), spell.name)
+                )
         elif spell.heal and damage:
             kind = "temp" if spell.heal == "temp" else "healing"
             heal_roll = mods5e.Roll(
@@ -2356,7 +2396,7 @@ class ActionsMixin(ServerBase):
                 await self._hurt(t, row, [(d["total"], d["type"]) for d in row["damage"]],
                                  False, False)  # fmt: skip
                 card["rows"].append(row)
-        elif damage:
+        elif damage and not tiered:
             card["rows"].append(self._rolled_row(inline, parts, meta))
         if spell.cures:
             for t in {t.id: t for t in targets}.values():
@@ -2446,16 +2486,18 @@ class ActionsMixin(ServerBase):
         card["rows"].append(row)
 
     async def _revive(
-        self, target: MapObject, card: dict[str, Any], name: str, formula: str
+        self, target: MapObject, card: dict[str, Any], name: str, formula: str, full: bool = False
     ) -> None:
         """A dead creature comes back with the hit points of `formula`, 1 without one
-        (Revivify)."""
+        (Revivify), all of them if `full` (Resurrection)."""
         health, defenses = self._health(target)
         out = damage5e.Outcome(health)
         if "dead" not in health.conditions:
             out.notes.append(L("not dead"))
         else:
             amount = max(1, int(_roll(formula)["total"])) if formula else 1
+            if full:
+                amount = health.max
             alive = dataclasses.replace(health, conditions=health.conditions - {"dead"})
             out = damage5e.apply(alive, "healing", amount, None, defenses)
             out.removed |= {"dead"}
@@ -2470,6 +2512,42 @@ class ActionsMixin(ServerBase):
         }
         self._row_health(target, row)
         card["rows"].append(row)
+
+    def _tier_of(self, target: MapObject, tiers: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The first tier (by `hp`) the target's current hit points fit, if any."""
+        current = self._health(target)[0].current
+        return next((t for t in tiers if current <= t["hp"]), None)
+
+    async def _apply_tier(
+        self,
+        target: MapObject,
+        tier: dict[str, Any],
+        source: MapObject | None,
+        name: str,
+        row: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """What a spell does by hit points: the target dies, or gets the tier's effects
+        (Power Word Kill, Power Word Stun, Divine Word). Its card row (`row`, or a new one)."""
+        row = _simple_row(self, target, "affected") if row is None else row
+        note = L("{source}: {n} hit points or fewer", source=name, n=tier["hp"])
+        if tier["kill"]:
+            health, _ = self._health(target)
+            out = damage5e.Outcome(health)
+            damage5e.kill(out, note)
+            await self._write_health(target, out, f'{name} on "{target.props.get("name")}"')
+            if health.current > 0:
+                await self._on_kill(target)
+            row["added"] = sorted(out.added)
+            row["notes"] = [*row.get("notes", []), note, L("dies")]
+        else:
+            row["notes"] = [*row.get("notes", []), note]
+            for e in tier["effects"]:
+                effect = effects5e.Effect.model_validate(e)
+                await self._add_effect(effect, [self.objects[target.id]], source)
+                row["added"] = sorted(set(row.get("added", [])) | effects5e.gives(effect))
+                row["effect"] = effect.name
+        self._row_health(self.objects[target.id], row)
+        return row
 
     async def _heal_row(self, target: MapObject, amount: int, name: str) -> dict[str, Any]:
         """Heal a creature by a fixed amount; its card row."""
@@ -2992,6 +3070,10 @@ class ActionsMixin(ServerBase):
         health, defenses = self._health(target)
         before = self._before(target)
         out = damage5e.apply_parts(health, parts, defenses, half, critical)
+        lethal = self.capture.lethal if self.capture else None
+        if lethal and out.taken and out.health.current == 0 and "dead" not in out.added:
+            # Disintegrate: dropped to 0, it dies (Death Ward still keeps it at 1).
+            damage5e.kill(out, L("{source}: dies at 0 hit points", source=lethal))
         name = target.props.get("name") or "Token"
         await self._write_health(target, out, f'damage to "{name}"')
         if health.current > 0 and self._health(self.objects[target.id])[0].current == 0:
@@ -3174,6 +3256,7 @@ class ActionsMixin(ServerBase):
             cap.fold = []
             cap.dealer = card.get("actor_id")
             cap.spell = card.get("spell")
+            cap.lethal = card.get("lethal")
             for r in targets:
                 obj = self.objects.get(r["token_id"] or "")
                 pending = r.pop("pending_apply")

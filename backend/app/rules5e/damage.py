@@ -170,6 +170,12 @@ def apply_parts(
     return out
 
 
+def kill(out: Outcome, why: str) -> None:
+    """The creature dies now, whatever its hit points (Power Word Kill, Disintegrate)."""
+    out.health.successes = out.health.failures = 0
+    _die(out, why)
+
+
 def _die(out: Outcome, why: str) -> None:
     out.health.current = 0
     out.added |= {"dead"}
