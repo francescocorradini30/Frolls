@@ -137,6 +137,30 @@ CHECKS: dict[str, dict] = {
     "Suggestion": {"on": ["Suggestion"]},
     "Warding Bond": {"on": ["Warding Bond"]},
     "Web": {"self": ["Web"]},
+    # Level 3
+    "Beacon of Hope": {"on": ["Beacon of Hope"]},
+    "Bestow Curse": {"on": ["Bestow Curse ("]},
+    "Call Lightning": {"hurt": True},
+    "Conjure Animals": {"self": ["Conjure Animals"]},
+    "Counterspell": {"elsewhere": "test_reactions_7b.test_counterspell_undoes_the_spell"},
+    "Dispel Magic": {"elsewhere": "test_spell_audit.test_dispel_magic_ends_spells"},
+    "Fear": {"on": ["Fear"]},
+    "Fireball": {"hurt": True},
+    "Fly": {"on": ["Fly"]},
+    "Gaseous Form": {"on": ["Gaseous Form"]},
+    "Haste": {"on": ["Haste"]},
+    "Hypnotic Pattern": {"on": ["Hypnotic Pattern"]},
+    "Lightning Bolt": {"hurt": True},
+    "Mass Healing Word": {"heal": True},
+    "Protection from Energy": {"on": ["Protection from Energy ("]},
+    "Remove Curse": {"elsewhere": "test_spell_audit.test_remove_curse_ends_curses"},
+    "Revivify": {"elsewhere": "test_spell_audit.test_revivify_brings_back_the_dead"},
+    "Sleet Storm": {"self": ["Sleet Storm"]},
+    "Slow": {"on": ["Slow"]},
+    "Spirit Guardians": {"self": ["Spirit Guardians"]},
+    "Stinking Cloud": {"self": ["Stinking Cloud"]},
+    "Vampiric Touch": {"hurt": True},
+    "Wind Wall": {"hurt": True},
 }
 SPELLS = sorted(compendium.entries("spell").values(), key=lambda s: (s["level"], s["name"]))
 
@@ -436,6 +460,129 @@ def test_pass_without_trace_reaches_allies_nearby(client: TestClient, dice: Fixe
         cast(gm, "Pass without Trace", 2, targets=[])
         assert "Pass without Trace" in [e.name for e in server._modded(server.objects["a"])]
         assert "Pass without Trace" not in [e.name for e in server._modded(server.objects["g"])]
+
+
+# --- What the level 3 blocks do -----------------------------------------------------------
+
+
+def test_dispel_magic_ends_spells(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        sheet = with_spell(built("wizard", 5), spell_key("Dispel Magic"))
+        sheet = with_spell(sheet, spell_key("Slow"))
+        setup_with(gm, sheet, big())
+        dice.face = 1  # the goblin fails its save against Slow
+        cast(gm, "Slow", 3)
+        assert "Slow" in effect_names("g") and server.objects["b"].props.get("concentrating")
+        level5 = effects5e.Effect(name="Old ward", spell_level=5)
+        server.objects["g"].props["effects"] = [
+            *server.objects["g"].props["effects"], level5.model_dump()
+        ]
+        dice.face = 10  # 10 + 3 < DC 15: the level 5 spell stays
+        row = cast(gm, "Dispel Magic", 3)["roll"]["card"]["rows"][0]
+        assert effect_names("g") == ["Old ward"], row
+        assert not server.objects["b"].props.get("concentrating")  # Slow ended at its source
+        assert "Old ward" in str(row["notes"]) and "DC 15" in str(row["notes"])
+        server.characters["pc"].sheet["spellcasting"]["slots"]["3"]["used"] = 0
+        dice.face = 15  # 15 + 3 >= DC 15: it ends too
+        cast(gm, "Dispel Magic", 3)
+        assert effect_names("g") == []
+
+
+def test_remove_curse_ends_curses(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        sheet = with_spell(built("cleric", 5), spell_key("Remove Curse"))
+        sheet = with_spell(sheet, spell_key("Bestow Curse"))
+        sheet = with_spell(sheet, spell_key("Bless"))
+        setup_with(gm, sheet, big())
+        dice.face = 1
+        cast(gm, "Bestow Curse", 3)
+        assert any(n.startswith("Bestow Curse (") for n in effect_names("g"))
+        cast(gm, "Remove Curse", 3)
+        # Kept by concentration: the caster stops concentrating, the curse is gone.
+        assert effect_names("g") == [] and not server.objects["b"].props.get("concentrating")
+        cast(gm, "Bless", 1)
+        curse = effects5e.Effect(name="Old curse", curse=True)
+        server.objects["g"].props["effects"].append(curse.model_dump())
+        server.characters["pc"].sheet["spellcasting"]["slots"]["3"]["used"] = 0
+        cast(gm, "Remove Curse", 3)
+        assert effect_names("g") == ["Bless"]
+
+
+def test_revivify_brings_back_the_dead(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("cleric", 5), spell_key("Revivify")), big())
+        g = server.objects["g"]
+        g.props.update(statuses=["dead"], bar1={**g.props["bar1"], "value": 0})
+        row = cast(gm, "Revivify", 3)["roll"]["card"]["rows"][0]
+        assert gob_hp() == 1 and "dead" not in (g.props.get("statuses") or []), row
+        row = cast(gm, "Revivify", 3)["roll"]["card"]["rows"][0]
+        assert "not dead" in str(row["notes"]) and gob_hp() == 1
+
+
+def test_vampiric_touch_heals_the_caster(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Vampiric Touch")), big())
+        server.characters["pc"].sheet["hp"]["current"] = 5
+        hp = gob_hp()
+        rows = cast(gm, "Vampiric Touch", 3)["roll"]["card"]["rows"]
+        taken = hp - gob_hp()
+        assert taken > 0 and rows[-1]["token_id"] == "b" and rows[-1]["healed"] == taken // 2
+        assert Sheet.model_validate(server.characters["pc"].sheet).hp.current == 5 + taken // 2
+
+
+def test_hypnotic_pattern_ends_on_any_damage(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Hypnotic Pattern")), big())
+        dice.face = 1
+        cast(gm, "Hypnotic Pattern", 3)
+        assert {"charmed", "incapacitated"} <= set(server.objects["g"].props["statuses"])
+        dice.face = 15
+        attack_with(gm, axe())
+        assert "Hypnotic Pattern" not in effect_names("g")
+
+
+def test_haste_leaves_lethargy_when_it_ends(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Haste")), big())
+        cast(gm, "Haste", 3)
+        assert "Haste" in effect_names("g")
+        gm.send_json({"type": "effect.end_concentration", "token_id": "b"})
+        for _ in range(20):
+            recv(gm, "chat")
+            if "Lethargy" in effect_names("g"):
+                break
+        assert effect_names("g") == ["Lethargy"]
+        assert "incapacitated" in server.objects["g"].props["statuses"]
+
+
+def test_beacon_of_hope_maximizes_healing_and_helps_death_saves() -> None:
+    beacon = effects5e.sourced([spell_effect("Beacon of Hope")])
+    heal = mods5e.Roll("heal")
+    assert mods5e.heal_max(beacon, heal, against=True) == "Beacon of Hope"
+    assert mods5e.heal_max(beacon, heal) is None
+    assert mods5e.roll_mods(beacon, mods5e.Roll("save", death=True)).adv
+    assert mods5e.roll_mods(beacon, mods5e.Roll("save", "wis")).adv
+    assert not mods5e.roll_mods(beacon, mods5e.Roll("save", "dex")).adv
+
+
+def test_beacon_of_hope_on_a_heal(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        sheet = with_spell(built("cleric", 5), spell_key("Beacon of Hope"))
+        setup_with(gm, with_spell(sheet, spell_key("Cure Wounds")), big())
+        cast(gm, "Beacon of Hope", 3, targets=["b"])
+        server.characters["pc"].sheet["hp"]["current"] = 1
+        dice.face = 1
+        row = cast(gm, "Cure Wounds", 1, targets=["b"])["roll"]["card"]["rows"][0]
+        mod = row["healed"] - 16  # 2d8 at their maximum + the spellcasting modifier
+        assert mod >= 0 and "Beacon of Hope" in str(row["notes"])
+
+
+def test_bless_counts_on_death_saves() -> None:
+    from app.rules5e import damage as d5
+
+    down = d5.Health(0, 20, pc=True)
+    assert "success" in str(d5.death_save(down, 8, 11).notes)
+    assert d5.death_save(down, 1, 12).health.failures == 2
 
 
 # --- Every spell casts --------------------------------------------------------------------

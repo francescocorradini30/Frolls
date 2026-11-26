@@ -564,6 +564,31 @@ Disadvantage), Suggestion (Charmed), Warding Bond (+1 AC and saves, resistance t
 damage). Aid stays manual (a higher Hit Point maximum would need the sheet's maximum to
 move with an effect). `CHECKS` gained "cure".
 
+Stage 10d (level 3 spells): 42 spells, 6 full, 17 partial, 5 manual, 14 narrative. New
+blocks: `Break` "hurt" (any damage taken ends the effect: Hypnotic Pattern, Charmed +
+Incapacitated + Speed 0), `EffectDef.then` / `Effect.then` (key of a preset effect the bearer
+gets when this one ends, however it ends: `_then_effects` called by `_drop_effects` and
+`_tick_effects`; Haste: preset `lethargy`, Incapacitated and Speed 0 until the end of the
+bearer's next turn), `Effect.spell_level` (set by `_made` from the slot in `levels`) +
+`SpellDef.dispels` "spells" (`_dispel`: effects of the slot's level or lower end, a check
+with the caster's spellcasting ability against DC 10 + level for each higher one; a spell
+kept by concentration ends at its source, the caster stops concentrating: Dispel Magic) or
+"curses" (`EffectDef.curse`: Remove Curse ends Bestow Curse), `SpellDef.heal` "revive" (a dead
+creature comes back with the dice's hit points, 1 without dice: Revivify, `_revive`),
+`SpellDef.drain` (% of the damage dealt healed to the caster: Vampiric Touch 50, `_heal_row`),
+`heal_max` with `against` (the healed creature's modifier: every heal on it gives the dice's
+maximum, Beacon of Hope), `Filter.death` + `Roll.death` (death saves read the token's
+modifiers: Advantage from Beacon of Hope, Bless's d4; `damage.death_save(health, natural,
+total)`: 10+ on the total succeeds, a natural 1 still counts twice). `Modifier.value` now
+±300 (Haste: `speed_mult` 200). Presets haste (Speed doubled, then Lethargy) and slow (only
+Dexterity saves −2, Speed halved, no reactions) corrected. Data fixes: Beacon of Hope had a
+save and healed, Bestow Curse was a spell attack dealing 1d8, Blink and Meld into Stone dealt
+damage, Conjure Animals saved with Strength (now a moving zone, Dexterity, enemies), Gaseous
+Form had a save, Haste a Dexterity save, Magic Circle an attack and a save, Mass Healing Word
+didn't heal, Vampiric Touch had range Self. Effects added: Beacon of Hope, Bestow Curse
+(Disadvantage on the chosen ability's checks and saves), Fear (Frightened), Fly (marker),
+Gaseous Form, Haste, Hypnotic Pattern, Protection from Energy (chosen resistance), Slow.
+
 ## Stages
 
 | # | Stage | Content |
@@ -578,28 +603,28 @@ move with an effect). `CHECKS` gained "cure".
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10d (level 3 spells)
+## Next: stage 10e (levels 4–5)
 
 Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
-per automated spell; split by spell level. 10a (the audit, cantrips), 10b (level 1) and 10c
-(level 2) done. Next:
+per automated spell; split by spell level. 10a (the audit, cantrips) to 10d (level 3) done.
+Next:
 
-- **10d: level 3**: add 3 to `AUDITED_LEVELS`, classify each in `scripts/srd_spells.py`, run
-  `apply_spell_audit.py` and `spell_audit.py`, a check per full/partial spell in
-  `tests/test_spell_audit.py`. Likely blocks: Fireball and Lightning Bolt (areas, already
-  in), Haste (preset; the extra action and the Lethargy when it ends), Slow (preset), Hypnotic
-  Pattern (Charmed + Incapacitated, broken by damage: `broken_by` "harmed" from anyone?),
-  Counterspell and Dispel Magic (end spells: an effect-ending block), Revivify (back from
-  dead at 1 HP), Mass Healing Word, Spirit Guardians (zone, already in), Vampiric Touch (heal
-  the caster by half the damage), Bestow Curse (choice of curse), Fear (Frightened + drop
-  what it holds), Protection from Energy (choice of damage type: resistance).
-- **10e: levels 4–5**, **10f: levels 6–9** (each: classify, fill data, new blocks where
-  several spells share one, a check per automated spell). Summons, Polymorph and teleports
-  stay "manual" until a later stage gives them blocks; Aid and Heroes' Feast wait for a
-  maximum hit points block.
+- **10e: levels 4–5**: add 4 and 5 to `AUDITED_LEVELS`, classify each in
+  `scripts/srd_spells.py`, run `apply_spell_audit.py` and `spell_audit.py`, a check per
+  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: Banishment (the target
+  leaves the fight: an "absent" state?), Polymorph (shape from a monster like Wild Shape:
+  `forms` for another creature), Greater Invisibility (Invisible, not broken), Death Ward
+  (drop to 1 HP once instead of 0: like `undying` without a save), Freedom of Movement,
+  Stoneskin, Wall of Fire (zone along a line), Raise Dead (`heal` "revive", 1 HP; the
+  penalty on d20 tests that wears off with Long Rests), Greater Restoration (`cures` +
+  exhaustion), Mass Cure Wounds, Hold Monster (Hold Person's data), Cone of Cold, Flame
+  Strike (two damage types), Insect Plague and Cloudkill (zones, already in).
+- **10f: levels 6–9** (each: classify, fill data, new blocks where several spells share one,
+  a check per automated spell). Summons and teleports stay "manual" until a later stage
+  gives them blocks; Aid and Heroes' Feast wait for a maximum hit points block.
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

@@ -632,9 +632,17 @@ class SheetsMixin(ServerBase):
         """Roll a death save for a player character at 0 HP and record it."""
         if sheet.hp.current > 0:
             raise GameError("{name} is not at 0 hit points", name=character.name)
-        result = chat.roll_to_dict(dice_roll("1d20"))
-        nat = rolls5e.natural(result) or 0
         tokens = self._tokens_of(character)
+        # Effects on its token (Beacon of Hope: Advantage; Bless: +1d4).
+        mods = effects5e.roll_mods(
+            self._modded(tokens[0], sheet) if tokens else [], Roll("save", death=True)
+        )
+        test = rolls5e.d20_test(
+            "save", extra_adv=mods.adv, extra_dis=mods.dis, extra_fail=mods.auto_fail
+        )
+        result = chat.roll_to_dict(dice_roll(test.formula(mods.bonus, mods.dice)))
+        nat = rolls5e.natural(result) or 0
+        total = 1 if test.auto_fail else int(result["total"])
         health = damage5e.Health(
             0,
             sheet.hp.max,
@@ -643,7 +651,7 @@ class SheetsMixin(ServerBase):
             sheet.death_saves.successes,
             sheet.death_saves.failures,
         )
-        out = damage5e.death_save(health, nat)
+        out = damage5e.death_save(health, nat, total)
         await self._mark_death_save(character)
         if tokens:
             await self._write_health(tokens[0], out, f'death save of "{character.name}"')
@@ -656,8 +664,11 @@ class SheetsMixin(ServerBase):
             }
             await self._set_sheet(character, data, f'death save of "{character.name}"')
         h = out.health
+        shown = str(nat) if total == nat else L("{n} (total {total})", n=nat, total=total)
+        reasons = [[L("Why"), join(test.reasons)]] if test.reasons else []
         return [
-            [L("Roll"), str(nat)],
+            [L("Roll"), shown],
+            *reasons,
             [L("Result"), join(out.notes)],
             [L("Death saves"), L("{s} successes, {f} failures", s=h.successes, f=h.failures)],
         ]

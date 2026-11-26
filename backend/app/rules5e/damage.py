@@ -177,15 +177,17 @@ def _die(out: Outcome, why: str) -> None:
     out.notes.append(why)
 
 
-def death_save(health: Health, natural: int) -> Outcome:
-    """A death saving throw: 10 or more succeeds; a 20 brings back 1 HP; a 1 counts twice."""
+def death_save(health: Health, natural: int, total: int | None = None) -> Outcome:
+    """A death saving throw: 10 or more succeeds (the `total`, with bonuses such as Bless;
+    the natural roll without one); a natural 20 brings back 1 HP; a natural 1 counts twice."""
     h = Health(**health.__dict__)
     out = Outcome(h)
+    total = natural if total is None else total
     if natural == 20:
         h.current, h.successes, h.failures = 1, 0, 0
         out.removed |= {"unconscious"}
         out.notes.append(L("natural 20: regains 1 hit point"))
-    elif natural >= 10:
+    elif natural != 1 and total >= 10:
         h.successes = min(3, h.successes + 1)
         out.notes.append(L("success"))
         if h.successes >= 3:

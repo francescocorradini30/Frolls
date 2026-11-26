@@ -392,4 +392,10 @@ IT_GAME: dict[str, str] = {
     "can't regain hit points: {source}": "non può recuperare punti ferita: {source}",
     "not at 0 hit points": "non è a 0 punti ferita",
     "−{n} damage: {source}": "−{n} danni: {source}",
+    "{n} (total {total})": "{n} (totale {total})",
+    "not dead": "non è morto",
+    "back to life with {n} hit points": "torna in vita con {n} punti ferita",
+    "{effect}: {ability} check DC {dc} {result}": "{effect}: prova di {ability} CD {dc} {result}",
+    "no curse to end": "nessuna maledizione da terminare",
+    "no spell to end": "nessun incantesimo da terminare",
 }

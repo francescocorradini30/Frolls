@@ -22,8 +22,8 @@ RollKind = mods5e.RollKind
 Name = Annotated[str, Field(min_length=1, max_length=30)]
 # What ends an effect at once: the bearer makes an attack roll, casts a spell or deals
 # damage (Invisibility), or takes damage from the effect's creator or one of its allies
-# (Charm Person, Suggestion).
-Break = Literal["attack", "cast", "damage", "harmed"]
+# (Charm Person, Suggestion), or takes any damage (Hypnotic Pattern).
+Break = Literal["attack", "cast", "damage", "harmed", "hurt"]
 
 
 class Ending(BaseModel):
@@ -96,6 +96,12 @@ class Effect(BaseModel):
     # Immune to an aura (key `Zone.immune_key`: the aura's creature and effect).
     zone_immune: Annotated[str, Field(max_length=80)] | None = None
     broken_by: Annotated[list[Break], Field(max_length=4)] = []
+    # The level of the spell it comes from (None: not a spell), for Dispel Magic.
+    spell_level: Annotated[int, Field(ge=0, le=9)] | None = None
+    # A curse, ended by Remove Curse (Bestow Curse).
+    curse: bool = False
+    # Preset effect the bearer gets when this one ends, however it ends (Haste: Lethargy).
+    then: Annotated[str, Field(max_length=80)] = ""
 
     @property
     def lasting(self) -> bool:
@@ -263,6 +269,8 @@ class EffectDef(BaseModel):
     bloodied: bool = False
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
     broken_by: Annotated[list[Break], Field(max_length=4)] = []
+    curse: bool = False
+    then: Annotated[str, Field(max_length=80)] = ""
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -321,7 +329,7 @@ def instantiate(
             # Shape's "can't cast spells" ends at Druid 18).
             continue
         if m.scale and m.scale in values:
-            update["value"] = max(-50, min(50, values[m.scale]))
+            update["value"] = max(-300, min(300, values[m.scale]))
         if m.chosen and defn.choose is not None and choice:
             if defn.choose.kind == "ability":
                 update["filter"] = m.filter.model_copy(update={"abilities": [choice]})
@@ -362,6 +370,8 @@ def instantiate(
         bloodied=defn.bloodied,
         escape_dc=defn.escape_dc,
         broken_by=defn.broken_by,
+        curse=defn.curse,
+        then=defn.then,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )
@@ -395,10 +405,18 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
     _preset("shield_of_faith", "Shield of Faith", "10 minutes", 100, conc=True,
             modifiers=[{"kind": "ac_bonus", "value": 2}]),
     _preset("haste", "Haste", "1 minute", conc=True,
-            modifiers=[{"kind": "ac_bonus", "value": 2}, _mode("advantage", ["save"], ["dex"])]),
+            modifiers=[{"kind": "ac_bonus", "value": 2}, _mode("advantage", ["save"], ["dex"]),
+                       {"kind": "speed_mult", "value": 200}],
+            then="lethargy"),
+    # Haste ends: Incapacitated and Speed 0 until the end of the bearer's next turn.
+    _preset("lethargy", "Lethargy", "until the end of its next turn", 1, "end",
+            ends_on="bearer", modifiers=[_cond("incapacitated"), {"kind": "speed_set"}]),
     _preset("slow", "Slow", "1 minute", conc=True,
             modifiers=[{"kind": "ac_bonus", "value": -2},
-                       {"kind": "roll_bonus", "value": -2, "filter": {"rolls": ["save"]}}],
+                       {"kind": "roll_bonus", "value": -2,
+                        "filter": {"rolls": ["save"], "abilities": ["dex"]}},
+                       {"kind": "speed_mult", "value": 50},
+                       {"kind": "cant", "types": ["reactions"]}],
             triggers=[REPEAT_WIS]),
     _preset("hold_person", "Hold Person", "1 minute", conc=True,
             modifiers=[_cond("paralyzed")], triggers=[REPEAT_WIS]),

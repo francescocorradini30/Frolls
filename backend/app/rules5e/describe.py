@@ -124,6 +124,8 @@ def _only(f: Filter) -> list[Msg]:
         out.append(L("with an ally next to the target"))
     if f.creature_types:
         out.append(L("the other creature is: {list}", list=_list(f.creature_types)))
+    if f.death:
+        out.append(L("only death saves"))
     return out
 
 
@@ -415,6 +417,10 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     if d.broken_by:
         add(L("Ends at once when: {what}",
               what=_list([_value("broken_by", b) for b in d.broken_by])))  # fmt: skip
+    if d.curse:
+        add(L("A curse: Remove Curse ends it"))
+    if d.then:
+        add(L("When it ends, the bearer gets the effect {name}", name=d.then))
     if d.escape_dc:
         add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
               dc=d.escape_dc))  # fmt: skip
@@ -589,8 +595,16 @@ def spell(s: SpellDef) -> Lines:
             if s.cure_limit
             else L("Ends these conditions on each target: {conditions}", conditions=conditions)
         )  # fmt: skip
+    if s.heal == "revive":
+        add(L("A dead creature comes back to life with {dice} hit points", dice=s.damage or "1"))
+    if s.dispels == "spells":
+        add(L("Ends the spells on each target up to the slot's level; a spellcasting check for each higher one"))
+    elif s.dispels == "curses":
+        add(L("Ends every curse on each target"))
+    if s.drain:
+        add(L("The caster regains {n}% of the damage dealt", n=s.drain))
     out += _applies(s.effects, 0)
-    if not (s.attack or s.save or s.damage or s.effects or s.cures):
+    if not (s.attack or s.save or s.damage or s.effects or s.cures or s.dispels or s.heal):
         add(L("Nothing automatic: the text says what happens"))
     return out
 

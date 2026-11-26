@@ -227,8 +227,9 @@ class SpellDef(BaseModel):
     # (beams).
     cantrip_scaling: Literal["dice", "targets", "none"] = "dice"
     # The dice heal (Cure Wounds) or give temporary hit points (False Life) instead of damage;
-    # "stable": a creature at 0 hit points becomes Stable (Spare the Dying).
-    heal: Literal["", "healing", "temp", "stable"] = ""
+    # "stable": a creature at 0 hit points becomes Stable (Spare the Dying); "revive": a dead
+    # creature comes back with the dice's hit points, 1 without dice (Revivify).
+    heal: Literal["", "healing", "temp", "stable", "revive"] = ""
     # Add the spellcasting modifier to the dice ("2d8 plus your spellcasting ability modifier").
     add_modifier: bool = False
     casting_time: Literal["action", "bonus", "reaction", "long"] = "action"
@@ -256,6 +257,11 @@ class SpellDef(BaseModel):
     # Each target is one ray (Scorching Ray, Eldritch Blast): with fewer creatures than rays
     # the rest strike them again, one attack roll each.
     rays: bool = False
+    # Ends spells on its targets (Dispel Magic: those of the slot's level or lower, a check
+    # for each higher one) or curses (Remove Curse).
+    dispels: Literal["", "spells", "curses"] = ""
+    # The caster regains this percentage of the damage the spell deals (Vampiric Touch: 50).
+    drain: Annotated[int, Field(ge=0, le=100)] = 0
     # The caster picks the damage type among these when casting (Sorcerous Burst).
     damage_choice: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
     # How much of it Frolls resolves (spell audit, stage 10): "full" all of it, "partial" the

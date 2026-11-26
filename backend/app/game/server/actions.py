@@ -6,6 +6,7 @@ through the usual helpers inside an action capture = one event = one card = one 
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import Any
 
@@ -30,6 +31,7 @@ from app.rules5e import geometry, resolve
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
+from app.rules5e.data import ABILITY_NAMES
 from app.rules5e.sheet import Area, Attack, Sheet, Spell
 
 SIZE_ORDER = ["tiny", "small", "medium", "large", "huge", "gargantuan"]
@@ -2220,6 +2222,7 @@ class ActionsMixin(ServerBase):
             else:
                 targets = []
 
+        first_row = len(card["rows"])
         if zone is not None and not targets:
             if spell.zone and spell.zone.when:
                 card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
@@ -2260,6 +2263,9 @@ class ActionsMixin(ServerBase):
         elif spell.heal == "stable":
             for t in targets:
                 await self._stabilize(t, card, spell.name)
+        elif spell.heal == "revive":
+            for t in targets:
+                await self._revive(t, card, spell.name, damage)
         elif spell.heal and damage:
             kind = "temp" if spell.heal == "temp" else "healing"
             heal_roll = mods5e.Roll(
@@ -2284,18 +2290,30 @@ class ActionsMixin(ServerBase):
                     L("+{n} hit points: {source}", n=more, source=", ".join(why)),
                 ]
             for t in targets:
+                given, beacon = amount, None
+                if kind == "healing" and not maxed:
+                    # Beacon of Hope: this creature regains the most the dice can give.
+                    beacon = mods5e.heal_max(
+                        effects5e.sourced(self._modded(t)), heal_roll, against=True
+                    )
+                    if beacon:
+                        given = int(_roll(rolls5e.maximize(damage))["total"]) + more
                 health, defenses = self._health(t)
-                out = damage5e.apply(health, kind, amount, None, defenses)
+                out = damage5e.apply(health, kind, given, None, defenses)
                 await self._write_health(t, out, f'{spell.name} on "{t.props.get("name")}"')
                 row = {
                     "token_id": t.id,
                     "name": t.props.get("name") or "Token",
                     "monster": self._is_monster(t),
                     "outcome": "healed",
-                    "healed": amount,
+                    "healed": given,
                     "heal_kind": kind,
                     "notes": out.notes,
                 }
+                if beacon:
+                    row["notes"] = [
+                        L("{source}: the dice give their maximum", source=beacon), *out.notes
+                    ]
                 self._row_health(t, row)
                 card["rows"].append(row)
             if not targets:
@@ -2341,6 +2359,23 @@ class ActionsMixin(ServerBase):
                 card["rows"].append(
                     await self._cure(t, spell.cures, spell.name, spell.cure_limit)
                 )
+        if spell.dispels:
+            for t in {t.id: t for t in targets}.values():
+                card["rows"].append(
+                    await self._dispel(t, spell.dispels, slot, caster, sheet, spell.name)
+                )
+        if spell.drain and caster is not None:
+            # Vampiric Touch: the caster regains a share of the damage dealt.
+            taken = sum(
+                r.get("taken") or 0
+                for r in card["rows"][first_row:]
+                if r.get("token_id") not in (None, caster.id)
+            )
+            if taken * spell.drain // 100 > 0:
+                card["rows"].append(
+                    await self._heal_row(self.objects[caster.id], taken * spell.drain // 100,
+                                         spell.name)
+                )  # fmt: skip
         if not spell.attack and not spell.save:
             await self._give_effects(card, made, targets, caster)
         if caster is not None:
@@ -2405,6 +2440,103 @@ class ActionsMixin(ServerBase):
         }
         self._row_health(target, row)
         card["rows"].append(row)
+
+    async def _revive(
+        self, target: MapObject, card: dict[str, Any], name: str, formula: str
+    ) -> None:
+        """A dead creature comes back with the hit points of `formula`, 1 without one
+        (Revivify)."""
+        health, defenses = self._health(target)
+        out = damage5e.Outcome(health)
+        if "dead" not in health.conditions:
+            out.notes.append(L("not dead"))
+        else:
+            amount = max(1, int(_roll(formula)["total"])) if formula else 1
+            alive = dataclasses.replace(health, conditions=health.conditions - {"dead"})
+            out = damage5e.apply(alive, "healing", amount, None, defenses)
+            out.removed |= {"dead"}
+            out.notes = [L("back to life with {n} hit points", n=out.health.current)]
+            await self._write_health(target, out, f'{name} on "{target.props.get("name")}"')
+        row = {
+            "token_id": target.id,
+            "name": target.props.get("name") or "Token",
+            "monster": self._is_monster(target),
+            "outcome": "affected",
+            "notes": out.notes,
+        }
+        self._row_health(target, row)
+        card["rows"].append(row)
+
+    async def _heal_row(self, target: MapObject, amount: int, name: str) -> dict[str, Any]:
+        """Heal a creature by a fixed amount; its card row."""
+        health, defenses = self._health(target)
+        out = damage5e.apply(health, "healing", amount, None, defenses)
+        await self._write_health(target, out, f'{name} on "{target.props.get("name")}"')
+        row = {
+            "token_id": target.id,
+            "name": target.props.get("name") or "Token",
+            "monster": self._is_monster(target),
+            "outcome": "healed",
+            "healed": amount,
+            "heal_kind": "healing",
+            "effect": name,
+            "notes": out.notes,
+        }
+        self._row_health(target, row)
+        return row
+
+    async def _dispel(
+        self,
+        target: MapObject,
+        what: str,
+        slot: int,
+        caster: MapObject | None,
+        sheet: Sheet,
+        title: str,
+    ) -> dict[str, Any]:
+        """End spells or curses on a creature. "spells" (Dispel Magic): those of level `slot`
+        or lower end, each higher one needs a check with the caster's spellcasting ability
+        against DC 10 + its level. "curses" (Remove Curse): every curse ends. A spell kept
+        by concentration ends everywhere: its caster stops concentrating. One card row."""
+        notes: list[str] = []
+        drop: list[str] = []
+        casters: dict[str, MapObject] = {}
+        for e in self._effects(target):
+            if what == "curses":
+                if not e.curse:
+                    continue
+            elif e.spell_level is None:
+                continue
+            elif e.spell_level > slot:
+                dc = 10 + e.spell_level
+                ability = sheet.spellcasting.ability or "int"
+                if caster is not None:
+                    ok, text, _ = self._roll_test(caster, "check", ability, dc)
+                else:
+                    total = int(_roll(f"1d20{sheet5e.ability_mod(sheet, ability):+d}")["total"])
+                    ok, text = total >= dc, str(total)
+                notes.append(
+                    L("{effect}: {ability} check DC {dc} {result}", effect=e.name,
+                      ability=ABILITY_NAMES[ability], dc=dc, result=text)
+                )  # fmt: skip
+                if not ok:
+                    continue
+            owner = self.objects.get(e.concentration_of or "")
+            held = (owner.props.get("concentrating") or {}) if owner is not None else {}
+            if owner is not None and _base(str(held.get("name", ""))) == _base(e.name):
+                casters[owner.id] = owner
+            else:
+                drop.append(e.id)
+            notes.append(L("{effect} ends", effect=e.name))
+        if drop:
+            await self._drop_effects({target.id: drop}, f"{title} on {target.props.get('name')}")
+        for owner in casters.values():
+            await self._end_concentration(self.objects[owner.id], title)
+        if not notes:
+            notes.append(L("no curse to end") if what == "curses" else L("no spell to end"))
+        row = _simple_row(self, self.objects[target.id], "affected")
+        row["notes"] = notes
+        return row
 
     async def _spend_slot(
         self, character: Any, spell: Any, slot: int, caster: MapObject | None = None
@@ -2746,7 +2878,8 @@ class ActionsMixin(ServerBase):
     ) -> list[dict[str, Any]]:
         """The effects of a spell or a feature on `to` ("targets" or "self"), made from their
         definitions by `source`, ready to apply (as data, so a card can keep them). `choice`:
-        what the user picked for effects that ask (Hex: an ability)."""
+        what the user picked for effects that ask (Hex: an ability). With a spell slot in
+        `levels`, the effects remember the spell's level (Dispel Magic)."""
         return [
             effects5e.instantiate(
                 a.effect,
@@ -2755,7 +2888,9 @@ class ActionsMixin(ServerBase):
                 dc,
                 effects5e.values_of(a.effect, levels),
                 choice,
-            ).model_dump()
+            )
+            .model_copy(update={"spell_level": levels.get("slot")})
+            .model_dump()
             for a in applies
             if a.to == to
         ]
@@ -2869,6 +3004,7 @@ class ActionsMixin(ServerBase):
             # side hurts the charmed creature.
             _note_ended(row, await self._break_effects(dealer, "damage"))
             _note_ended(row, await self._break_effects(self.objects[target.id], "harmed", dealer))
+            _note_ended(row, await self._break_effects(self.objects[target.id], "hurt"))
         if out.taken and dealer is not None:
             known = {(o["id"], o.get("by")) for o in row.get("options") or []}
             new = [
@@ -3433,6 +3569,11 @@ def _note_ended(row: dict[str, Any], names: list[str]) -> None:
     """Effects that just ended (Invisibility after an attack), noted on a card row."""
     if names:
         row["notes"] = [*row.get("notes", []), *(L("{effect} ends", effect=n) for n in names)]
+
+
+def _base(name: str) -> str:
+    """An effect's name without what was chosen for it ("Hex (WIS)" -> "Hex")."""
+    return name.split(" (")[0]
 
 
 def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> dict[str, Any]:

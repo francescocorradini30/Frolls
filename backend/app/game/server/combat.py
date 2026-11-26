@@ -401,6 +401,7 @@ class CombatMixin(ServerBase):
         """Remove effects by id from tokens ({token id: [effect ids]})."""
         changes: dict[str, dict[str, Any]] = {}
         shapes: list[MapObject] = []
+        dropped: dict[str, list[effects5e.Effect]] = {}
         for obj_id, ids in ended.items():
             obj = self.objects.get(obj_id)
             if obj is None:
@@ -410,12 +411,28 @@ class CombatMixin(ServerBase):
             gone = [e for e in effects if e.id in ids]
             if gone:
                 changes[obj_id] = self._with_effects(obj, keep, gone)
+                dropped[obj_id] = gone
             if any(e.form for e in gone):
                 shapes.append(obj)
         await self._set_props(changes, "effect.end", summary)
         # Wild Shape ended: the character is back in its own form.
         for obj in shapes:
             await self._leave_form(obj)
+        for obj_id, gone in dropped.items():
+            await self._then_effects(obj_id, gone)
+
+    async def _then_effects(self, obj_id: str, gone: list[effects5e.Effect]) -> None:
+        """Effects that just ended on a token give it what follows them (Haste: Lethargy)."""
+        obj = self.objects.get(obj_id)
+        for e in gone:
+            if not e.then or obj is None:
+                continue
+            after = effects5e.preset(e.then)
+            if after is None:
+                continue
+            source = self.objects.get(e.source or "")
+            effect = effects5e.instantiate(after, e.source, False, None)
+            await self._add_effect(effect, [self.objects[obj_id]], source)
 
     async def _break_effects(
         self,
@@ -426,7 +443,8 @@ class CombatMixin(ServerBase):
     ) -> list[str]:
         """End the effects on `obj` that `what` breaks: it made an attack roll, cast a spell or
         dealt damage (Invisibility); "harmed": it took damage from `by`, the effect's creator
-        or one of its allies (Charm Person). Only effects of ids `among`, if given (those it
+        or one of its allies (Charm Person); "hurt": it took any damage (Hypnotic Pattern).
+        Only effects of ids `among`, if given (those it
         had before casting). The names of the effects ended."""
         if obj is None:
             return []
@@ -675,6 +693,7 @@ class CombatMixin(ServerBase):
             return
         changes: dict[str, dict[str, Any]] = {}
         notes: list[list[str]] = []
+        ended: dict[str, list[effects5e.Effect]] = {}
         for o in list(self.objects.values()):
             effects = self._effects(o)
             if not any(
@@ -683,10 +702,13 @@ class CombatMixin(ServerBase):
                 continue
             kept, gone = effects5e.tick(effects, turn_of, when)
             changes[o.id] = self._with_effects(o, kept, gone)
+            ended[o.id] = gone
             notes += [
                 [o.props.get("name") or "Token", L("{effect} ends", effect=e.name)] for e in gone
             ]
         await self._set_props(changes, "effect.tick", "effects count down")
+        for obj_id, gone in ended.items():
+            await self._then_effects(obj_id, gone)
         obj = self.objects.get(turn_of)
         if obj is not None:
             notes += await self._fire_triggers(obj, f"turn_{when}")

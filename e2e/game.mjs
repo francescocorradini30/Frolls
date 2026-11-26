@@ -854,7 +854,7 @@ const goblinNpc = await gm.evaluate(() => window.__store.characters.find((c) => 
 check('…and an NPC in the journal with its stat block', goblinNpc === '1/4', goblinNpc)
 await gm.locator('.compendium .seg button', { hasText: 'Spells' }).click()
 await gm.getByLabel('Search the compendium').fill('fireball')
-await gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Fireball$/ }) }).click()
+await gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Fireball\W*$/ }) }).click()
 await gm.getByLabel('Add the spell to').selectOption({ label: 'Aria the Ranger' })
 await gm.getByRole('button', { name: 'Add spell' }).click()
 await gm.waitForTimeout(600)
@@ -1825,6 +1825,14 @@ check('a level 2 spell is classified too (Lesser Restoration ●)', await restor
 await gm.getByLabel('Search the compendium').fill('misty step')
 const mistyRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Misty Step/ }) })
 check('…and Misty Step is marked ○', await mistyRow.first().locator('.auto.manual').waitFor({ timeout: 4000 }).then(() => true, () => false))
+// 58h. Level 3: Mass Healing Word is fully automated, Revivify partly (the GM checks the
+// minute since death and the diamond).
+await gm.getByLabel('Search the compendium').fill('mass healing word')
+const massRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Mass Healing Word/ }) })
+check('a level 3 spell is classified too (Mass Healing Word ●)', await massRow.first().locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.getByLabel('Search the compendium').fill('revivify')
+const reviveRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Revivify/ }) })
+check('…and Revivify is marked ◐', await reviveRow.first().locator('.auto.partial').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
 await gm.getByRole('button', { name: 'Chat' }).click()
 

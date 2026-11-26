@@ -127,6 +127,8 @@ class Roll:
     # The creature type of the other creature of the roll (the attacker, for a roll made
     # against the bearer), lowercase; "" = unknown.
     other_type: str = ""
+    # A death saving throw (kind "save", no ability).
+    death: bool = False
 
 
 class Filter(BaseModel):
@@ -163,6 +165,8 @@ class Filter(BaseModel):
     # The other creature is of one of these types (Protection from Evil and Good: attacks
     # by Fiends, Undead…). Unknown type: no match.
     creature_types: Annotated[list[Name], Field(max_length=14)] = []
+    # Only death saving throws (Beacon of Hope).
+    death: bool = False
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -189,6 +193,7 @@ class Filter(BaseModel):
                 not self.creature_types
                 or any(t.lower() in roll.other_type for t in self.creature_types if t)
             )
+            and (not self.death or roll.death)
         )
 
 
@@ -203,7 +208,7 @@ def _holds(need: str, roll: Roll) -> bool:
 class Modifier(BaseModel):
     kind: ModKind
     filter: Filter = Filter()
-    value: Annotated[int, Field(ge=-50, le=50)] = 0
+    value: Annotated[int, Field(ge=-300, le=300)] = 0
     dice: Annotated[str, Field(max_length=20)] = ""
     # Damage types (resist, immune, vulnerable, damage parts) or conditions.
     types: Annotated[list[Name], Field(max_length=20)] = []
@@ -477,10 +482,11 @@ def heal_bonus(mods: Sourced, roll: Roll, slot: int) -> tuple[int, list[str]]:
     return total, names
 
 
-def heal_max(mods: Sourced, roll: Roll) -> str | None:
-    """Name of what makes a heal's dice give their maximum, if anything."""
+def heal_max(mods: Sourced, roll: Roll, against: bool = False) -> str | None:
+    """Name of what makes a heal's dice give their maximum, if anything: the healer's
+    modifiers (Supreme Healing), or with `against` the healed creature's (Beacon of Hope)."""
     for name, m in mods:
-        if m.kind == "heal_max" and not m.against and m.filter.matches(roll):
+        if m.kind == "heal_max" and m.against == against and m.filter.matches(roll):
             return name
     return None
 

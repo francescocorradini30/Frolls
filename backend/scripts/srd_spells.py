@@ -9,7 +9,7 @@ tests/test_spell_audit.py checks it and casts each automated spell.
 """
 
 # Levels whose spells are all classified here (the audit goes level by level).
-AUDITED_LEVELS = {0, 1, 2}
+AUDITED_LEVELS = {0, 1, 2, 3}
 
 # Until the end of the caster's next turn / the start of it; until the start or the end of
 # the bearer's next turn.
@@ -666,4 +666,211 @@ SPELL_AUDIT: dict[str, dict] = {
         "burns a 5-foot cube in 1 round (2d4 Fire).",
     },
     "Zone of Truth": NARRATIVE,
+    # --- Level 3 -----------------------------------------------------------------------
+    "Animate Dead": {
+        "automation": "manual",
+        "by_hand": "Place a Skeleton or Zombie token per corpse or pile of bones and give it to "
+        "the caster's player; a Bonus Action commands them. Control lasts 24 hours; casting "
+        "again reasserts it over up to four (two more per slot level above 3).",
+    },
+    "Beacon of Hope": {
+        "automation": "full",
+        "save": None,
+        "heal": "",
+        "effects": effect("Beacon of Hope", **MINUTE_CONC, modifiers=[
+            {"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["wis"]}},
+            {"kind": "advantage", "filter": {"rolls": ["save"], "death": True}},
+            {"kind": "heal_max", "against": True, "filter": {"rolls": ["heal"]}},
+        ]),
+    },
+    "Bestow Curse": {
+        "automation": "partial",
+        "attack": False,
+        "damage": "",
+        "damage_type": "",
+        "effects": effect("Bestow Curse", **MINUTE_CONC, curse=True,
+                          choose={"kind": "ability"},
+                          modifiers=[{"kind": "disadvantage", "chosen": True,
+                                      "filter": {"rolls": ["check", "save"]}}]),
+        "by_hand": "Here the curse is Disadvantage on checks and saves of the chosen ability. "
+        "Other curses: Disadvantage on attacks against you, a Wisdom save each turn or Dodge, "
+        "or +1d8 Necrotic when you damage it. A level 4+ slot lasts longer (see the text).",
+    },
+    "Blink": {
+        "automation": "manual",
+        "damage": "",
+        "range_ft": 0,
+        "by_hand": "Roll 1d6 at the end of each of your turns: on 4–6 you vanish to the "
+        "Ethereal Plane until the start of your next turn (remove your token from the fight), "
+        "then reappear within 10 feet.",
+    },
+    "Call Lightning": {
+        "automation": "partial",
+        "area": {"shape": "cylinder", "size_ft": 5},
+        "by_hand": "On later turns a Magic action calls another bolt on any point under the "
+        "cloud: cast it again and give the slot back. In a storm outdoors, +1d10 damage.",
+    },
+    "Clairvoyance": NARRATIVE,
+    "Conjure Animals": {
+        "automation": "partial",
+        "save": "dex",
+        "half_on_save": False,
+        "targets": 0,
+        "area": {"shape": "sphere", "size_ft": 15},
+        "zone": {"when": ["enter", "turn_end"], "affects": "enemies", "move_ft": 30,
+                 "move_cost": "free"},
+        "by_hand": "You have Advantage on Strength saves within 5 feet of the pack; you choose "
+        "whether a creature near it saves (here: every enemy).",
+    },
+    "Counterspell": {
+        "automation": "full",
+    },
+    "Create Food and Water": NARRATIVE,
+    "Daylight": NARRATIVE,
+    "Dispel Magic": {
+        "automation": "partial",
+        "targets": 1,
+        "dispels": "spells",
+        "by_hand": "An object or a magical effect that isn't on a creature: end it by hand.",
+    },
+    "Fear": {
+        "automation": "partial",
+        "range_ft": 0,
+        "effects": effect("Fear", **MINUTE_CONC, modifiers=gives("frightened")),
+        "by_hand": "A creature that fails drops what it holds and must Dash away from you on "
+        "its turns; it repeats the save only when it ends a turn out of your line of sight.",
+    },
+    "Fireball": {"automation": "full"},
+    "Fly": {
+        "automation": "partial",
+        "effects": effect("Fly", duration="10 minutes", rounds=100, concentration=True),
+        "by_hand": "The target has a Fly Speed of 60 feet and can hover; when the spell ends it "
+        "falls if still aloft.",
+    },
+    "Gaseous Form": {
+        "automation": "partial",
+        "save": None,
+        "damage_type": "",
+        "effects": effect("Gaseous Form", **HOUR_CONC, ends_if=["unconscious", "dead"],
+                          modifiers=[
+            {"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
+            {"kind": "condition_immunity", "types": ["prone"]},
+            {"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["str", "dex",
+                                                                               "con"]}},
+            {"kind": "cant", "types": ["attack", "cast"]},
+            {"kind": "speed_set", "value": 10},
+        ]),
+        "by_hand": "The Speed is a Fly Speed and it can hover; it can enter other creatures' "
+        "spaces, can't talk or use objects. A Magic action ends it.",
+    },
+    "Glyph of Warding": {
+        "automation": "manual",
+        "area": None,
+        "by_hand": "When the glyph is triggered: an explosive rune (20-foot Sphere, Dexterity "
+        "save, 5d8 of the chosen type, +1d8 per slot level above 3, half on a success) or the "
+        "stored spell, cast then on the creature that triggered it.",
+    },
+    "Haste": {
+        "automation": "partial",
+        "save": None,
+        "effects": effect("Haste", **MINUTE_CONC, then="lethargy", modifiers=[
+            {"kind": "ac_bonus", "value": 2},
+            {"kind": "advantage", "filter": {"rolls": ["save"], "abilities": ["dex"]}},
+            {"kind": "speed_mult", "value": 200},
+        ]),
+        "by_hand": "The target has one more action on each of its turns, only to Attack (one "
+        "attack), Dash, Disengage, Hide or Utilize.",
+    },
+    "Hypnotic Pattern": {
+        "automation": "partial",
+        "effects": effect("Hypnotic Pattern", **MINUTE_CONC, broken_by=["hurt"], modifiers=[
+            *gives("charmed", "incapacitated"), {"kind": "speed_set"},
+        ]),
+        "by_hand": "Only creatures that can see the pattern save. Someone else can use an "
+        "action to shake a creature out of it (remove the effect).",
+    },
+    "Lightning Bolt": {"automation": "full"},
+    "Magic Circle": {
+        "automation": "manual",
+        "attack": False,
+        "save": None,
+        "by_hand": "Creatures of the chosen types (Celestials, Elementals, Fey, Fiends, Undead) "
+        "can't willingly enter the Cylinder, have Disadvantage on attacks against creatures "
+        "in it and can't charm, frighten or possess them; or the reverse, keeping them in.",
+    },
+    "Major Image": NARRATIVE,
+    "Mass Healing Word": {"automation": "full", "heal": "healing"},
+    "Meld into Stone": {**NARRATIVE, "damage": "", "damage_type": ""},
+    "Nondetection": NARRATIVE,
+    "Phantom Steed": {
+        "automation": "manual",
+        "by_hand": "Place a Riding Horse token with a Speed of 100 feet for the rider; it "
+        "vanishes if it takes any damage.",
+    },
+    "Plant Growth": NARRATIVE,
+    "Protection from Energy": {
+        "automation": "full",
+        "targets": 1,
+        "effects": effect("Protection from Energy", **HOUR_CONC,
+                          choose={"kind": "damage_type",
+                                  "options": ["acid", "cold", "fire", "lightning", "thunder"]},
+                          modifiers=[{"kind": "resist", "chosen": True}]),
+    },
+    "Remove Curse": {
+        "automation": "partial",
+        "targets": 1,
+        "dispels": "curses",
+        "by_hand": "A cursed magic item keeps its curse, but its owner's Attunement ends.",
+    },
+    "Revivify": {
+        "automation": "partial",
+        "heal": "revive",
+        "by_hand": "Only a creature that died within the last minute, not of old age; it "
+        "needs a 300 GP diamond, consumed.",
+    },
+    "Sending": NARRATIVE,
+    "Sleet Storm": {
+        "automation": "partial",
+        "by_hand": "The Cylinder is Heavily Obscured and Difficult Terrain; exposed flames in it "
+        "go out.",
+    },
+    "Slow": {
+        "automation": "partial",
+        "effects": effect("Slow", **MINUTE_CONC, triggers=repeat_save("wis"), modifiers=[
+            {"kind": "ac_bonus", "value": -2},
+            {"kind": "roll_bonus", "value": -2, "filter": {"rolls": ["save"],
+                                                           "abilities": ["dex"]}},
+            {"kind": "speed_mult", "value": 50},
+            {"kind": "cant", "types": ["reactions"]},
+        ]),
+        "by_hand": "On its turns the target takes an action or a Bonus Action, not both, and "
+        "only one attack; a spell with a Somatic component fails on 1–25 on a d100.",
+    },
+    "Speak with Dead": NARRATIVE,
+    "Speak with Plants": NARRATIVE,
+    "Spirit Guardians": {
+        "automation": "partial",
+        "by_hand": "An evil caster's spirits deal Necrotic damage instead of Radiant.",
+    },
+    "Stinking Cloud": {
+        "automation": "partial",
+        "by_hand": "The cloud is Heavily Obscured; creatures that don't breathe or are immune "
+        "to poison succeed. A strong wind disperses it.",
+    },
+    "Tiny Hut": NARRATIVE,
+    "Tongues": NARRATIVE,
+    "Vampiric Touch": {
+        "automation": "partial",
+        "range_ft": 5,
+        "drain": 50,
+        "by_hand": "Until the spell ends, a Magic action on each of your turns makes the attack "
+        "again: cast it again and give the slot back.",
+    },
+    "Water Breathing": NARRATIVE,
+    "Water Walk": NARRATIVE,
+    "Wind Wall": {
+        "automation": "partial",
+        "by_hand": "Choose the creatures in the wall (up to 50 feet long, 1 foot thick). Small "
+        "flying creatures can't pass; ordinary arrows and bolts through it miss.",
+    },
 }  # fmt: skip

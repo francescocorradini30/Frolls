@@ -550,7 +550,11 @@ export interface SheetSpell {
   targets?: number
   upcast_targets?: number
   cantrip_scaling?: 'dice' | 'targets' | 'none'
-  heal?: '' | 'healing' | 'temp' | 'stable'
+  heal?: '' | 'healing' | 'temp' | 'stable' | 'revive'
+  /** Ends spells (Dispel Magic) or curses (Remove Curse) on its targets. */
+  dispels?: '' | 'spells' | 'curses'
+  /** The caster regains this percentage of the damage dealt (Vampiric Touch). */
+  drain?: number
   add_modifier?: boolean
   casting_time?: 'action' | 'bonus' | 'reaction' | 'long'
   /** Feet; 0 = self, 5 = touch. */
