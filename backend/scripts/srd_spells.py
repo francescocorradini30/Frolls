@@ -9,7 +9,7 @@ tests/test_spell_audit.py checks it and casts each automated spell.
 """
 
 # Levels whose spells are all classified here (the audit goes level by level).
-AUDITED_LEVELS = {0, 1, 2, 3}
+AUDITED_LEVELS = {0, 1, 2, 3, 4, 5}
 
 # Until the end of the caster's next turn / the start of it; until the start or the end of
 # the bearer's next turn.
@@ -872,5 +872,423 @@ SPELL_AUDIT: dict[str, dict] = {
         "automation": "partial",
         "by_hand": "Choose the creatures in the wall (up to 50 feet long, 1 foot thick). Small "
         "flying creatures can't pass; ordinary arrows and bolts through it miss.",
+    },
+    # --- Level 4 -----------------------------------------------------------------------
+    "Arcane Eye": NARRATIVE,
+    "Aura of Life": {
+        "automation": "partial",
+        "damage_type": "",
+        "heal": "",
+        "area": None,
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {"name": "Aura of Life", "duration": "10 minutes",
+                                              "rounds": 100, "concentration": True,
+                                              "aura": {"radius_ft": 30}, "modifiers": [
+            {"kind": "resist", "types": ["necrotic"]},
+        ]}}],
+        "by_hand": "Hit Point maximums in the aura can't be reduced; an ally that starts its turn "
+        "in it with 0 Hit Points regains 1 Hit Point.",
+    },
+    "Banishment": {
+        "automation": "partial",
+        "effects": effect("Banishment", **MINUTE_CONC, modifiers=gives("incapacitated")),
+        "by_hand": "The target is on a demiplane: hide its token until the spell ends. An "
+        "Aberration, Celestial, Elemental, Fey or Fiend banished for the full minute doesn't "
+        "come back.",
+    },
+    "Black Tentacles": {
+        "automation": "partial",
+        "by_hand": "The area is Difficult Terrain. A Restrained creature can take an action for "
+        "a Strength (Athletics) check against your spell save DC to free itself.",
+    },
+    "Blight": {
+        "automation": "partial",
+        "by_hand": "A Plant creature fails the save automatically; a nonmagical plant simply "
+        "withers.",
+    },
+    "Charm Monster": {
+        "automation": "partial",
+        "effects": effect("Charm Monster", **HOUR, modifiers=gives("charmed"),
+                          broken_by=["harmed"]),
+        "by_hand": "The target saves with Advantage if you or your allies are fighting it.",
+    },
+    "Compulsion": {
+        "automation": "partial",
+        "effects": effect("Compulsion", **MINUTE_CONC, modifiers=gives("charmed")),
+        "by_hand": "A Bonus Action designates a direction: each Charmed target moves as far as it "
+        "can that way on its next turn, then repeats the save (a success ends it).",
+    },
+    "Confusion": {
+        "automation": "partial",
+        "damage": "",
+        "effects": effect("Confusion", **MINUTE_CONC, triggers=repeat_save("wis"),
+                          modifiers=[{"kind": "cant", "types": ["bonus_actions", "reactions"]}]),
+        "by_hand": "At the start of each of its turns the target rolls 1d10: 1 moves in a random "
+        "direction, 2–6 does nothing, 7–8 attacks a random creature in reach, 9–10 acts "
+        "freely. The radius grows 5 feet per slot level above 4.",
+    },
+    "Conjure Minor Elementals": {
+        "automation": "partial",
+        "damage": "",
+        "upcast": "",
+        "area": None,
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {
+            "name": "Conjure Minor Elementals", "duration": "10 minutes", "rounds": 100,
+            "concentration": True,
+            "choose": {"kind": "damage_type", "options": ["acid", "cold", "fire", "lightning"]},
+            "modifiers": [{"kind": "damage_dice", "dice": "{d}d8", "chosen": True,
+                           "filter": {"rolls": ["attack"]}}],
+            "vars": {"d": {"of": "slot", "steps": {"4": 2, "5": 3, "6": 4, "7": 5, "8": 6,
+                                                   "9": 7}}},
+        }}],
+        "by_hand": "Only hits on creatures within 15 feet of you get the extra damage; its type "
+        "is picked once here, not at each attack. The ground near you is Difficult Terrain for "
+        "your enemies.",
+    },
+    "Conjure Woodland Beings": {
+        "automation": "partial",
+        "zone": {"when": ["enter", "turn_end"], "follows": True, "affects": "enemies"},
+        "by_hand": "You choose who saves (here: every enemy). You can take the Disengage action "
+        "as a Bonus Action while the spell lasts.",
+    },
+    "Control Water": {
+        "automation": "manual",
+        "by_hand": "Pick Flood, Part Water, Redirect Flow or Whirlpool (a creature entering it or "
+        "ending its turn there makes a Strength save: 2d8 Bludgeoning, half on a success); a "
+        "Magic action repeats or changes it.",
+    },
+    "Death Ward": {
+        "automation": "full",
+        "effects": effect("Death Ward", duration="8 hours", rounds=None,
+                          modifiers=[{"kind": "survive"}]),
+    },
+    "Dimension Door": {
+        "automation": "manual",
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Move your token (and one willing creature within 5 feet) up to 500 feet; "
+        "arriving in an occupied space deals 4d6 Force damage to each and the teleport fails.",
+    },
+    "Divination": NARRATIVE,
+    "Dominate Beast": {
+        "automation": "partial",
+        "effects": effect("Dominate Beast", **MINUTE_CONC, modifiers=gives("charmed"),
+                          triggers=[{"on": "hurt", "save": {"ability": "wis"},
+                                     "end_on_save": True}]),
+        "by_hand": "Only a Beast; it saves with Advantage if you or your allies are fighting it. "
+        "You command it telepathically. A higher slot lasts longer (see the text).",
+    },
+    "Fabricate": NARRATIVE,
+    "Faithful Hound": {
+        "automation": "partial",
+        "half_on_save": False,
+        "area": {"shape": "sphere", "size_ft": 5},
+        "zone": {"when": ["source_turn_start"], "affects": "enemies", "move_ft": 30,
+                 "move_cost": "action"},
+        "by_hand": "The hound bites only one enemy within 5 feet at the start of your turns. It "
+        "barks at intruders who don't speak the password and has Truesight 30 feet.",
+    },
+    "Fire Shield": {
+        "automation": "full",
+        "attack": False,
+        "damage": "",
+        "damage_type": "",
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {
+            "name": "Fire Shield", "duration": "10 minutes", "rounds": 100,
+            "choose": {"kind": "damage_type", "options": ["cold", "fire"]},
+            "modifiers": [
+                {"kind": "resist", "chosen": True},
+                {"kind": "thorns", "dice": "2d8", "unchosen": True,
+                 "filter": {"rolls": ["attack"], "attacks": ["melee"], "range": "near"}},
+            ],
+        }}],
+    },
+    "Freedom of Movement": {
+        "automation": "partial",
+        "save": None,
+        "damage": "",
+        "damage_type": "",
+        "area": None,
+        "targets": 1,
+        "upcast_targets": 1,
+        "effects": effect("Freedom of Movement", **HOUR, modifiers=[
+            {"kind": "condition_immunity", "types": ["paralyzed", "restrained"]},
+        ]),
+        "by_hand": "Difficult Terrain doesn't slow the target, magic can't reduce its Speed, it "
+        "has a Swim Speed and spends 5 feet to escape nonmagical restraints or a grapple.",
+    },
+    "Giant Insect": {
+        "automation": "manual",
+        "by_hand": "Place a Giant Insect token (centipede, spider or wasp) and give it to the "
+        "caster's player; it acts right after the caster.",
+    },
+    "Greater Invisibility": {
+        "automation": "full",
+        "targets": 1,
+        "description": "A creature you touch has the Invisible condition until the spell ends.",
+        "effects": effect("Greater Invisibility", **MINUTE_CONC, modifiers=gives("invisible")),
+    },
+    "Guardian of Faith": {
+        "automation": "partial",
+        "damage": "20",
+        "area": {"shape": "sphere", "size_ft": 10},
+        "zone": {"when": ["enter", "turn_start"], "affects": "enemies"},
+        "by_hand": "The guardian occupies its space and vanishes once it has dealt 60 damage in "
+        "all.",
+    },
+    "Hallucinatory Terrain": NARRATIVE,
+    "Ice Storm": {
+        "automation": "partial",
+        "area": {"shape": "cylinder", "size_ft": 20},
+        "extra_damage": [{"formula": "4d6", "type": "cold"}],
+        "by_hand": "The ground in the Cylinder is Difficult Terrain until the end of your next "
+        "turn.",
+    },
+    "Locate Creature": NARRATIVE,
+    "Phantasmal Killer": {
+        "automation": "full",
+        "attack": False,
+        "effects": effect("Phantasmal Killer", **MINUTE_CONC, modifiers=[
+            {"kind": "disadvantage", "filter": {"rolls": ["attack", "check"]}},
+        ], triggers=[{"on": "turn_end", "save": {"ability": "wis"}, "damage": "{d}d10",
+                      "damage_type": "psychic", "end_on_save": True}],
+            vars={"d": {"of": "slot", "steps": {"4": 4, "5": 5, "6": 6, "7": 7, "8": 8,
+                                                "9": 9}}}),
+    },
+    "Polymorph": {
+        "automation": "partial",
+        "heal": "",
+        "effects": effect("Polymorph", **HOUR_CONC,
+                          modifiers=[{"kind": "cant", "types": ["cast"]}]),
+        "by_hand": "Give the target the chosen Beast's statistics (Challenge Rating up to its own "
+        "or its level) and Temporary Hit Points equal to the Beast's Hit Points; the spell "
+        "ends when they are gone.",
+    },
+    "Private Sanctum": NARRATIVE,
+    "Resilient Sphere": {
+        "automation": "partial",
+        "targets": 1,
+        "effects": effect("Resilient Sphere", **MINUTE_CONC, modifiers=[
+            {"kind": "immune", "types": DAMAGE_TYPES},
+            {"kind": "speed_mult", "value": 50},
+        ]),
+        "by_hand": "Only an unwilling creature saves. Nothing passes the sphere: the creature "
+        "inside can't damage anything outside either.",
+    },
+    "Secret Chest": NARRATIVE,
+    "Stone Shape": NARRATIVE,
+    "Stoneskin": {
+        "automation": "full",
+        "damage_type": "",
+        "effects": effect("Stoneskin", **HOUR_CONC, modifiers=[
+            {"kind": "resist", "types": ["bludgeoning", "piercing", "slashing"]},
+        ]),
+    },
+    "Vitriolic Sphere": {
+        "automation": "full",
+        "effects": effect("Vitriolic Sphere", duration="until the end of its next turn",
+                          rounds=None,
+                          triggers=[{"on": "turn_end", "damage": "5d4", "damage_type": "acid",
+                                     "end": True}]),
+    },
+    "Wall of Fire": {
+        "automation": "partial",
+        "area": {"shape": "line", "size_ft": 60, "width_ft": 10},
+        "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
+        "by_hand": "Only one side of the wall (your choice) burns, 10 feet deep; the wall can be "
+        "a ring 20 feet across instead, and it is opaque.",
+    },
+    # --- Level 5 -----------------------------------------------------------------------
+    "Animate Objects": {
+        "automation": "manual",
+        "by_hand": "Place an Animated Object token per object (up to your spellcasting modifier; "
+        "Large counts 2, Huge 3) and give them to the caster's player; they act right after "
+        "the caster.",
+    },
+    "Antilife Shell": {
+        "automation": "manual",
+        "by_hand": "Creatures other than Constructs and Undead can't pass or reach into the "
+        "10-foot Emanation around you; spells and ranged or reach attacks still go through.",
+    },
+    "Arcane Hand": {
+        "automation": "partial",
+        "attack": True,
+        "damage": "5d8",
+        "damage_type": "force",
+        "upcast": "2d8",
+        "add_modifier": False,
+        "targets": 1,
+        "by_hand": "Each cast here is the Clenched Fist (a later Bonus Action: cast again and "
+        "give the slot back). Forceful Hand (Strength save, push), Grasping Hand (Dexterity "
+        "save, Grappled, crush 4d6 + modifier) and Interposing Hand by hand.",
+    },
+    "Awaken": NARRATIVE,
+    "Cloudkill": {
+        "automation": "partial",
+        "by_hand": "The fog is Heavily Obscured; a strong wind disperses it.",
+    },
+    "Commune": NARRATIVE,
+    "Commune with Nature": NARRATIVE,
+    "Cone of Cold": {"automation": "full", "range_ft": 0},
+    "Conjure Elemental": {
+        "automation": "partial",
+        "half_on_save": False,
+        "damage_type": "lightning",
+        "damage_choice": ["lightning", "thunder", "fire", "cold"],
+        "targets": 0,
+        "area": {"shape": "sphere", "size_ft": 10},
+        "zone": {"when": ["enter"], "affects": "enemies"},
+        "effects": effect("Conjure Elemental", **MINUTE_CONC, modifiers=gives("restrained"),
+                          triggers=[{"on": "turn_start", "save": {"ability": "dex"},
+                                     "damage": "{d}d8", "end_on_save": True}],
+                          vars={"d": {"of": "slot", "steps": {"5": 4, "6": 5, "7": 6, "8": 7,
+                                                              "9": 8}}}),
+        "by_hand": "Also a creature starting its turn within 5 feet of the spirit saves, only "
+        "while it restrains no one. The repeated damage is of the spirit's type.",
+    },
+    "Contact Other Plane": {
+        "automation": "manual",
+        "save": None,
+        "damage": "",
+        "damage_type": "",
+        "by_hand": "Make a DC 15 Intelligence save: on a success ask up to five questions; on a "
+        "failure take 6d6 Psychic damage and be Incapacitated until a Long Rest.",
+    },
+    "Contagion": {
+        "automation": "partial",
+        "half_on_save": False,
+        "targets": 1,
+        "effects": effect("Contagion", duration="7 days", rounds=None,
+                          choose={"kind": "ability"}, modifiers=[
+            *gives("poisoned"),
+            {"kind": "disadvantage", "chosen": True, "filter": {"rolls": ["save"]}},
+        ]),
+        "by_hand": "The target repeats the Constitution save at the end of each of its turns: "
+        "three successes end it, three failures make it last 7 days. Ending its Poisoned "
+        "condition needs a Constitution save.",
+    },
+    "Creation": NARRATIVE,
+    "Dispel Evil and Good": {
+        "automation": "partial",
+        "attack": False,
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {"name": "Dispel Evil and Good", **MINUTE_CONC,
+                                              "modifiers": [
+            {"kind": "disadvantage", "against": True,
+             "filter": {"rolls": ["attack"],
+                        "creature_types": ["celestial", "elemental", "fey", "fiend",
+                                           "undead"]}},
+        ]}}],
+        "by_hand": "Ending it early: Break Enchantment (a touch ends Charmed, Frightened or "
+        "possession by those creatures) or Dismissal (Charisma save or sent home).",
+    },
+    "Dominate Person": {
+        "automation": "partial",
+        "effects": effect("Dominate Person", **MINUTE_CONC, modifiers=gives("charmed"),
+                          triggers=[{"on": "hurt", "save": {"ability": "wis"},
+                                     "end_on_save": True}]),
+        "by_hand": "Only a Humanoid; it saves with Advantage if you or your allies are fighting "
+        "it. You command it telepathically. A higher slot lasts longer (see the text).",
+    },
+    "Dream": {**NARRATIVE, "save": None, "damage": "", "damage_type": ""},
+    "Flame Strike": {
+        "automation": "full",
+        "area": {"shape": "cylinder", "size_ft": 10},
+        "extra_damage": [{"formula": "5d6", "type": "radiant", "upcast": "1d6"}],
+    },
+    "Geas": {
+        "automation": "partial",
+        "damage": "",
+        "damage_type": "",
+        "effects": effect("Geas", duration="30 days", rounds=None, modifiers=gives("charmed")),
+        "by_hand": "Acting against the command deals 5d10 Psychic damage, once a day. Remove "
+        "Curse, Greater Restoration or Wish end it; a level 7+ slot lasts longer.",
+    },
+    "Greater Restoration": {
+        "automation": "partial",
+        "cures": ["charmed", "petrified"],
+        "cure_limit": 1,
+        "by_hand": "Instead of a condition it can end 1 Exhaustion level, a curse, a reduction "
+        "to an ability score or to the Hit Point maximum.",
+    },
+    "Hallow": NARRATIVE,
+    "Hold Monster": {
+        "automation": "full",
+        "effects": effect("Hold Monster", **MINUTE_CONC, modifiers=gives("paralyzed"),
+                          triggers=repeat_save("wis")),
+    },
+    "Insect Plague": {
+        "automation": "partial",
+        "by_hand": "The Sphere is Lightly Obscured and Difficult Terrain.",
+    },
+    "Legend Lore": NARRATIVE,
+    "Mass Cure Wounds": {"automation": "full"},
+    "Mislead": {
+        "automation": "partial",
+        "attack": False,
+        "range_ft": 0,
+        "effects": [{"to": "self", "effect": {"name": "Mislead", **HOUR_CONC,
+                                              "modifiers": gives("invisible"),
+                                              "broken_by": ["attack", "cast", "damage"]}}],
+        "by_hand": "Place a token for the illusory double; a Magic action moves it up to twice "
+        "your Speed.",
+    },
+    "Modify Memory": {
+        "automation": "partial",
+        "effects": effect("Modify Memory", **MINUTE_CONC, broken_by=["hurt"],
+                          modifiers=gives("charmed", "incapacitated")),
+        "by_hand": "The target saves with Advantage if you are fighting it; another spell "
+        "targeting it ends the charm. The memories change when the spell ends.",
+    },
+    "Passwall": NARRATIVE,
+    "Planar Binding": {**NARRATIVE, "save": None},
+    "Raise Dead": {
+        "automation": "partial",
+        "heal": "revive",
+        "targets": 1,
+        "effects": effect("Raise Dead", duration="until 4 Long Rests", rounds=None, wanes=True,
+                          modifiers=[{"kind": "roll_bonus", "value": -4,
+                                      "filter": {"rolls": ["attack", "check", "save"]}}]),
+        "by_hand": "Only a creature dead for 10 days or less, not Undead, with its vital body "
+        "parts; it needs a 500 GP diamond, consumed.",
+    },
+    "Reincarnate": {
+        "automation": "manual",
+        "damage": "",
+        "by_hand": "The dead Humanoid comes back in a new body: roll 1d10 for its species (1 "
+        "roll again, 2 Dragonborn, 3 Dwarf, 4 Elf, 5 Gnome, 6 Goliath, 7 Halfling, 8 Human, "
+        "9 Orc, 10 Tiefling) and change the sheet.",
+    },
+    "Scrying": {**NARRATIVE, "save": None},
+    "Seeming": {**NARRATIVE, "save": None},
+    "Summon Dragon": {
+        "automation": "manual",
+        "by_hand": "Place a Draconic Spirit token (its level = the slot's) and give it to the "
+        "caster's player; it acts right after the caster.",
+    },
+    "Telekinesis": {
+        "automation": "partial",
+        "effects": effect("Telekinesis", **UNTIL_CASTER_END, modifiers=gives("restrained")),
+        "by_hand": "On a failed save move the target up to 30 feet (drag its token); objects "
+        "instead by hand. A Magic action on later turns does it again: cast again and give "
+        "the slot back.",
+    },
+    "Telepathic Bond": NARRATIVE,
+    "Teleportation Circle": NARRATIVE,
+    "Tree Stride": NARRATIVE,
+    "Wall of Force": {
+        "automation": "manual",
+        "by_hand": "Draw the wall (ten 10-foot panels, or a dome or globe up to 10 feet in "
+        "radius): nothing passes through it, it is immune to damage and to Dispel Magic.",
+    },
+    "Wall of Stone": {
+        "automation": "manual",
+        "save": None,
+        "damage_type": "",
+        "by_hand": "Draw the wall (ten 10-by-10-foot panels, AC 15, 30 Hit Points per inch of "
+        "thickness); a creature enclosed by it makes a Dexterity save to move out with its "
+        "Reaction.",
     },
 }  # fmt: skip

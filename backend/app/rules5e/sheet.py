@@ -67,6 +67,14 @@ class DamagePart(BaseModel):
     type: Text = ""
     # Only against creatures of these types (Divine Smite: Fiends and Undead).
     vs: Annotated[list[Text], Field(max_length=6)] = []
+    # A spell's part: dice added per slot level above the spell's (Flame Strike's Radiant).
+    upcast: Formula = ""
+
+    def formula_at(self, spell_level: int, slot: int) -> str:
+        """The formula of a spell's part cast with this slot."""
+        extra = slot - spell_level if spell_level > 0 else 0
+        more = self.upcast.strip()
+        return self.formula.strip() + (f"+{more}" * extra if more and extra > 0 else "")
 
 
 class Area(BaseModel):

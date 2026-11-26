@@ -40,7 +40,8 @@ from tests.test_journal import create_character
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from srd_spells import AUDITED_LEVELS, SPELL_AUDIT  # noqa: E402
 
-# What each automated spell does in the scene of `cast`: a level 5 caster ("b", x 35)
+# What each automated spell does in the scene of `cast`: a caster ("b", x 35; level 5, or
+# high enough for the spell's level)
 # next to a goblin with 200 HP ("g", x 105), dice all showing 10. "hurt": the goblin loses
 # hit points; "on": effects on the goblin (name prefix); "self": effects on the caster;
 # "status": statuses left on the goblin; "save": the goblin makes a save; "heal" / "temp":
@@ -161,6 +162,48 @@ CHECKS: dict[str, dict] = {
     "Stinking Cloud": {"self": ["Stinking Cloud"]},
     "Vampiric Touch": {"hurt": True},
     "Wind Wall": {"hurt": True},
+    # Level 4
+    "Aura of Life": {"self": ["Aura of Life"]},
+    "Banishment": {"on": ["Banishment"]},
+    "Black Tentacles": {"self": ["Black Tentacles"]},
+    "Blight": {"hurt": True},
+    "Charm Monster": {"on": ["Charm Monster"]},
+    "Compulsion": {"on": ["Compulsion"]},
+    "Confusion": {"on": ["Confusion"]},
+    "Conjure Minor Elementals": {"self": ["Conjure Minor Elementals ("]},
+    "Conjure Woodland Beings": {"self": ["Conjure Woodland Beings"]},
+    "Death Ward": {"elsewhere": "test_spell_audit.test_death_ward_keeps_the_target_up"},
+    "Dominate Beast": {"on": ["Dominate Beast"]},
+    "Faithful Hound": {"self": ["Faithful Hound"]},
+    "Fire Shield": {"elsewhere": "test_spell_audit.test_fire_shield_burns_melee_attackers"},
+    "Freedom of Movement": {"on": ["Freedom of Movement"]},
+    "Greater Invisibility": {"on": ["Greater Invisibility"]},
+    "Guardian of Faith": {"self": ["Guardian of Faith"]},
+    "Ice Storm": {"hurt": True},
+    "Phantasmal Killer": {"hurt": True, "on": ["Phantasmal Killer"]},
+    "Polymorph": {"on": ["Polymorph"]},
+    "Resilient Sphere": {"on": ["Resilient Sphere"]},
+    "Stoneskin": {"on": ["Stoneskin"]},
+    "Vitriolic Sphere": {"hurt": True, "on": ["Vitriolic Sphere"]},
+    "Wall of Fire": {"hurt": True, "self": ["Wall of Fire"]},
+    # Level 5
+    "Arcane Hand": {"hurt": True},
+    "Cloudkill": {"hurt": True, "self": ["Cloudkill"]},
+    "Cone of Cold": {"hurt": True},
+    "Conjure Elemental": {"self": ["Conjure Elemental"]},
+    "Contagion": {"hurt": True, "on": ["Contagion ("]},
+    "Dispel Evil and Good": {"self": ["Dispel Evil and Good"]},
+    "Dominate Person": {"on": ["Dominate Person"]},
+    "Flame Strike": {"hurt": True},
+    "Geas": {"on": ["Geas"]},
+    "Greater Restoration": {"cure": ["charmed"]},
+    "Hold Monster": {"on": ["Hold Monster"]},
+    "Insect Plague": {"hurt": True, "self": ["Insect Plague"]},
+    "Mass Cure Wounds": {"heal": True},
+    "Mislead": {"self": ["Mislead"]},
+    "Modify Memory": {"on": ["Modify Memory"]},
+    "Raise Dead": {"elsewhere": "test_spell_audit.test_raise_dead_penalty_wanes_with_long_rests"},
+    "Telekinesis": {"on": ["Telekinesis"]},
 }
 SPELLS = sorted(compendium.entries("spell").values(), key=lambda s: (s["level"], s["name"]))
 
@@ -171,6 +214,11 @@ def audited() -> list[dict]:
 
 def caster_class(entry: dict) -> str:
     return (entry["classes"] or ["Wizard"])[0].lower()
+
+
+def caster_level(entry: dict) -> int:
+    """Level 5, or the first level with slots of the spell's level."""
+    return max(5, 2 * entry["level"] - 1)
 
 
 def test_every_audited_spell_is_classified() -> None:
@@ -219,7 +267,8 @@ def test_automated_spell(client: TestClient, dice: FixedDice, name: str) -> None
         assert callable(getattr(importlib.import_module(f"tests.{module}"), test, None))
         return
     with client.websocket_connect(WS) as gm:
-        setup_with(gm, with_spell(built(caster_class(entry), 5), entry["key"]), big())
+        sheet = built(caster_class(entry), caster_level(entry))
+        setup_with(gm, with_spell(sheet, entry["key"]), big())
         if check.get("stable"):
             create_character(gm, "pc2", name="Bree", sheet=pc(0))
             page = server.objects["b"].page_id
@@ -233,7 +282,7 @@ def test_automated_spell(client: TestClient, dice: FixedDice, name: str) -> None
         hp = gob_hp()
         level = entry["level"] or None
         if caster_class(entry) == "warlock" and level:
-            level = 3  # Pact Magic: every slot is level 3 at level 5
+            level = max(level, 3)  # Pact Magic: every slot is level 3 at level 5
         if check.get("heal") or check.get("temp"):
             server.characters["pc"].sheet["hp"]["current"] = 5
             card = cast(gm, name, level, targets=["b"])["roll"]["card"]
@@ -583,6 +632,83 @@ def test_bless_counts_on_death_saves() -> None:
     down = d5.Health(0, 20, pc=True)
     assert "success" in str(d5.death_save(down, 8, 11).notes)
     assert d5.death_save(down, 1, 12).health.failures == 2
+
+
+# --- What the level 4 and 5 blocks do -----------------------------------------------------
+
+
+def test_death_ward_keeps_the_target_up(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("cleric", 7), spell_key("Death Ward")), big(5))
+        cast(gm, "Death Ward", 4)
+        assert "Death Ward" in effect_names("g")
+        row = attack_with(gm, axe())["roll"]["card"]["rows"][0]
+        assert gob_hp() == 1 and "Death Ward" in str(row["notes"]), row
+        assert "Death Ward" not in effect_names("g")
+        assert "dead" not in (server.objects["g"].props.get("statuses") or [])
+        attack_with(gm, axe())
+        assert gob_hp() == 0  # once only
+
+
+def test_fire_shield_burns_melee_attackers(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 7), spell_key("Fire Shield")), big())
+        cast(gm, "Fire Shield", 4, targets=[], choice="cold")
+        effect = server._effects(server.objects["b"])[0]
+        assert effect.name == "Fire Shield (cold)"
+        assert [(m.kind, m.types) for m in effect.modifiers] == [
+            ("resist", ["cold"]), ("thorns", ["fire"])
+        ]
+        hp = gob_hp()
+        dice.face = 15
+        row = attack_with(gm, "scim", actor="g", target="b")["roll"]["card"]["rows"][0]
+        assert gob_hp() == hp - 16 and "Fire Shield" in str(row["notes"]), row
+        # From farther away, no flames.
+        server.objects["g"].x = 400
+        hp = gob_hp()
+        attack_with(gm, "scim", actor="g", target="b")
+        assert gob_hp() == hp
+
+
+def test_dominate_person_repeats_the_save_when_hurt(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 9), spell_key("Dominate Person")), big())
+        dice.face = 1
+        cast(gm, "Dominate Person", 5)
+        assert "Dominate Person" in effect_names("g")
+        dice.face = 20
+        row = attack_with(gm, axe())["roll"]["card"]["rows"][0]
+        assert "Dominate Person" not in effect_names("g")
+        assert "Dominate Person" in str(row["notes"]), row
+
+
+def test_raise_dead_penalty_wanes_with_long_rests(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("cleric", 9), spell_key("Raise Dead")), big())
+        g = server.objects["g"]
+        g.props.update(statuses=["dead"], bar1={**g.props["bar1"], "value": 0})
+        cast(gm, "Raise Dead", 5)
+        assert gob_hp() == 1 and "Raise Dead" in effect_names("g")
+        # On a character, each Long Rest takes 1 off the −4; at 0 it ends.
+        b = server.objects["b"]
+        b.props["effects"] = [spell_effect("Raise Dead").model_dump()]
+        values = []
+        for _ in range(4):
+            gm.send_json({"type": "sheet.rest", "character_id": "pc", "kind": "long"})
+            recv(gm, "chat")
+            effects = server._effects(server.objects["b"])
+            values.append(effects[0].modifiers[0].value if effects else 0)
+        assert values == [-3, -2, -1, 0] and effect_names("b") == []
+
+
+def test_flame_strike_deals_both_types_higher() -> None:
+    spell = SpellDef.model_validate(compendium.get("spell", spell_key("Flame Strike"))["spell"])
+    assert spell.extra_damage[0].formula_at(spell.level, 7) == "5d6+1d6+1d6"
+    assert spell.extra_damage[0].formula_at(spell.level, 5) == "5d6"
+
+
+def test_phantasmal_killer_scales_its_repeated_damage() -> None:
+    assert spell_effect("Phantasmal Killer", slot=6).triggers[0].damage == "6d10"
 
 
 # --- Every spell casts --------------------------------------------------------------------

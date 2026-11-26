@@ -92,6 +92,12 @@ ModKind = Literal[
     # Damage of `types` (none = any) taken by the bearer is reduced by value + dice, before
     # resistances (Resistance: 1d4 of the chosen type, once per turn with `once`).
     "reduce",
+    # Damage that drops the bearer to 0 hit points leaves it at 1 instead, and the effect
+    # ends (Death Ward).
+    "survive",
+    # A creature that hits the bearer with an attack roll of the filter takes value + dice
+    # damage of the first of `types` (Fire Shield: melee attacks from within 5 feet).
+    "thorns",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -227,6 +233,9 @@ class Modifier(BaseModel):
     # In a definition with `choose`: the creator's choice fills the filter's abilities or
     # the damage types (Hex: checks of the chosen ability).
     chosen: bool = False
+    # The options the creator didn't pick fill the damage types (Fire Shield: Resistance to
+    # the chosen type, the flames deal the other one).
+    unchosen: bool = False
 
 
 class TriggerSave(BaseModel):
@@ -240,9 +249,9 @@ class Trigger(BaseModel):
     saving throw, then damage or healing, and possibly the end of the effect. "kill": the
     bearer reduces an enemy to 0 hit points (Dark One's Blessing: `temp`). "initiative":
     the bearer rolls Initiative (Superior Inspiration: `regain` a resource up to `up_to`
-    uses)."""
+    uses). "hurt": the bearer takes damage (Dominate Person: it repeats the save)."""
 
-    on: Literal["turn_start", "turn_end", "kill", "initiative"]
+    on: Literal["turn_start", "turn_end", "kill", "initiative", "hurt"]
     save: TriggerSave | None = None
     # Dealt on a failed save, or every time without a save.
     damage: Annotated[str, Field(max_length=30)] = ""

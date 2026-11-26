@@ -102,6 +102,9 @@ class Effect(BaseModel):
     curse: bool = False
     # Preset effect the bearer gets when this one ends, however it ends (Haste: Lethargy).
     then: Annotated[str, Field(max_length=80)] = ""
+    # Each Long Rest moves its modifiers' values 1 toward 0; at 0 it ends (Raise Dead: the
+    # −4 to D20 Tests).
+    wanes: bool = False
 
     @property
     def lasting(self) -> bool:
@@ -271,6 +274,7 @@ class EffectDef(BaseModel):
     broken_by: Annotated[list[Break], Field(max_length=4)] = []
     curse: bool = False
     then: Annotated[str, Field(max_length=80)] = ""
+    wanes: bool = False
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -337,6 +341,8 @@ def instantiate(
                 update["filter"] = m.filter.model_copy(update={"skills": [choice]})
             else:
                 update["types"] = [choice]
+        if m.unchosen and defn.choose is not None and choice:
+            update["types"] = [o for o in choice_options(defn.choose) if o != choice]
         modifiers.append(m.model_copy(update=update))
     triggers = []
     for t in defn.triggers:
@@ -372,6 +378,7 @@ def instantiate(
         broken_by=defn.broken_by,
         curse=defn.curse,
         then=defn.then,
+        wanes=defn.wanes,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )

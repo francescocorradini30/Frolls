@@ -398,4 +398,6 @@ IT_GAME: dict[str, str] = {
     "{effect}: {ability} check DC {dc} {result}": "{effect}: prova di {ability} CD {dc} {result}",
     "no curse to end": "nessuna maledizione da terminare",
     "no spell to end": "nessun incantesimo da terminare",
+    "{source}: drops to 1 hit point instead": "{source}: scende invece a 1 punto ferita",
+    "{source}: {name} takes {n} {type} damage": "{source}: {name} subisce {n} danni da {type}",
 }

@@ -503,8 +503,8 @@ class SheetsMixin(ServerBase):
         """Store the new hit points (sheet or token) and the conditions that came with them:
         damage that drops a creature with Undead Fortitude to 0 may leave it at 1 instead;
         the damage types taken are remembered until its next turn (Regeneration)."""
-        if out.dropped and "dead" in out.added:
-            self._undying(obj, out)
+        if out.dropped:
+            await self._undying(obj, out)
         h = out.health
         pc = self._linked_pc(obj)
         targets = self._tokens_of(pc) if pc else [obj]
@@ -530,12 +530,21 @@ class SheetsMixin(ServerBase):
         for t in targets:
             await self._check_concentration(self.objects[t.id])
 
-    def _undying(self, obj: MapObject, out: damage5e.Outcome) -> None:
-        """Damage drops the creature to 0 hit points: a modifier "undying" (Undead
-        Fortitude) makes it save against DC value + the damage taken, unless the damage is of
-        a type it names ("critical": a critical hit); a success leaves it at 1 HP."""
+    async def _undying(self, obj: MapObject, out: damage5e.Outcome) -> None:
+        """Damage drops the creature to 0 hit points: a modifier "survive" (Death Ward) leaves
+        it at 1 HP and its effect ends; one "undying" (Undead Fortitude), if the damage would
+        kill it, makes it save against DC value + the damage taken, unless the damage is of a
+        type it names ("critical": a critical hit); a success leaves it at 1 HP."""
         # Checked once for this damage.
         out.dropped = False
+        for e in self._modded(obj):
+            if any(m.kind == "survive" for m in e.modifiers):
+                self._stay_up(out)
+                out.notes.append(L("{source}: drops to 1 hit point instead", source=e.name))
+                await self._drop_effects({obj.id: [e.id]}, f"{e.name} ends")
+                return
+        if "dead" not in out.added:
+            return
         for source, m in effects5e.sourced(self._modded(obj)):
             if m.kind != "undying":
                 continue
@@ -551,11 +560,16 @@ class SheetsMixin(ServerBase):
                   ability=ABILITY_NAMES[ability], dc=dc, result=text)
             )  # fmt: skip
             if success:
-                out.health.current = 1
-                out.added -= {"dead", "unconscious", "prone"}
-                out.notes = [n for n in out.notes if n != "drops to 0 hit points"]
+                self._stay_up(out)
                 out.notes.append(L("drops to 1 hit point instead"))
             return
+
+    @staticmethod
+    def _stay_up(out: damage5e.Outcome) -> None:
+        """Damage that dropped a creature to 0 hit points leaves it at 1 instead."""
+        out.health.current = 1
+        out.added -= {"dead", "unconscious", "prone"}
+        out.notes = [n for n in out.notes if n != "drops to 0 hit points"]
 
     def _is_monster(self, obj: MapObject) -> bool:
         """A token no player controls and that is not a player character."""
@@ -582,8 +596,8 @@ class SheetsMixin(ServerBase):
             out = damage5e.apply(
                 health, msg.kind, msg.amount, msg.damage_type, defenses, msg.half, msg.critical
             )
-            if out.dropped and "dead" in out.added:
-                self._undying(t, out)
+            if out.dropped:
+                await self._undying(t, out)
             name = t.props.get("name") or "Token"
             what = {
                 "damage": f"{out.taken} {msg.damage_type or ''} damage".replace("  ", " "),
@@ -762,6 +776,7 @@ class SheetsMixin(ServerBase):
         await self._set_sheet(character, data, f'{label.lower()} of "{character.name}"')
         await self._sync_tokens(character)
         if msg.kind == "long":
+            await self._wane_effects(self._tokens_of(character))
             await self._set_props(
                 {
                     o.id: {
@@ -779,6 +794,34 @@ class SheetsMixin(ServerBase):
         await self._post_chat(
             player, character.name, "", {"main": None, "inline": rolls, "template": template}
         )
+
+    async def _wane_effects(self, tokens: list[MapObject]) -> None:
+        """A Long Rest: effects that wane (Raise Dead's −4) move their values 1 toward 0, and
+        end at 0."""
+        changes: dict[str, dict[str, Any]] = {}
+        ended: dict[str, list[str]] = {}
+        for t in tokens:
+            effects = self._effects(t)
+            if not any(e.wanes for e in effects):
+                continue
+            kept = []
+            for e in effects:
+                if e.wanes:
+                    mods = [
+                        m.model_copy(update={"value": m.value - (m.value > 0) + (m.value < 0)})
+                        for m in e.modifiers
+                    ]
+                    if not any(m.value for m in mods):
+                        ended.setdefault(t.id, []).append(e.id)
+                        kept.append(e)
+                        continue
+                    e = e.model_copy(update={"modifiers": mods})
+                kept.append(e)
+            changes[t.id] = {"effects": [e.model_dump() for e in kept]}
+        if changes:
+            await self._set_props(changes, "effect.wane", "effects wane after a long rest")
+        if ended:
+            await self._drop_effects(ended, "effects worn off")
 
     # --- Inventory -------------------------------------------------------------
 

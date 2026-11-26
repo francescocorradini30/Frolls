@@ -589,6 +589,34 @@ didn't heal, Vampiric Touch had range Self. Effects added: Beacon of Hope, Besto
 (Disadvantage on the chosen ability's checks and saves), Fear (Frightened), Fly (marker),
 Gaseous Form, Haste, Hypnotic Pattern, Protection from Energy (chosen resistance), Slow.
 
+Stage 10e (levels 4 and 5): 72 spells. Level 4: 6 full, 17 partial, 3 manual, 8 narrative;
+level 5: 4 full, 13 partial, 7 manual, 14 narrative. New blocks: modifier `survive` (damage
+that drops the bearer to 0 hit points leaves it at 1 and the effect ends: Death Ward;
+`_undying` now runs on any drop to 0, `_stay_up`), modifier `thorns` (a creature that hits
+the bearer with an attack roll of the filter takes value + dice damage of the first type:
+`_thorns` after every hit, weapon and spell; Fire Shield: melee, within 5 feet),
+`Modifier.unchosen` (the options not picked fill the types: Fire Shield resists the chosen
+type, its flames deal the other), `Trigger.on` "hurt" (fired by `_hurt` when the bearer takes
+damage: Dominate Beast and Dominate Person repeat the save), `EffectDef.wanes` /
+`Effect.wanes` (each Long Rest moves the modifiers' values 1 toward 0, at 0 the effect ends:
+`_wane_effects` in `on_sheet_rest`; Raise Dead's −4 to D20 Tests), `DamagePart.upcast` +
+`formula_at` (Flame Strike's Radiant grows with the slot too). Test scene: the caster's
+level is the first with slots of the spell's level (`caster_level`). Data fixes: Freedom of
+Movement had a Constitution save, 10d6 Cold and a 60-foot sphere; Fire Shield, Phantasmal
+Killer, Dispel Evil and Good and Mislead were spell attacks; Confusion dealt 1d10; Conjure
+Minor Elementals dealt its 2d8 on the cast; Polymorph gave temporary hit points; Aura of Life
+healed; Arcane Hand had no attack; Dimension Door, Dream, Geas, Contact Other Plane and
+Reincarnate dealt damage on the cast; narrative spells lost their saves. Zones added:
+Conjure Woodland Beings (follows the caster, enemies), Faithful Hound (start of the caster's
+turns, moved with an action), Guardian of Faith (20 Radiant, enemies), Wall of Fire (a
+10-foot-wide line), Conjure Elemental (Restrained, repeat save with damage). Effects added:
+Aura of Life (Necrotic resistance aura), Banishment (Incapacitated), Charm Monster,
+Compulsion, Confusion (no Bonus Actions or Reactions), Conjure Minor Elementals (chosen
+extra d8s), Death Ward, Dominate Beast/Person, Fire Shield, Freedom of Movement, Greater
+Invisibility, Phantasmal Killer, Polymorph (can't cast), Resilient Sphere, Stoneskin,
+Vitriolic Sphere, Contagion, Dispel Evil and Good, Geas, Hold Monster, Mislead, Modify
+Memory, Raise Dead, Telekinesis. Ice Storm and Flame Strike deal both damage types.
+
 ## Stages
 
 | # | Stage | Content |
@@ -603,28 +631,24 @@ Gaseous Form, Haste, Hypnotic Pattern, Protection from Energy (chosen resistance
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10e (levels 4–5)
+## Next: stage 10f (levels 6–9)
 
 Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
-per automated spell; split by spell level. 10a (the audit, cantrips) to 10d (level 3) done.
-Next:
+per automated spell; split by spell level. 10a (the audit, cantrips) to 10e (levels 4–5)
+done. Next:
 
-- **10e: levels 4–5**: add 4 and 5 to `AUDITED_LEVELS`, classify each in
-  `scripts/srd_spells.py`, run `apply_spell_audit.py` and `spell_audit.py`, a check per
-  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: Banishment (the target
-  leaves the fight: an "absent" state?), Polymorph (shape from a monster like Wild Shape:
-  `forms` for another creature), Greater Invisibility (Invisible, not broken), Death Ward
-  (drop to 1 HP once instead of 0: like `undying` without a save), Freedom of Movement,
-  Stoneskin, Wall of Fire (zone along a line), Raise Dead (`heal` "revive", 1 HP; the
-  penalty on d20 tests that wears off with Long Rests), Greater Restoration (`cures` +
-  exhaustion), Mass Cure Wounds, Hold Monster (Hold Person's data), Cone of Cold, Flame
-  Strike (two damage types), Insect Plague and Cloudkill (zones, already in).
-- **10f: levels 6–9** (each: classify, fill data, new blocks where several spells share one,
-  a check per automated spell). Summons and teleports stay "manual" until a later stage
-  gives them blocks; Aid and Heroes' Feast wait for a maximum hit points block.
+- **10f: levels 6–9** (84 spells: 31 of level 6, 20 of 7, 17 of 8, 16 of 9): add them to
+  `AUDITED_LEVELS`, classify each in `scripts/srd_spells.py`, run `apply_spell_audit.py` and
+  `spell_audit.py`, a check per full/partial spell (`caster_level` gives level 11–17
+  casters). Likely blocks: Heal (healing + `cures`), Harm (damage that lowers the Hit Point
+  maximum), Disintegrate (dust at 0 HP), Power Word Kill/Stun (by current hit points),
+  Resurrection (`heal` "revive" + `wanes`), Forcecage and Prismatic Wall (manual), Sunbeam
+  and Sunburst (Blinded), Chain Lightning (more targets), Mass Suggestion, Feeblemind,
+  Finger of Death, Meteor Swarm (two damage types), Time Stop, Wish (narrative). Summons
+  and teleports stay "manual"; Aid and Heroes' Feast wait for a maximum hit points block.
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

@@ -21,7 +21,7 @@ from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
-from app.i18n import L, freeze, status_name
+from app.i18n import L, damage_name, freeze, status_name
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import conditions as cond5e
@@ -574,6 +574,8 @@ class ActionsMixin(ServerBase):
                 )
             if result.hit and attack.effects:
                 await self._attack_effects(actor, sheet, attack, self.objects[target.id], row)
+            if result.hit:
+                await self._thorns(actor, self.objects[target.id], result.tags, row)
             if result.hit:
                 options = self._hit_options(actor, self.objects[target.id], row)
                 if options:
@@ -1652,7 +1654,7 @@ class ActionsMixin(ServerBase):
             kind = (tsheet.creature_type if tsheet else "").lower()
             formulas = [(self._spell_damage(sheet, spell, slot), spell.damage_type)]
             formulas += [
-                (x.formula, x.type)
+                (x.formula_at(spell.level, slot), x.type)
                 for x in spell.extra_damage
                 if x.formula.strip() and (not x.vs or any(v.lower() in kind for v in x.vs))
             ]
@@ -2178,7 +2180,9 @@ class ActionsMixin(ServerBase):
         damage = self._spell_damage(sheet, spell, slot)
         parts = [(damage, spell.damage_type)] if damage else []
         parts += [
-            (p_.formula, p_.type) for p_ in spell.extra_damage if p_.formula.strip() and not p_.vs
+            (p_.formula_at(spell.level, slot), p_.type)
+            for p_ in spell.extra_damage
+            if p_.formula.strip() and not p_.vs
         ]
         info = self._spell_info(spell)
         card["spell"] = {k: info[k] for k in ("spell", "spell_level", "school")}
@@ -2806,6 +2810,7 @@ class ActionsMixin(ServerBase):
                     target, row, [(d.total, d.type) for d in result.damage], False, result.critical
                 )
             if result.hit and caster is not None:
+                await self._thorns(caster, self.objects[target.id], result.tags, row)
                 # Features used on a hit (Hurl Through Hell, Uncanny Dodge).
                 options = self._hit_options(caster, self.objects[target.id], row)
                 if options:
@@ -3005,6 +3010,10 @@ class ActionsMixin(ServerBase):
             _note_ended(row, await self._break_effects(dealer, "damage"))
             _note_ended(row, await self._break_effects(self.objects[target.id], "harmed", dealer))
             _note_ended(row, await self._break_effects(self.objects[target.id], "hurt"))
+            if target.id in self.objects:
+                # Dominate Person: the target repeats its save.
+                for _, text in await self._fire_triggers(self.objects[target.id], "hurt"):
+                    row["notes"] = [*row.get("notes", []), text]
         if out.taken and dealer is not None:
             known = {(o["id"], o.get("by")) for o in row.get("options") or []}
             new = [
@@ -3068,6 +3077,33 @@ class ActionsMixin(ServerBase):
                     ended.setdefault(obj.id, []).append(e.id)  # type: ignore[union-attr]
         if ended:
             await self._drop_effects(ended, "effects used up")
+
+    async def _thorns(
+        self, attacker: MapObject, target: MapObject, tags: list[str], row: dict[str, Any]
+    ) -> None:
+        """An attack roll hit a creature with "thorns" modifiers (Fire Shield): the attacker
+        takes their damage, if the attack matches their filter (melee, from within 5 feet)."""
+        if attacker.id not in self.objects or target.id not in self.objects:
+            return
+        roll = mods5e.Roll(
+            "attack", attack=frozenset(tags), near=self._within_5ft(attacker, target)
+        )
+        for source, m in effects5e.sourced(self._modded(target)):
+            if m.kind != "thorns" or not m.filter.matches(roll):
+                continue
+            attacker = self.objects[attacker.id]
+            total = max(0, m.value + (int(_roll(m.dice)["total"]) if m.dice else 0))
+            type_ = m.types[0].lower() if m.types else None
+            health, defenses = self._health(attacker)
+            out = damage5e.apply(health, "damage", total, type_, defenses)
+            name = attacker.props.get("name") or "Token"
+            await self._write_health(attacker, out, f'{source} on "{name}"')
+            await self._concentration_save(self.objects[attacker.id], out.taken)
+            row["notes"] = [
+                *row.get("notes", []),
+                L("{source}: {name} takes {n} {type} damage", source=source, name=name,
+                  n=out.taken, type=damage_name(type_ or "")),
+            ]  # fmt: skip
 
     def _ward_options(self, target: MapObject) -> list[dict[str, Any]]:
         """Spells with `on` "hit_by" whose effects on the caster stop the damage of the spell

@@ -264,6 +264,16 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
             words = [L("a critical hit") if x == "critical" else damage_name(x) for x in m.types]
             return L("{text}; not against {list}", text=text, list=_list(words))
         return text
+    elif k == "survive":
+        text = L("Dropped to 0 hit points: stays at 1 instead, and the effect ends")
+    elif k == "thorns":
+        amount = " + ".join(x for x in (m.dice, str(m.value) if m.value else "") if x) or "0"
+        if m.unchosen:
+            text = L("A creature that hits the bearer with {rolls} takes {amount} damage of the type not chosen", rolls=rolls, amount=amount)
+        elif m.types:
+            text = L("A creature that hits the bearer with {rolls} takes {amount} {type} damage", rolls=rolls, amount=amount, type=damage_name(m.types[0].lower()))
+        else:
+            text = L("A creature that hits the bearer with {rolls} takes {amount} damage", rolls=rolls, amount=amount)
     else:  # boost
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
@@ -286,6 +296,7 @@ def trigger(t: Trigger) -> Msg:
         "turn_end": L("At the end of the bearer's turn"),
         "kill": L("When the bearer drops an enemy to 0 hit points"),
         "initiative": L("When the bearer rolls Initiative"),
+        "hurt": L("When the bearer takes damage"),
     }[t.on]
     parts: list[Msg] = []
     if t.save:
@@ -421,6 +432,8 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("A curse: Remove Curse ends it"))
     if d.then:
         add(L("When it ends, the bearer gets the effect {name}", name=d.then))
+    if d.wanes:
+        add(L("Each Long Rest moves its values 1 toward 0; at 0 it ends"))
     if d.escape_dc:
         add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
               dc=d.escape_dc))  # fmt: skip
@@ -571,6 +584,8 @@ def spell(s: SpellDef) -> Lines:
             if part.vs
             else L("Also {damage}", damage=dmg)
         )
+        if part.upcast and s.level:
+            add(L("{dice} per slot level above {level}", dice=part.upcast, level=s.level), 1)
     if s.upcast and s.level:
         add(L("{dice} per slot level above {level}", dice=s.upcast, level=s.level))
     if s.level == 0 and s.damage:
