@@ -68,6 +68,7 @@ import { DEFAULT_DRAW_COLOR } from '../theme'
 import { saveIdentity, type Identity } from './identity'
 import { devToken, OPEN_GAME_ID } from '../net/api'
 import { abilityName, damageType, i18n, skillName, SKILLS, t } from '../i18n/index.svelte'
+import { statusLabel } from '../util/statuses'
 import { modifiersOf, speed as speedAfter } from '../util/conditions'
 import { covered, place } from '../canvas/areas'
 import { ui } from './ui.svelte'
@@ -1292,11 +1293,12 @@ export class GameStore {
   async pickChoice(effects: EffectApply[] | undefined, label: string): Promise<string | null | undefined> {
     const choose = (effects ?? []).map((a) => a.effect.choose).find((c) => c)
     if (!choose) return undefined
-    const all = choose.kind === 'ability' ? ['str', 'dex', 'con', 'int', 'wis', 'cha'] : choose.kind === 'skill' ? SKILLS : DAMAGE_TYPES
+    const all = choose.kind === 'ability' ? ['str', 'dex', 'con', 'int', 'wis', 'cha'] : choose.kind === 'skill' ? SKILLS : choose.kind === 'condition' ? [] : DAMAGE_TYPES
     const keys = choose.options.length ? choose.options : all
-    const name = (k: string) => (choose.kind === 'ability' ? abilityName(k) : choose.kind === 'skill' ? skillName(k) : damageType(k))
+    const name = (k: string) =>
+      choose.kind === 'ability' ? abilityName(k) : choose.kind === 'skill' ? skillName(k) : choose.kind === 'condition' ? statusLabel(k) : damageType(k)
     const options = keys.map((k) => ({ value: k, label: name(k) }))
-    const ask = { ability: 'store.pickAbility', skill: 'store.pickSkill', damage_type: 'store.pickDamageType' } as const
+    const ask = { ability: 'store.pickAbility', skill: 'store.pickSkill', damage_type: 'store.pickDamageType', condition: 'store.pickCondition' } as const
     return ui.choose(t(ask[choose.kind], { name: label }), options)
   }
 

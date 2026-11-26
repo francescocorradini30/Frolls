@@ -1817,6 +1817,14 @@ check('a level 1 spell is classified too (Mage Armor ●)', await armorRow.locat
 await gm.getByLabel('Search the compendium').fill('command')
 const commandRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Command/ }) })
 check('…and Command is marked ◐', await commandRow.first().locator('.auto.partial').waitFor({ timeout: 4000 }).then(() => true, () => false))
+// 58g. Level 2 too: Lesser Restoration is fully automated (it ends a condition), Misty Step
+// is left to the GM (move the token).
+await gm.getByLabel('Search the compendium').fill('lesser restoration')
+const restoreRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Lesser Restoration/ }) })
+check('a level 2 spell is classified too (Lesser Restoration ●)', await restoreRow.locator('.auto.full').waitFor({ timeout: 4000 }).then(() => true, () => false))
+await gm.getByLabel('Search the compendium').fill('misty step')
+const mistyRow = gm.locator('.compendium .result', { has: gm.locator('.name', { hasText: /^Misty Step/ }) })
+check('…and Misty Step is marked ○', await mistyRow.first().locator('.auto.manual').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.screenshot({ path: `${OUT}/gm-spell-audit.png` })
 await gm.getByRole('button', { name: 'Chat' }).click()
 

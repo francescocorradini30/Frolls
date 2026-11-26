@@ -45,7 +45,8 @@ from srd_spells import AUDITED_LEVELS, SPELL_AUDIT  # noqa: E402
 # hit points; "on": effects on the goblin (name prefix); "self": effects on the caster;
 # "status": statuses left on the goblin; "save": the goblin makes a save; "heal" / "temp":
 # cast on the wounded caster, it regains hit points / gets temporary ones; "smite": cast
-# from a greataxe hit on the goblin; "elsewhere": the test that checks it.
+# from a greataxe hit on the goblin; "cure": statuses the goblin has before, gone after;
+# "elsewhere": the test that checks it.
 CHECKS: dict[str, dict] = {
     "Acid Splash": {"hurt": True},
     "Chill Touch": {"hurt": True, "on": ["Chill Touch"]},
@@ -101,6 +102,41 @@ CHECKS: dict[str, dict] = {
     "Shield of Faith": {"on": ["Shield of Faith"]},
     "Sleep": {"on": ["Sleep"]},
     "Thunderwave": {"hurt": True},
+    # Level 2
+    "Acid Arrow": {"hurt": True, "on": ["Acid Arrow"]},
+    "Barkskin": {"on": ["Barkskin"]},
+    "Blindness/Deafness": {"on": ["Blindness/Deafness ("]},
+    "Blur": {"self": ["Blur"]},
+    "Calm Emotions": {"save": True},
+    "Darkness": {"self": ["Darkness"]},
+    "Enhance Ability": {"on": ["Enhance Ability ("]},
+    "Enlarge/Reduce": {"save": True},
+    "Enthrall": {"on": ["Enthrall"]},
+    "Flame Blade": {"hurt": True},
+    "Flaming Sphere": {"self": ["Flaming Sphere"]},
+    "Gust of Wind": {"save": True},
+    "Heat Metal": {"hurt": True},
+    "Hold Person": {"on": ["Hold Person"]},
+    "Invisibility": {"on": ["Invisibility"]},
+    "Lesser Restoration": {"cure": ["poisoned"]},
+    "Levitate": {"save": True},
+    "Magic Weapon": {"on": ["Magic Weapon (+1)"]},
+    "Mind Spike": {"hurt": True},
+    "Moonbeam": {"hurt": True},
+    "Pass without Trace": {"self": ["Pass without Trace"]},
+    "Phantasmal Force": {"save": True},
+    "Prayer of Healing": {"heal": True},
+    "Protection from Poison": {"on": ["Protection from Poison"], "cure": ["poisoned"]},
+    "Ray of Enfeeblement": {"on": ["Ray of Enfeeblement"]},
+    "Scorching Ray": {"hurt": True},
+    "Shatter": {"hurt": True},
+    "Shining Smite": {"smite": True, "on": ["Shining Smite"]},
+    "Silence": {"self": ["Silence"]},
+    "Spike Growth": {"self": ["Spike Growth"]},
+    "Spiritual Weapon": {"hurt": True},
+    "Suggestion": {"on": ["Suggestion"]},
+    "Warding Bond": {"on": ["Warding Bond"]},
+    "Web": {"self": ["Web"]},
 }
 SPELLS = sorted(compendium.entries("spell").values(), key=lambda s: (s["level"], s["name"]))
 
@@ -180,11 +216,15 @@ def test_automated_spell(client: TestClient, dice: FixedDice, name: str) -> None
             sheet = Sheet.model_validate(server.characters["pc"].sheet)
             assert sheet.hp.current > 5 if check.get("heal") else sheet.hp.temp > 0, card
             return
+        if check.get("cure"):
+            server.objects["g"].props["statuses"] = list(check["cure"])
         if check.get("smite"):
             msg = attack_with(gm, axe())
             card = cast_on_hit(gm, msg, name, level or 1)
         else:
             card = cast(gm, name, level)["roll"]["card"]
+        for status in check.get("cure", []):
+            assert status not in (server.objects["g"].props.get("statuses") or []), card
         if check.get("save"):
             assert card["rows"][0].get("outcome") in ("failed", "saved"), card
         for status in check.get("status", []):
@@ -326,6 +366,76 @@ def test_guiding_bolt_gives_advantage_to_the_next_attack(
         attack = attack_with(gm, axe())["roll"]["card"]
         assert "Guiding Bolt" in str(attack.get("reasons"))
         assert "Guiding Bolt" not in effect_names("g")
+
+
+# --- What the level 2 blocks do -----------------------------------------------------------
+
+
+def test_invisibility_ends_after_the_bearer_attacks(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Invisibility")), big())
+        cast(gm, "Invisibility", 2, targets=["b"])
+        assert "Invisibility" in effect_names("b")
+        card = attack_with(gm, axe())["roll"]["card"]
+        assert "Invisibility ends" in str(card["rows"][0]["notes"])
+        assert "Invisibility" not in effect_names("b")
+
+
+def test_suggestion_ends_when_the_casters_side_hurts_the_target(
+    client: TestClient, dice: FixedDice
+) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Suggestion")), big())
+        dice.face = 1  # the goblin fails its save
+        cast(gm, "Suggestion", 2)
+        assert "Suggestion" in effect_names("g")
+        dice.face = 15
+        attack_with(gm, axe())
+        assert "Suggestion" not in effect_names("g")
+
+
+def test_scorching_ray_strikes_one_creature_with_every_ray(
+    client: TestClient, dice: FixedDice
+) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("wizard", 5), spell_key("Scorching Ray")), big())
+        rows = cast(gm, "Scorching Ray", 3)["roll"]["card"]["rows"]
+        assert [r["token_id"] for r in rows] == ["g"] * 4  # three rays, one more at level 3
+
+
+def test_lesser_restoration_ends_one_condition(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        setup_with(gm, with_spell(built("cleric", 5), spell_key("Lesser Restoration")), big())
+        server.objects["g"].props["statuses"] = ["poisoned", "blinded"]
+        cast(gm, "Lesser Restoration", 2)
+        assert server.objects["g"].props.get("statuses") == ["poisoned"]
+
+
+def test_blindness_deafness_gives_the_chosen_condition() -> None:
+    entry = compendium.get("spell", spell_key("Blindness/Deafness"))
+    spell = SpellDef.model_validate(entry["spell"])
+    effect = effects5e.instantiate(spell.effects[0].effect, "b", False, 15, choice="deafened")
+    assert effect.name == "Blindness/Deafness (Deafened)"
+    assert effects5e.conditions([effect]) == {"deafened"}
+    assert effect.triggers[0].save is not None and effect.triggers[0].save.dc == 15
+
+
+def test_magic_weapon_and_acid_arrow_scale_with_the_slot() -> None:
+    weapon = spell_effect("Magic Weapon", slot=3)
+    assert weapon.name == "Magic Weapon (+2)"
+    assert {m.value for m in weapon.modifiers} == {2}
+    assert spell_effect("Magic Weapon", slot=6).name == "Magic Weapon (+3)"
+    assert spell_effect("Acid Arrow", slot=4).triggers[0].damage == "4d4"
+
+
+def test_pass_without_trace_reaches_allies_nearby(client: TestClient, dice: FixedDice) -> None:
+    with client.websocket_connect(WS) as gm:
+        sheet = with_spell(built("druid", 5), spell_key("Pass without Trace"))
+        setup_with(gm, sheet, big(), ally=True)
+        server.objects["b"].props["disposition"] = "party"
+        cast(gm, "Pass without Trace", 2, targets=[])
+        assert "Pass without Trace" in [e.name for e in server._modded(server.objects["a"])]
+        assert "Pass without Trace" not in [e.name for e in server._modded(server.objects["g"])]
 
 
 # --- Every spell casts --------------------------------------------------------------------

@@ -18,6 +18,7 @@ export const store: typeof en = {
   'store.pickAbility': (p) => `${p.name}: scegli una caratteristica`,
   'store.pickDamageType': (p) => `${p.name}: scegli un tipo di danno`,
   'store.pickSkill': (p) => `${p.name}: scegli un'abilità`,
+  'store.pickCondition': (p) => `${p.name}: scegli una condizione`,
   'store.metamagicFor': (p) => `${p.name}: usare la Metamagia?`,
   'store.noMetamagic': 'Nessuna Metamagia',
   'store.metamagicOption': (p) => `${p.name} (${p.n} punti stregoneria)`,

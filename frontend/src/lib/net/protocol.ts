@@ -687,7 +687,7 @@ export interface EffectDef {
   triggers: Trigger[]
   vars: Record<string, LevelTable>
   /** The creator picks an ability (Hex) or a damage type (Fiendish Resilience). */
-  choose?: { kind: 'ability' | 'damage_type' | 'skill'; options: string[] } | null
+  choose?: { kind: 'ability' | 'damage_type' | 'skill' | 'condition'; options: string[] } | null
 }
 
 /** Mirror of LevelTable in backend/app/rules5e/effects.py. */

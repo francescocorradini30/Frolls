@@ -16,6 +16,7 @@ export const store = {
   'store.pickAbility': (p: { name: string }) => `${p.name}: choose an ability`,
   'store.pickDamageType': (p: { name: string }) => `${p.name}: choose a damage type`,
   'store.pickSkill': (p: { name: string }) => `${p.name}: choose a skill`,
+  'store.pickCondition': (p: { name: string }) => `${p.name}: choose a condition`,
   'store.newHandout': 'New handout',
   'store.metamagicFor': (p: { name: string }) => `${p.name}: use Metamagic?`,
   'store.noMetamagic': 'No Metamagic',

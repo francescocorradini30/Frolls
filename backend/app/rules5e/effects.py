@@ -20,6 +20,10 @@ from app.rules5e.zones import Emanation, Zone
 
 RollKind = mods5e.RollKind
 Name = Annotated[str, Field(min_length=1, max_length=30)]
+# What ends an effect at once: the bearer makes an attack roll, casts a spell or deals
+# damage (Invisibility), or takes damage from the effect's creator or one of its allies
+# (Charm Person, Suggestion).
+Break = Literal["attack", "cast", "damage", "harmed"]
 
 
 class Ending(BaseModel):
@@ -91,6 +95,7 @@ class Effect(BaseModel):
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
     # Immune to an aura (key `Zone.immune_key`: the aura's creature and effect).
     zone_immune: Annotated[str, Field(max_length=80)] | None = None
+    broken_by: Annotated[list[Break], Field(max_length=4)] = []
 
     @property
     def lasting(self) -> bool:
@@ -202,7 +207,7 @@ class Choose(BaseModel):
     (Fiendish Resilience, Resistance) or a skill (Guidance), among `options` (empty = all).
     It fills the modifiers marked `chosen`."""
 
-    kind: Literal["ability", "damage_type", "skill"]
+    kind: Literal["ability", "damage_type", "skill", "condition"]
     options: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=20)] = []
 
 
@@ -211,6 +216,10 @@ DAMAGE_TYPES = (
     "acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing",
     "poison", "psychic", "radiant", "slashing", "thunder",
 )  # fmt: skip
+CONDITIONS = (
+    "blinded", "charmed", "deafened", "frightened", "grappled", "incapacitated", "invisible",
+    "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious",
+)  # fmt: skip
 
 
 def choice_options(choose: Choose) -> list[str]:
@@ -218,6 +227,8 @@ def choice_options(choose: Choose) -> list[str]:
         return list(choose.options)
     if choose.kind == "skill":
         return list(SKILLS)
+    if choose.kind == "condition":
+        return list(CONDITIONS)
     return list(ABILITIES if choose.kind == "ability" else DAMAGE_TYPES)
 
 
@@ -251,6 +262,7 @@ class EffectDef(BaseModel):
     emanation: Emanation | None = None
     bloodied: bool = False
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    broken_by: Annotated[list[Break], Field(max_length=4)] = []
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -289,7 +301,11 @@ def instantiate(
     if defn.choose is not None:
         options = choice_options(defn.choose)
         choice = choice if choice in options else options[0]
-        label = {"ability": choice.upper(), "skill": choice.replace("_", " ").title()}
+        label = {
+            "ability": choice.upper(),
+            "skill": choice.replace("_", " ").title(),
+            "condition": choice.title(),
+        }
         name = f"{name} ({label.get(defn.choose.kind, choice)})"
     bearer = defn.ends_on == "bearer"
     ending = (
@@ -345,6 +361,7 @@ def instantiate(
         emanation=defn.emanation,
         bloodied=defn.bloodied,
         escape_dc=defn.escape_dc,
+        broken_by=defn.broken_by,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
         )

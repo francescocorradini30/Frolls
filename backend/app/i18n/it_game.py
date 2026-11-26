@@ -294,6 +294,7 @@ IT_GAME: dict[str, str] = {
     "{n} healed": "{n} PF recuperati",
     "it ends": "termina",
     "{effect} ends": "{effect} termina",
+    "{name}: {effect} ends": "{name}: {effect} termina",
     "{line} → {n} damage": "{line} → {n} danni",
     "{line} → {n} damage ({hp}/{max} HP)": "{line} → {n} danni ({hp}/{max} PF)",
     "[[#0]] {type}": "[[#0]] {type}",

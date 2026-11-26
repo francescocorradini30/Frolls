@@ -274,15 +274,20 @@ class CombatMixin(ServerBase):
                 continue
             character = self.characters.get(o.props.get("represents") or "")
             raw = (character.sheet or {}) if character else {}
-            if not any((f.get("passive") or {}).get("aura") for f in raw.get("features") or []):
+            passive = any((f.get("passive") or {}).get("aura") for f in raw.get("features") or [])
+            # Effects with an aura too (Pass without Trace).
+            worn = any(e.get("aura") for e in o.props.get("effects") or [])
+            if not passive and not worn:
                 continue
             side = side or self.disposition(obj)
             if self.disposition(o) != side:
                 continue
-            sheet = self._sheet_for_token(o)
+            sheet = self._sheet_for_token(o) if passive else None
             conditions = set(cond5e.expand(o.props.get("statuses") or []))
             gap = geometry.distance_ft(self._box(o), self._box(obj), self._cell(obj))
-            for e in sheet5e.passive_effects(sheet, o.id) if sheet else []:
+            mine = sheet5e.passive_effects(sheet, o.id) if sheet else []
+            mine += [e for e in self._effects(o) if e.aura] if worn else []
+            for e in mine:
                 if e.aura and gap <= e.aura.radius_ft and not conditions & set(e.unless):
                     out.append(e.model_copy(update={"id": f"aura-{o.id}-{e.id}"}))
         return out
@@ -411,6 +416,38 @@ class CombatMixin(ServerBase):
         # Wild Shape ended: the character is back in its own form.
         for obj in shapes:
             await self._leave_form(obj)
+
+    async def _break_effects(
+        self,
+        obj: MapObject | None,
+        what: str,
+        by: MapObject | None = None,
+        among: set[str] | None = None,
+    ) -> list[str]:
+        """End the effects on `obj` that `what` breaks: it made an attack roll, cast a spell or
+        dealt damage (Invisibility); "harmed": it took damage from `by`, the effect's creator
+        or one of its allies (Charm Person). Only effects of ids `among`, if given (those it
+        had before casting). The names of the effects ended."""
+        if obj is None:
+            return []
+        gone = []
+        for e in self._effects(obj):
+            if what not in e.broken_by or (among is not None and e.id not in among):
+                continue
+            if what == "harmed":
+                source = self.objects.get(e.source or "")
+                if by is None or (
+                    by.id != e.source
+                    and (source is None or self.disposition(by) != self.disposition(source))
+                ):
+                    continue
+            gone.append(e)
+        if gone:
+            names = ", ".join(e.name for e in gone)
+            await self._drop_effects(
+                {obj.id: [e.id for e in gone]}, f"{names} ends on {obj.props.get('name')}"
+            )
+        return [e.name for e in gone]
 
     async def _start_concentration(self, caster: MapObject, name: str) -> None:
         current = caster.props.get("concentrating")

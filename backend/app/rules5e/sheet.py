@@ -249,6 +249,13 @@ class SpellDef(BaseModel):
     # The spell stays on the map in its area (Spirit Guardians, Moonbeam, Web): creatures
     # there are affected again when they enter it, start or end a turn in it.
     zone: ZoneDef | None = None
+    # Conditions it ends on its targets (Lesser Restoration), at most `cure_limit` of them
+    # (0 = all), the first ones of the list the target has.
+    cures: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=15)] = []
+    cure_limit: Annotated[int, Field(ge=0, le=15)] = 0
+    # Each target is one ray (Scorching Ray, Eldritch Blast): with fewer creatures than rays
+    # the rest strike them again, one attack roll each.
+    rays: bool = False
     # The caster picks the damage type among these when casting (Sorcerous Burst).
     damage_choice: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
     # How much of it Frolls resolves (spell audit, stage 10): "full" all of it, "partial" the

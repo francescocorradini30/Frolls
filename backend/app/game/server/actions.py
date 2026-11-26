@@ -557,6 +557,7 @@ class ActionsMixin(ServerBase):
             target = self.objects[target.id]
             result = resolve.attack(self._combatant(actor), attack, self._combatant(target), ctx)
             await self._use_up(actor, target, result.tags)
+            broken = await self._break_effects(actor, "attack")
             reasons += [r for r in result.reasons if r not in reasons]
             warnings += [w for w in result.warnings if w not in warnings]
             if result.once:
@@ -582,6 +583,7 @@ class ActionsMixin(ServerBase):
                 if options:
                     row["options"] = options
                     row["on_hit"] = [list(x) for x in result.hit_parts]
+            _note_ended(row, broken)
             rows.append(row)
         return rows, reasons, warnings
 
@@ -2116,6 +2118,8 @@ class ActionsMixin(ServerBase):
             # A monster's spell (at will, X per day): at its own level, no slot.
             slot = spell.cast_level or spell.level
         name = caster.props.get("name") if caster else character.name
+        # Effects the caster had before: casting ends those it breaks (Invisibility).
+        had = {e.id for e in self._effects(caster)} if caster else set()
         held = self._cant(caster, "cast") if caster else None
         if held and not player.is_gm:
             raise GameError("{name} can't cast spells: {source}", name=name, source=held)
@@ -2220,6 +2224,9 @@ class ActionsMixin(ServerBase):
             if spell.zone and spell.zone.when:
                 card["notes"] = [*card.get("notes", []), L("no creature affected yet")]
         elif spell.attack:
+            if spell.rays and limit and targets:
+                # Scorching Ray: the rays left over strike the chosen creatures again.
+                targets = [targets[i % len(targets)] for i in range(limit)]
             await self._spell_attacks(
                 card, inline, caster, sheet, spell, damage, targets, msg, made, meta
             )
@@ -2329,6 +2336,11 @@ class ActionsMixin(ServerBase):
                 card["rows"].append(row)
         elif damage:
             card["rows"].append(self._rolled_row(inline, parts, meta))
+        if spell.cures:
+            for t in {t.id: t for t in targets}.values():
+                card["rows"].append(
+                    await self._cure(t, spell.cures, spell.name, spell.cure_limit)
+                )
         if not spell.attack and not spell.save:
             await self._give_effects(card, made, targets, caster)
         if caster is not None:
@@ -2357,6 +2369,11 @@ class ActionsMixin(ServerBase):
             card["by_hand"] = spell.by_hand
         if caster and msg:
             self._flash(caster, msg, spell.area)
+        for ended in await self._break_effects(caster, "cast", among=had):
+            card["notes"] = [
+                *card.get("notes", []),
+                L("{name}: {effect} ends", name=name or "", effect=ended),
+            ]
         if caster is not None and not card["hidden"]:
             # Counterspell: enemies within range may undo it with their reaction.
             spent = "reaction" if msg and msg.reaction else cost
@@ -2528,10 +2545,18 @@ class ActionsMixin(ServerBase):
             effect = L("no spent spell slots to recover")
         return _simple_row(self, actor, "affected", effect=effect)
 
-    async def _cure(self, target: MapObject, types: list[str], title: str) -> dict[str, Any]:
+    async def _cure(
+        self, target: MapObject, types: list[str], title: str, limit: int = 0
+    ) -> dict[str, Any]:
         """End these conditions on a creature, and the effects that give them (Lay on
-        Hands: Poisoned). One card row."""
+        Hands: Poisoned); with a `limit`, only that many: the first ones of `types` it has
+        (Lesser Restoration). One card row."""
         wanted = {t.lower() for t in types}
+        if limit:
+            has = set(target.props.get("statuses") or []) | effects5e.conditions(
+                self._effects(target)
+            )
+            wanted = set([t.lower() for t in types if t.lower() in has][:limit])
         gone = [e.id for e in self._effects(target) if effects5e.conditions([e]) & wanted]
         if gone:
             await self._drop_effects({target.id: gone}, f"{title} on {target.props.get('name')}")
@@ -2638,6 +2663,7 @@ class ActionsMixin(ServerBase):
             me.sheet = sheet
             result = resolve.attack(me, attack, self._combatant(target), ctx)
             await self._use_up(caster, target, result.tags)
+            broken = await self._break_effects(caster, "attack")
             reasons += [r for r in result.reasons if r not in reasons]
             warnings += [w for w in result.warnings if w not in warnings]
             row = self._attack_row(target, result, inline)
@@ -2676,6 +2702,7 @@ class ActionsMixin(ServerBase):
                     await self._add_effect(effect, [self.objects[target.id]], caster)
                     row["added"] = sorted({*row.get("added", []), *effects5e.gives(effect)})
                     row["effect"] = effect.name
+            _note_ended(row, broken)
             card["rows"].append(row)
         card["reasons"] = reasons
         card["warnings"] = [*card.get("warnings", []), *warnings]
@@ -2837,6 +2864,11 @@ class ActionsMixin(ServerBase):
         row["added"] = sorted(set(row.get("added", [])) | out.added)
         self._row_health(target, row)
         dealer = self.objects.get(self.capture.dealer or "") if self.capture else None
+        if out.taken:
+            # Invisibility ends when its bearer deals damage, Charm Person when the charmer's
+            # side hurts the charmed creature.
+            _note_ended(row, await self._break_effects(dealer, "damage"))
+            _note_ended(row, await self._break_effects(self.objects[target.id], "harmed", dealer))
         if out.taken and dealer is not None:
             known = {(o["id"], o.get("by")) for o in row.get("options") or []}
             new = [
@@ -3395,6 +3427,12 @@ def _longer(made: list[dict[str, Any]], times: int) -> list[dict[str, Any]]:
             e = {**e, "ending": {**ending, "rounds": min(1000, ending["rounds"] * times)}}
         out.append(e)
     return out
+
+
+def _note_ended(row: dict[str, Any], names: list[str]) -> None:
+    """Effects that just ended (Invisibility after an attack), noted on a card row."""
+    if names:
+        row["notes"] = [*row.get("notes", []), *(L("{effect} ends", effect=n) for n in names)]
 
 
 def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> dict[str, Any]:

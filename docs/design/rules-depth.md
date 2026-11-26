@@ -538,6 +538,32 @@ Sleep (Incapacitated until the end of its next turn), Longstrider, Mage Armor, H
 Faerie Fire (no benefit from Invisible), Sanctuary (marker). `CHECKS` gained "status",
 "save", "heal", "temp", "smite" and "elsewhere" (reactions tested in their own files).
 
+Stage 10c (level 2 spells): 57 spells, 8 full, 26 partial, 7 manual, 16 narrative. New
+blocks: `Choose.kind` "condition" (the caster picks the condition among `options`, the
+`chosen` condition modifier gets it; client `pickChoice` with `statusLabel`:
+Blindness/Deafness), `EffectDef.broken_by` / `Effect.broken_by` ("attack", "cast",
+"damage": the bearer makes an attack roll, casts a spell or deals damage; "harmed": it takes
+damage from the effect's creator or a creature on the creator's side; `_break_effects` in
+`combat.py`, called after every attack roll (weapon and spell), at the end of `_cast` for
+the effects the caster had before casting, and in `_hurt`; the card row says "… ends":
+Invisibility, Suggestion, and now Charm Person, Animal Friendship, Sanctuary),
+`SpellDef.cures` + `cure_limit` (conditions ended on the targets, the first `cure_limit` of
+the list the target has; `_cure(limit=)`: Lesser Restoration, Protection from Poison),
+`SpellDef.rays` (each target one ray, the rays left over strike the chosen creatures again,
+one attack roll each: Scorching Ray, Eldritch Blast), auras on token effects too, not only
+on sheet passives (`_auras`: Pass without Trace reaches allies within 30 ft). Data fixes:
+Invisibility, Blur, Magic Weapon, Mirror Image were spell attacks; Heat Metal and Ray of
+Enfeeblement rolled an attack; Phantasmal Force and Dragon's Breath dealt damage on the cast
+(Dragon's Breath now manual), Alter Self dealt 1d6, Flame Blade had no reach, Gust of Wind
+and Pass without Trace start from the caster. Effects added: Acid Arrow (2d4 at the end of
+the target's next turn, +1d4 per slot: variable `slot`), Barkskin (AC 17 minimum),
+Blindness/Deafness, Blur, Enhance Ability, Enthrall (−10 Perception), Magic Weapon (+1, +2
+from a level 3 slot, +3 from 6), Protection from Poison (resistance), Ray of Enfeeblement
+(Disadvantage on Strength d20 tests, repeat save; on a success the next attack roll with
+Disadvantage), Suggestion (Charmed), Warding Bond (+1 AC and saves, resistance to all
+damage). Aid stays manual (a higher Hit Point maximum would need the sheet's maximum to
+move with an effect). `CHECKS` gained "cure".
+
 ## Stages
 
 | # | Stage | Content |
@@ -552,26 +578,28 @@ Faerie Fire (no benefit from Invisible), Sanctuary (marker). `CHECKS` gained "st
 | 7 | Reactions and triggers ✅ (7a hit and damage reactions; 7b Counterspell, Ready; 7c Protection, Sentinel blocks) | Reaction per round tracked; Shield, Counterspell, Hellish Rebuke, Uncanny Dodge, Protection, Sentinel, readied actions. |
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
-| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
+| 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅) | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 10c (level 2 spells)
+## Next: stage 10d (level 3 spells)
 
 Stage 10 = all 339 SRD spells classified, data filled where the blocks allow it, one check
-per automated spell; split by spell level. 10a (the audit, cantrips) and 10b (level 1) done.
-Next:
+per automated spell; split by spell level. 10a (the audit, cantrips), 10b (level 1) and 10c
+(level 2) done. Next:
 
-- **10c: level 2** (57 spells): add 2 to `AUDITED_LEVELS`, classify each in
-  `scripts/srd_spells.py`, run `apply_spell_audit.py` and `spell_audit.py`, a check per
-  full/partial spell in `tests/test_spell_audit.py`. Likely blocks: Hold Person (Paralyzed
-  with a save each turn end), Blindness/Deafness (condition chosen), Invisibility (ends on
-  attack or cast), Enhance Ability (advantage on the chosen ability's checks), Aid (max HP
-  raise), Spiritual Weapon (attack each turn: manual or an attack from the effect), Scorching
-  Ray (several rays), Shatter, Moonbeam and Flaming Sphere (zones, already in), Misty Step
-  and teleports manual, Lesser Restoration (remove a condition).
-- **10d: level 3**, **10e: levels 4–5**, **10f: levels 6–9** (each: classify, fill data, new
-  blocks where several spells share one, a check per automated spell). Summons, Polymorph
-  and teleports stay "manual" until a later stage gives them blocks.
+- **10d: level 3**: add 3 to `AUDITED_LEVELS`, classify each in `scripts/srd_spells.py`, run
+  `apply_spell_audit.py` and `spell_audit.py`, a check per full/partial spell in
+  `tests/test_spell_audit.py`. Likely blocks: Fireball and Lightning Bolt (areas, already
+  in), Haste (preset; the extra action and the Lethargy when it ends), Slow (preset), Hypnotic
+  Pattern (Charmed + Incapacitated, broken by damage: `broken_by` "harmed" from anyone?),
+  Counterspell and Dispel Magic (end spells: an effect-ending block), Revivify (back from
+  dead at 1 HP), Mass Healing Word, Spirit Guardians (zone, already in), Vampiric Touch (heal
+  the caster by half the damage), Bestow Curse (choice of curse), Fear (Frightened + drop
+  what it holds), Protection from Energy (choice of damage type: resistance).
+- **10e: levels 4–5**, **10f: levels 6–9** (each: classify, fill data, new blocks where
+  several spells share one, a check per automated spell). Summons, Polymorph and teleports
+  stay "manual" until a later stage gives them blocks; Aid and Heroes' Feast wait for a
+  maximum hit points block.
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

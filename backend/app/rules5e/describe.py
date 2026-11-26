@@ -189,7 +189,11 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
     elif k == "vulnerable":
         text = L("Vulnerability to {types}", types=types)
     elif k == "condition":
-        text = L("The bearer is {conditions}", conditions=_conditions(m.types))
+        text = (
+            L("The bearer has the chosen condition")
+            if m.chosen and chosen == "condition"
+            else L("The bearer is {conditions}", conditions=_conditions(m.types))
+        )
     elif k == "condition_immunity":
         text = L("The bearer can't be {conditions}", conditions=_conditions(m.types))
     elif k in ("damage_bonus", "damage_dice"):
@@ -262,7 +266,7 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
     if m.chosen and not m.types and k not in ("resist", "immune", "vulnerable", "damage_bonus",
-                                              "damage_dice", "reduce"):  # fmt: skip
+                                              "damage_dice", "reduce", "condition"):  # fmt: skip
         extra.append(L("the chosen skill") if chosen == "skill" else L("the chosen ability"))
     if m.once:
         extra.append(L("once per turn"))
@@ -374,10 +378,14 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     if d.choose:
         ability = d.choose.kind == "ability"
         options = _list([
-            _ability(o) if ability else skill_name(o) if d.choose.kind == "skill" else damage_name(o)
+            _ability(o) if ability else skill_name(o) if d.choose.kind == "skill"
+            else status_name(o) if d.choose.kind == "condition" else damage_name(o)
             for o in d.choose.options
-        ])
-        if d.choose.kind == "skill":
+        ])  # fmt: skip
+        if d.choose.kind == "condition":
+            add(L("The creator picks a condition among {options}", options=options) if d.choose.options
+                else L("The creator picks a condition"))  # fmt: skip
+        elif d.choose.kind == "skill":
             add(L("The creator picks a skill among {options}", options=options) if d.choose.options
                 else L("The creator picks a skill"))  # fmt: skip
         elif ability:
@@ -404,6 +412,9 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("The bearer loses its concentration"))
     if d.bloodied:
         add(L("Works only while the bearer is Bloodied"))
+    if d.broken_by:
+        add(L("Ends at once when: {what}",
+              what=_list([_value("broken_by", b) for b in d.broken_by])))  # fmt: skip
     if d.escape_dc:
         add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
               dc=d.escape_dc))  # fmt: skip
@@ -569,8 +580,17 @@ def spell(s: SpellDef) -> Lines:
             if s.upcast_targets
             else L("Up to {n} creatures", n=s.targets)
         )  # fmt: skip
+    if s.rays:
+        add(L("Each target is one ray; the rays left over strike them again"))
+    if s.cures:
+        conditions = _conditions(s.cures)
+        add(
+            L("Ends {n} of these conditions on each target: {conditions}", n=s.cure_limit, conditions=conditions)
+            if s.cure_limit
+            else L("Ends these conditions on each target: {conditions}", conditions=conditions)
+        )  # fmt: skip
     out += _applies(s.effects, 0)
-    if not (s.attack or s.save or s.damage or s.effects):
+    if not (s.attack or s.save or s.damage or s.effects or s.cures):
         add(L("Nothing automatic: the text says what happens"))
     return out
 
