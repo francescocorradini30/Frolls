@@ -732,18 +732,25 @@ def item_powers(sheet: Sheet) -> Sheet:
     spells = [s for s in sheet.spells if not s.item]
     features = [f for f in sheet.features if f.source != "item"]
     for item in sheet.inventory:
-        if not inventory.active(item):
+        # A potion or a scroll only needs to be carried.
+        carried = (item.consumed or item.scroll) and item.qty > 0
+        if not (inventory.active(item) or carried):
             continue
         for n, power in enumerate(item.spells):
             entry = spell_entry(power.spell)
             if entry is None or "spell" not in entry:
                 continue
             data = dict(entry["spell"])
+            dc, attack = power.dc, power.attack
+            if item.scroll:
+                dc, attack = inventory.scroll_numbers(power.level or int(data.get("level") or 0))
             data.update(
                 id=stable_id("is", f"{item.id}:{n}"), ref=power.spell, source=item.ref,
                 auto=True, always_prepared=True, prepared=True, item=item.id,
-                item_charges=power.charges, item_upcast=power.upcast, item_dc=power.dc,
-                item_attack=power.attack, cast_level=power.level, cost=power.cost,
+                item_charges=0 if carried and item.charges is None else power.charges,
+                item_upcast=power.upcast, item_dc=dc, item_attack=attack,
+                item_max=power.max_charges, item_scroll=item.scroll, cast_level=power.level,
+                cost=power.cost,
             )  # fmt: skip
             spells.append(Spell.model_validate(data))
         if item.use is not None and item.use.on:

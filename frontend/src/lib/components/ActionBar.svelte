@@ -91,7 +91,7 @@
         info: [
           it?.name ?? '',
           level ? t('play.lv', { n: level }) : t('s5.cantrip'),
-          cost ? t('ab.charges', { n: cost }) : t('ab.atWill'),
+          it?.consumed || it?.scroll ? t('ab.left', { n: it.qty }) : cost ? t('ab.charges', { n: cost }) : t('ab.atWill'),
           what,
           sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : '',
           costLabel(sp.cost ?? sp.casting_time),

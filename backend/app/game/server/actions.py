@@ -29,6 +29,7 @@ from app.rules5e import conditions as cond5e
 from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry, resolve
+from app.rules5e import inventory as inventory5e
 from app.rules5e import modifiers as mods5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
@@ -211,6 +212,7 @@ class ActionsMixin(ServerBase):
         data = _copy_sheet(character.sheet)
         name = actor.props.get("name") or character.name
         feature: sheet5e.Feature | None = None
+        last: list[str] = []
         if msg.action.kind == "item":
             item = next((i for i in sheet.inventory if i.id == msg.action.id), None)
             if item is None or item.use is None:
@@ -221,6 +223,7 @@ class ActionsMixin(ServerBase):
                 if raw["charges"]["used"] + use.amount > raw["charges"]["max"]:
                     raise GameError("{name} has no charges left", name=item.name)
                 raw["charges"]["used"] += use.amount
+                last = self._last_charge(data, raw)
             elif use.consume:
                 raw["qty"] -= 1
                 if raw["qty"] <= 0:
@@ -256,6 +259,8 @@ class ActionsMixin(ServerBase):
                 raise GameError("{name} only once per turn", name=feature.name)
             if use.once:
                 self._mark_once(actor, [feature.name])
+        if len(data["inventory"]) != len(sheet.inventory):
+            data = _rebuilt(data)
         await self._set_sheet(character, data, f"{character.name} used {title}")
         sheet = Sheet.model_validate(character.sheet)
         self.capture.summary = f"{name} uses {title}"
@@ -418,6 +423,8 @@ class ActionsMixin(ServerBase):
         await self._give_effects(card, made, [actor], actor)
         if cost == "bonus":
             card["notes"] = [*card.get("notes", []), L("with the bonus action")]
+        if last:
+            card["warnings"] = [*card.get("warnings", []), *last]
         await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _act_attack(
@@ -541,6 +548,7 @@ class ActionsMixin(ServerBase):
         spent = set(self._spent_once(actor))
         if plan:
             self._mark_did(actor, "attack")
+        await self._spend_ammo(actor, [a for a, _, _ in plan])
         for attack, target, cover in plan:
             if target is None:
                 # No target: the roll and the damage, to apply by hand.
@@ -2196,7 +2204,9 @@ class ActionsMixin(ServerBase):
             picked = retype if retype in spell.damage_choice else spell.damage_choice[0]
             spell = spell.model_copy(update={"damage_type": picked})
         if item_spell and not free:
-            await self._spend_charges(character, spell, slot)
+            if spell.item_scroll and not await self._read_scroll(caster, character, sheet, spell):
+                return
+            warnings = [*(warnings or []), *await self._spend_charges(character, spell, slot)]
         elif spell.per_day is not None and not free:
             warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
         elif spell.level > 0 and not (ritual and spell.ritual) and not free:
@@ -2699,20 +2709,97 @@ class ActionsMixin(ServerBase):
         await self._set_sheet(character, data, f"{character.name} used a level {slot} slot")
         return []
 
-    async def _spend_charges(self, character: Any, spell: Spell, slot: int) -> None:
+    async def _spend_charges(self, character: Any, spell: Spell, slot: int) -> list[str]:
         """The charges a spell cast from an item costs: its own, one more per level above
-        the base with `item_upcast`."""
+        the base with `item_upcast` (up to `item_max`); a potion or a scroll is used up
+        instead. Returns the card's warnings (the d20 of the last charge)."""
         cost = spell.item_charges + max(0, slot - (spell.cast_level or spell.level))
-        if not cost:
-            return
         data = _copy_sheet(character.sheet)
         item = next((i for i in data["inventory"] if i["id"] == spell.item), None)
-        ch = item.get("charges") if item else None
-        if item is None or not ch or ch["max"] - ch["used"] < cost:
-            name = item["name"] if item else spell.name
-            raise GameError("{name} has no charges left", name=name)
-        ch["used"] += cost
-        await self._set_sheet(character, data, f"{character.name} used {item['name']}")
+        if item is None:
+            raise GameError("{name} has no charges left", name=spell.name)
+        if spell.item_max and cost > spell.item_max:
+            raise GameError("{name} spends at most {n} charges at a time", name=item["name"],
+                            n=spell.item_max)  # fmt: skip
+        warnings: list[str] = []
+        if cost:
+            ch = item.get("charges")
+            if not ch or ch["max"] - ch["used"] < cost:
+                raise GameError("{name} has no charges left", name=item["name"])
+            ch["used"] += cost
+            warnings = self._last_charge(data, item)
+        elif not (item.get("consumed") or item.get("scroll")):
+            return []
+        if item.get("consumed") or item.get("scroll"):
+            _use_up(data, item)
+        await self._set_sheet(character, _rebuilt(data), f"{character.name} used {item['name']}")
+        return warnings
+
+    async def _spend_ammo(self, actor: MapObject, attacks: list[Attack]) -> None:
+        """One magic ammunition used up per attack that shoots it."""
+        shots: dict[str, int] = {}
+        for a in attacks:
+            if a.ammo:
+                shots[a.ammo] = shots.get(a.ammo, 0) + 1
+        character = self._represented(actor) if shots else None
+        if character is None or not character.sheet:
+            return
+        data = _copy_sheet(character.sheet)
+        for item_id, n in shots.items():
+            item = next((i for i in data["inventory"] if i["id"] == item_id), None)
+            if item is None or item["qty"] < n:
+                raise GameError("not enough {name}", name=item["name"] if item else item_id)
+            for _ in range(n):
+                _use_up(data, item)
+        await self._set_sheet(character, _rebuilt(data), f"{character.name} shot magic ammunition")
+
+    def _last_charge(self, data: dict[str, Any], item: dict[str, Any]) -> list[str]:
+        """The last charge spent: roll the item's d20 (destroyed on a low roll, charges
+        back on a 20). Changes `data` in place; the warnings for the card."""
+        ch = item["charges"]
+        if ch["used"] < ch["max"] or not (ch.get("destroy_on") or ch.get("lucky")):
+            return []
+        face = int(_roll("1d20")["total"])
+        outcome = inventory5e.last_charge(ch, face)
+        if outcome == "destroyed":
+            data["inventory"] = [i for i in data["inventory"] if i["id"] != item["id"]]
+            return [L("{name}: last charge, d20 = {face}: destroyed", name=item["name"],
+                      face=face)]  # fmt: skip
+        if outcome == "lucky":
+            back = int(_roll(ch["lucky"])["total"])
+            ch["used"] = max(0, ch["used"] - back)
+            return [L("{name}: last charge, d20 = 20: {n} charges back", name=item["name"],
+                      n=back)]  # fmt: skip
+        return [L("{name}: last charge, d20 = {face}", name=item["name"], face=face)]
+
+    async def _read_scroll(
+        self, caster: MapObject | None, character: Any, sheet: Sheet, spell: Spell
+    ) -> bool:
+        """A Spell Scroll of a level the reader can't cast yet: a check with the spellcasting
+        ability against 10 + the spell's level; a failure uses the scroll up for nothing."""
+        level = spell.cast_level or spell.level
+        if level <= max(0, inventory5e.highest_castable(sheet)):
+            return True
+        ability = sheet.spellcasting.ability
+        mod = sheet5e.ability_mod(sheet, ability) if ability else 0
+        face = int(_roll("1d20")["total"])
+        dc = 10 + level
+        line = L("d20 {face} {mod} = {total} against DC {dc}", face=face, mod=f"{mod:+d}",
+                 total=face + mod, dc=dc)  # fmt: skip
+        if face + mod >= dc:
+            return True
+        data = _copy_sheet(character.sheet)
+        item = next((i for i in data["inventory"] if i["id"] == spell.item), None)
+        if item is not None:
+            _use_up(data, item)
+            lost = f"{character.name} lost {item['name']}"
+            await self._set_sheet(character, _rebuilt(data), lost)
+        if self.capture is not None:
+            self.capture.summary = f"{character.name} fails to read {spell.name}"
+        title = L("{name} fails to read the scroll of {spell}", name=character.name,
+                  spell=spell.name)  # fmt: skip
+        await self._card(caster, title, [[L("Check"), line], ["", L("The scroll is lost.")]])
+        return False
 
     def _use_innate(self, caster: MapObject, spell: Spell) -> list[str]:
         """One use of a spell a monster casts X per day (each token its own)."""
@@ -3793,6 +3880,19 @@ def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> d
         "outcome": outcome,
         **extra,
     }
+
+
+def _rebuilt(data: dict[str, Any]) -> dict[str, Any]:
+    """A stored sheet normalized again after its inventory changed (an item used up or
+    destroyed takes its spells and attacks with it)."""
+    return build5e.normalize(Sheet.model_validate(data)).model_dump()
+
+
+def _use_up(data: dict[str, Any], item: dict[str, Any]) -> None:
+    """One of a stack used up (a potion, a scroll); the last one leaves the inventory."""
+    item["qty"] -= 1
+    if item["qty"] <= 0:
+        data["inventory"] = [i for i in data["inventory"] if i["id"] != item["id"]]
 
 
 def _item_casting(sheet: Sheet, spell: Spell) -> sheet5e.Spellcasting:

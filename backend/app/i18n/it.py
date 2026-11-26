@@ -55,6 +55,8 @@ IT: dict[str, str] = {
     "{name} can't take a reaction now": "{name} non può usare una reazione adesso",
     "only the GM applies these results": "solo il GM applica questi risultati",
     "{name} has no charges left": "{name} non ha più cariche",
+    "{name} spends at most {n} charges at a time": "{name} spende al massimo {n} cariche alla volta",
+    "not enough {name}": "{name} insufficienti",
     "no uses of {name} left": "nessun uso rimasto di {name}",
     "the attack is no longer on the sheet": "l'attacco non è più sulla scheda",
     "this spell is not on the sheet": "questo incantesimo non è sulla scheda",

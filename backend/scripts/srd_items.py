@@ -8,13 +8,16 @@ the audited groups without an entry get a default (`default_audit`): plain weapo
 shields are fully automatic, gear and tools narrative.
 """
 
+from srd_magic import MAGIC_AUDIT
 from srd_wondrous import WONDROUS_AUDIT
 
 P = "srd-2024_"
 
 # Stage 11a: weapons, armor, shields, ammunition, gear, tools, plain focuses; 11b: wondrous
-# items (`srd_wondrous.py`).
-AUDITED_KINDS = {"weapon", "armor", "shield", "ammo", "gear", "tool", "wondrous"}
+# items (`srd_wondrous.py`); 11c: wands, staffs, rods, potions, oils, scrolls (`srd_magic.py`).
+AUDITED_KINDS = {
+    "weapon", "armor", "shield", "ammo", "gear", "tool", "wondrous", "consumable", "focus",
+}  # fmt: skip
 
 NARRATIVE = {"automation": "narrative"}
 FULL = {"automation": "full"}
@@ -291,18 +294,11 @@ ITEM_AUDIT: dict[str, dict] = {
     P + "1-weapon": FULL,
     P + "2-weapon": FULL,
     P + "3-weapon": FULL,
-    P + "ammunition-plus-one": {
-        "kind": "ammo", "automation": "manual",
-        "by_hand": "+1 to attack and damage rolls of the shot; then no longer magical.",
-    },
-    P + "ammunition-plus-two": {
-        "kind": "ammo", "automation": "manual",
-        "by_hand": "+2 to attack and damage rolls of the shot; then no longer magical.",
-    },
-    P + "ammunition-plus-three": {
-        "kind": "ammo", "automation": "manual",
-        "by_hand": "+3 to attack and damage rolls of the shot; then no longer magical.",
-    },
+    # Equipped, it gives each weapon with the Ammunition property one more attack that
+    # spends it (stage 11c).
+    P + "ammunition-plus-one": {"kind": "ammo", "automation": "full"},
+    P + "ammunition-plus-two": {"kind": "ammo", "automation": "full"},
+    P + "ammunition-plus-three": {"kind": "ammo", "automation": "full"},
     **{P + f"ammunition-of-{c}-slaying": slaying(c.title()) for c in CREATURE_TYPES},
     P + "dagger-of-venom": {
         "like": P + "dagger",
@@ -426,14 +422,13 @@ ITEM_AUDIT: dict[str, dict] = {
     P + "druidic-focus-wooden-staff": NARRATIVE,
     P + "druidic-focus-yew-wand": NARRATIVE,
     **WONDROUS_AUDIT,
+    **MAGIC_AUDIT,
 }
 
 
 def audited(entry: dict) -> bool:
-    """Whether an item belongs to the audited groups (stage 11a so far)."""
-    return entry["kind"] in AUDITED_KINDS or (
-        entry["kind"] == "focus" and not entry.get("rarity")
-    )
+    """Whether an item belongs to the audited groups (all of them since stage 11c)."""
+    return entry["kind"] in AUDITED_KINDS
 
 
 def fix_for(key: str) -> dict:

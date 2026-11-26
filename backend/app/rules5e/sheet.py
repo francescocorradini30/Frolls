@@ -179,6 +179,8 @@ class Attack(BaseModel):
     source: Key = ""
     # What a hit (or a failed save) also does to the target: a monster's grab, its venom.
     effects: Annotated[list[Apply], Field(max_length=4)] = []
+    # The magic ammunition shot (its inventory item id): one of it is spent per attack.
+    ammo: Annotated[str, Field(max_length=36)] = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -348,6 +350,11 @@ class Spell(SpellDef):
     item_upcast: bool = False
     item_dc: Annotated[int, Field(ge=1, le=40)] | None = None
     item_attack: Annotated[int, Field(ge=-10, le=30)] | None = None
+    # Most charges one casting may spend (Wand of Fireballs: 3); 0 = no limit.
+    item_max: Annotated[int, Field(ge=0, le=50)] = 0
+    # Read from a Spell Scroll: a check against 10 + the spell's level if the reader can't
+    # cast spells of that level yet.
+    item_scroll: bool = False
 
 
 class Resource(BaseModel):
@@ -596,6 +603,10 @@ class Charges(BaseModel):
     # dawn = back on a long rest, rolled with `regain` ("" = all).
     reset: Literal["dawn", "long", "short", "none"] = "dawn"
     regain: Formula = ""
+    # Spending the last charge rolls a d20 (Wand of Fireballs): at most `destroy_on`, the item
+    # is destroyed (0 = never); a 20 gives `lucky` charges back (Staff of Power: 1d8 + 2).
+    destroy_on: Annotated[int, Field(ge=0, le=20)] = 0
+    lucky: Formula = ""
 
 
 class ItemSpell(BaseModel):
@@ -616,6 +627,8 @@ class ItemSpell(BaseModel):
     attack: Annotated[int, Field(ge=-10, le=30)] | None = None
     # What casting it costs, if not its casting time (Necklace of Prayer Beads: Bonus Action).
     cost: Literal["action", "bonus", "reaction"] | None = None
+    # Most charges one casting may spend with `upcast` (Wand of Fireballs: 3); 0 = no limit.
+    max_charges: Annotated[int, Field(ge=0, le=50)] = 0
 
 
 class Item(BaseModel):
@@ -655,6 +668,12 @@ class Item(BaseModel):
     spells: Annotated[list[ItemSpell], Field(max_length=20)] = []
     # Its passive works only while the wearer has no armor and no shield (Bracers of Defense).
     unarmored: bool = False
+    # Used up by casting its spells (one of the stack each time): a potion that casts a spell,
+    # a Spell Scroll. Its spells are offered while it is carried, worn or not.
+    consumed: bool = False
+    # A Spell Scroll: its spell (in `spells`) is cast with the scroll's DC and attack bonus for
+    # its level, and a reader who can't cast spells of that level makes a check first.
+    scroll: bool = False
     # How much of it Frolls resolves (item audit, stage 11), as for spells.
     automation: Literal["", "full", "partial", "manual", "narrative"] = ""
     by_hand: Annotated[str, Field(max_length=400)] = ""

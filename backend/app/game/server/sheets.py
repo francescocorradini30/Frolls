@@ -34,6 +34,7 @@ from app.rules5e import damage as damage5e
 from app.rules5e import effects as effects5e
 from app.rules5e import inventory, resolve
 from app.rules5e import modifiers as mods5e
+from app.rules5e import rest as rest5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.class_rules import XP_TABLE
@@ -767,50 +768,10 @@ class SheetsMixin(ServerBase):
             ]
             label = L("Hit point die")
         elif msg.kind == "short":
-            for r in data["resources"]:
-                if r["reset"] == "short" or r.get("short_regain") == "all":
-                    r["used"] = 0
-                elif r.get("short_regain") == "one":
-                    r["used"] = max(0, r["used"] - 1)
-            if data["spellcasting"].get("pact"):
-                data["spellcasting"]["pact"]["used"] = 0
-            for item in data["inventory"]:
-                if item.get("charges") and item["charges"]["reset"] == "short":
-                    item["charges"]["used"] = 0
-            fields = [[L("Restored"), L("resources, Pact Magic slots and charges of a short rest")]]
+            fields = rest5e.short_rest(data)
             label = L("Short rest")
         else:
-            data["hp"]["current"], data["hp"]["temp"] = data["hp"]["max"], 0
-            data["hit_dice"]["spent"] = 0
-            data["death_saves"] = {"successes": 0, "failures": 0}
-            data["exhaustion"] = max(0, data["exhaustion"] - 1)
-            for slot in data["spellcasting"]["slots"].values():
-                slot["used"] = 0
-            for r in data["resources"]:
-                if r["reset"] in ("short", "long"):
-                    r["used"] = 0
-            if data["spellcasting"].get("pact"):
-                data["spellcasting"]["pact"]["used"] = 0
-            fields = [
-                [
-                    L("Restored"),
-                    L("hit points, hit point dice, spell slots and resources; exhaustion −1"),
-                ]
-            ]
-            for item in data["inventory"]:
-                ch = item.get("charges")
-                if not ch or ch["reset"] not in ("dawn", "long", "short") or not ch["used"]:
-                    continue
-                if ch["regain"]:
-                    result = chat.roll_to_dict(dice_roll(ch["regain"]))
-                    rolls.append(result)
-                    ch["used"] = max(0, ch["used"] - int(result["total"]))
-                    fields.append([item["name"], L("[[#{n}]] charges back", n=len(rolls) - 1)])
-                else:
-                    ch["used"] = 0
-            if data["build"]["species"].endswith("human"):
-                # Resourceful: Heroic Inspiration after every Long Rest.
-                data["heroic_inspiration"] = True
+            fields, rolls = rest5e.long_rest(data, lambda f: chat.roll_to_dict(dice_roll(f)))
             label = L("Long rest")
         await self._set_sheet(character, data, f'{label.lower()} of "{character.name}"')
         await self._sync_tokens(character)

@@ -1640,6 +1640,21 @@ export class GameStore {
     this.send({ type: 'char.level_up', character_id: characterId, class_key: classKey, hp, choices })
   }
 
+  /** A Spell Scroll's spell: search the compendium, then pick one of the results. */
+  async pickScrollSpell(): Promise<{ key: string; name: string } | null> {
+    const query = await ui.ask(t('inv.scrollSearch'))
+    if (query === null) return null
+    const res = await this.request({ type: 'compendium.search', kind: 'spell', query, cr: null, level: null, limit: 40 }, 'compendium.results')
+    if (!res.items.length) {
+      this.toast(t('inv.none'), 'info')
+      return null
+    }
+    const key = await ui.choose(t('inv.scrollChoose'), res.items.map((i) => ({
+      value: i.key, label: i.level ? `${i.name} (${t('play.lv', { n: i.level })})` : i.name })))
+    const hit = res.items.find((i) => i.key === key)
+    return hit ? { key: hit.key, name: hit.name } : null
+  }
+
   searchItems(query: string, category: string | null, rarity: string | null): void {
     this.send({ type: 'compendium.search', rid: 'items', kind: 'item', query, category, rarity, limit: 120 })
   }
@@ -1694,7 +1709,9 @@ export class GameStore {
       const left = this.itemCharges(sheet, sp) ?? 0
       const cost = sp.item_charges ?? 1
       if (left < cost) return this.toast(t('store.noCharges', { name: sp.name }), 'error')
-      const levels = Array.from({ length: Math.min(9, base + left - cost) - base + 1 }, (_, i) => base + i)
+      // Wand of Fireballs: no more than `item_max` charges at a time.
+      const spend = sp.item_max ? Math.min(left, sp.item_max) : left
+      const levels = Array.from({ length: Math.min(9, base + spend - cost) - base + 1 }, (_, i) => base + i)
       if (levels.length > 1) {
         void ui.choose(t('store.pickSlot', { name: sp.name }), levels.map((n) => ({
           value: String(n), label: t('store.chargeLevel', { n, charges: cost + n - base }) }))).then((v) => {

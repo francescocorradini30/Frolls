@@ -1916,6 +1916,33 @@ const hatSpell = pl.locator('.play .spell-row', { hasText: 'Disguise Self' })
 check('…shown in the Spells tab with ◈ at will', (await hatSpell.first().textContent({ timeout: 3000 }).catch(() => ''))?.includes('◈'))
 await pl.screenshot({ path: `${OUT}/pl-item-spell.png` })
 await pl.locator('.play .tabs').getByText('Inventory').click()
+
+// 59c. Scrolls (stage 11c): a Spell Scroll gets its spell from the item details (a search, then
+// a pick); the spell shows in the Spells tab with the scrolls left, and casting it uses one up.
+if (!(await pl.getByLabel('Search items').isVisible())) await pl.getByText('+ Add item').click()
+await pl.getByLabel('Search items').fill('spell scroll')
+const scrollRow = pl.locator('.picker .result', { has: pl.locator('.name', { hasText: /^Spell Scroll/ }) })
+await scrollRow.first().getByText('Add').click({ timeout: 4000 }).catch(() => {})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.scroll), null, { timeout: 3000 }).catch(() => {})
+await pl.locator('.inventory .item').filter({ hasText: 'Spell Scroll' }).locator('.name').first().click({ timeout: 4000 }).catch(() => {})
+await pl.getByRole('button', { name: 'Pick a spell…' }).click({ timeout: 3000 }).catch(() => {})
+await pl.getByLabel('Search a spell for the scroll').fill('fire bolt', { timeout: 3000 }).catch(() => {})
+await pl.keyboard.press('Enter')
+await pl.getByTestId('choice-srd-2024_fire-bolt').click({ timeout: 4000 }).catch(() => {})
+await pl.waitForFunction(() => window.__store.character('ab-hero')?.sheet?.spells.some((s) => s.name === 'Fire Bolt' && s.item_scroll), null, { timeout: 4000 }).catch(() => {})
+const scrollSpell = await pl.evaluate(() => window.__store.character('ab-hero')?.sheet?.spells.find((s) => s.item_scroll))
+check('the scroll gets its spell, with the scroll DC and attack for its level', scrollSpell?.name === 'Fire Bolt' && scrollSpell.item_dc === 13 && scrollSpell.item_attack === 5, JSON.stringify(scrollSpell?.name))
+check('…and is renamed after it', await pl.evaluate(() => window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.name === 'Spell Scroll (Fire Bolt)')))
+await pl.locator('.play .tabs').getByText('Spells').click()
+check('the Spells tab shows the scrolls left', (await pl.locator('.play .spell-row', { hasText: 'Fire Bolt' }).first().textContent({ timeout: 3000 }).catch(() => ''))?.includes('1 left'))
+await pl.screenshot({ path: `${OUT}/pl-scroll.png` })
+await pl.evaluate(() => {
+  const s = window.__store
+  s.send({ type: 'combat.act', actor_id: 'iv-h', action: { kind: 'spell', id: s.character('ab-hero').sheet.spells.find((x) => x.item_scroll).id }, targets: [] })
+})
+await pl.waitForFunction(() => !window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.scroll), null, { timeout: 4000 }).catch(() => {})
+check('casting it uses the scroll up', await pl.evaluate(() => !window.__store.character('ab-hero')?.sheet?.inventory.some((i) => i.scroll)))
+await pl.locator('.play .tabs').getByText('Inventory').click()
 await pl.keyboard.press('Escape')
 await gm.evaluate(() => window.__store.deleteObjects(['iv-h']))
 

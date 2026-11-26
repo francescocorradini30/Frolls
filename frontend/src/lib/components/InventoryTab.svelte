@@ -57,6 +57,16 @@
     })
   }
 
+  /** A Spell Scroll: search the compendium for its spell. */
+  async function pickScroll(id: string) {
+    const picked = await store.pickScrollSpell()
+    if (!picked) return
+    setItem(id, (i) => {
+      i.spells = [{ spell: picked.key, level: null, charges: 1, upcast: false, dc: null, attack: null, cost: null }]
+      i.name = t('inv.scrollName', { spell: picked.name }).slice(0, 80)
+    })
+  }
+
   /** Equipping armor takes off the other armor; only one shield at a time. */
   function toggleEquip(item: SheetItem) {
     patch((s) => {
@@ -199,6 +209,11 @@
             <option value="">—</option>
             {#each options as o (o)}<option value={o}>{choose.kind === 'damage_type' ? damageType(o) : o}</option>{/each}
           </select></label>
+      {/if}
+      {#if item.scroll}
+        <div class="choice">{t('inv.scrollSpell')}
+          <button class="btn small" disabled={!editable} onclick={() => pickScroll(item.id)}>
+            {item.spells?.length ? item.name : t('inv.scrollPick')}</button></div>
       {/if}
       {#if item.by_hand}<p class="small hand">✋ {t('card.byHand', { text: item.by_hand })}</p>{/if}
       {#if item.ref && store.ruleTexts[item.ref]}

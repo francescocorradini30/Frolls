@@ -440,6 +440,8 @@ export type RollMode = 'normal' | 'advantage' | 'disadvantage'
 export interface SheetAttack {
   id: string
   name: string
+  /** The magic ammunition it shoots (inventory item id): one spent per attack. */
+  ammo?: string
   /** spell: a creature's action that casts a spell without a slot; other: the GM resolves its text. */
   kind: 'attack' | 'save' | 'spell' | 'other'
   /** kind "spell": compendium spell key and the level it is cast at. */
@@ -587,6 +589,10 @@ export interface SheetSpell {
   item?: string
   item_charges?: number
   item_upcast?: boolean
+  /** Most charges one casting may spend (Wand of Fireballs: 3); 0 = no limit. */
+  item_max?: number
+  /** Read from a Spell Scroll (a check first if the reader can't cast its level yet). */
+  item_scroll?: boolean
 }
 
 /** Mirror of Modifier in backend/app/rules5e/modifiers.py: one building block of a mechanic. */
@@ -958,16 +964,28 @@ export interface SheetItem {
   bonus_dmg: number
   bonus_ac: number
   bonus_save: number
-  charges: { max: number; used: number; reset: 'dawn' | 'long' | 'short' | 'none'; regain: string } | null
+  charges: {
+    max: number
+    used: number
+    reset: 'dawn' | 'long' | 'short' | 'none'
+    regain: string
+    /** The last charge spent: a d20 at most this destroys the item; a 20 gives `lucky` back. */
+    destroy_on?: number
+    lucky?: string
+  } | null
   use: SheetUse | null
   /** What it always does while active (item audit, stage 11); `choose` = an option to pick. */
   passive?: { name: string; choose?: { kind: 'ability' | 'damage_type' | 'skill' | 'condition'; options: string[] } | null } | null
   /** The option picked for the passive (Armor of Resistance: the damage type). */
   choice?: string
   /** Spells it casts with its charges (stage 11b). */
-  spells?: { spell: string; level: number | null; charges: number; upcast: boolean; dc: number | null; attack: number | null; cost: string | null }[]
+  spells?: { spell: string; level: number | null; charges: number; upcast: boolean; dc: number | null; attack: number | null; cost: string | null; max_charges?: number }[]
   /** Its passive works only without armor and shield (Bracers of Defense). */
   unarmored?: boolean
+  /** Used up by casting its spells, one of the stack each time (stage 11c). */
+  consumed?: boolean
+  /** A Spell Scroll: its spell picked in the item details, DC and attack by level. */
+  scroll?: boolean
   /** How much Frolls resolves, and what the GM does by hand. */
   automation?: '' | 'full' | 'partial' | 'manual' | 'narrative'
   by_hand?: string

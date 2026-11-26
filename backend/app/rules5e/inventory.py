@@ -168,16 +168,83 @@ def weapon_attack(
 def weapon_attacks(
     sheet: Sheet, training: str | None = None, martial_arts: str = ""
 ) -> list[Attack]:
-    """One attack per equipped weapon (two for Versatile weapons), ids from the item id."""
+    """One attack per equipped weapon (two for Versatile weapons), ids from the item id;
+    a weapon with the Ammunition property also one per magic ammunition equipped."""
     out = []
+    ammo = [
+        i for i in sheet.inventory if i.kind == "ammo" and i.equipped and i.qty and magic_ammo(i)
+    ]
     for item in sheet.inventory:
         if item.equipped and item.weapon is not None:
-            out.append(weapon_attack(sheet, item, training, martial_arts=martial_arts))
+            attack = weapon_attack(sheet, item, training, martial_arts=martial_arts)
+            out.append(attack)
             if item.weapon.versatile:
                 out.append(
                     weapon_attack(sheet, item, training, versatile=True, martial_arts=martial_arts)
                 )
+            if "ammunition" in item.weapon.properties:
+                out += [shot(attack, a) for a in ammo]
     return out
+
+
+def magic_ammo(item: Item) -> bool:
+    """Ammunition that changes the shot (Ammunition +1, Ammunition of Dragon Slaying)."""
+    return bool(item.bonus_hit or item.bonus_dmg or item.extra_damage or item.effects)
+
+
+def shot(attack: Attack, ammo: Item) -> Attack:
+    """The attack of a ranged weapon firing this magic ammunition: its bonuses added, one of
+    it spent per attack (`Attack.ammo`)."""
+    die, _, plus = attack.damage.partition("+")
+    if "-" in die:
+        die, _, minus = die.partition("-")
+        plus = str(-int(minus))
+    total = (int(plus) if plus else 0) + ammo.bonus_dmg
+    return attack.model_copy(
+        update={
+            "id": f"{attack.id[:17]}:{ammo.id[:18]}",
+            "name": f"{attack.name} ({ammo.name})"[:80],
+            "bonus": attack.bonus + ammo.bonus_hit,
+            "damage": f"{die}{total:+d}" if total else die,
+            "extra_damage": [*attack.extra_damage, *ammo.extra_damage][:4],
+            "effects": [*attack.effects, *ammo.effects][:4],
+            "ammo": ammo.id,
+        }
+    )
+
+
+# Spell Scroll (SRD 5.2): save DC and attack bonus by the spell's level.
+SCROLL_NUMBERS = {
+    0: (13, 5), 1: (13, 5), 2: (13, 5), 3: (15, 7), 4: (15, 7), 5: (17, 9), 6: (17, 9),
+    7: (18, 10), 8: (18, 10), 9: (19, 11),
+}  # fmt: skip
+
+
+def scroll_numbers(level: int) -> tuple[int, int]:
+    """(save DC, attack bonus) of a Spell Scroll of this spell level."""
+    return SCROLL_NUMBERS[max(0, min(9, level))]
+
+
+def highest_castable(sheet: Sheet) -> int:
+    """The highest spell level the character can cast with its slots (Pact Magic included);
+    0 = cantrips only, -1 = no Spellcasting at all."""
+    sc = sheet.spellcasting
+    levels = [int(k) for k, v in sc.slots.items() if v.max]
+    if sc.pact and sc.pact.max:
+        levels.append(sc.pact.level)
+    if levels:
+        return max(levels)
+    return 0 if sc.ability else -1
+
+
+def last_charge(charges: dict[str, Any], face: int) -> str:
+    """What the d20 rolled on spending an item's last charge does: "destroyed", "lucky"
+    (`lucky` charges back) or ""."""
+    if charges.get("destroy_on") and face <= charges["destroy_on"]:
+        return "destroyed"
+    if face == 20 and charges.get("lucky"):
+        return "lucky"
+    return ""
 
 
 UNARMED = "unarmed"
@@ -217,6 +284,8 @@ ITEM_FIELDS = (
     "effects",
     "spells",
     "unarmored",
+    "consumed",
+    "scroll",
     "automation",
     "by_hand",
 )

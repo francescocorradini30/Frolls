@@ -709,6 +709,36 @@ figurines, Bag of Tricks…) are manual. Client: item spells in the action bar (
 and in the Spells tab (◈ charges left), the level for extra charges asked by `startSpell`,
 features "From items".
 
+Stage 11c (wands, staffs, rods, potions, oils, scrolls, magic ammunition, rests): every SRD
+item is now classified (585). Wands, staffs and rods 33 (9 full, 16 partial, 3 manual, 5
+narrative), potions, oils and scrolls 26 (8/8/4/6), data in `scripts/srd_magic.py` (merged
+into `ITEM_AUDIT`; `AUDITED_KINDS` now every kind). **Charges**: `Charges.destroy_on` and
+`lucky` (the d20 of the last charge: `inventory.last_charge`, rolled by `_last_charge` in
+`_spend_charges` and in `_act_use`; destroyed = the item leaves the sheet, a warning on the
+card), `ItemSpell.max_charges` → `Spell.item_max` (Wand of Fireballs: no more than 3 charges,
+the client offers only those levels). **Consumables that cast**: `Item.consumed` (one of the
+stack per casting: Potion of Animal Friendship) and `Item.scroll` (Spell Scroll: its spell
+picked in the item details from a compendium search, renamed "Spell Scroll (X)"; DC and
+attack by level from `inventory.SCROLL_NUMBERS` written by `item_powers` into `item_dc`/
+`item_attack`, `Spell.item_scroll`; `_read_scroll`: a reader whose highest castable level
+(`inventory.highest_castable`, −1 without Spellcasting) is below the spell's makes a check
+with the spellcasting ability against 10 + level, a failure loses the scroll with a card).
+Carried potions and scrolls offer their spells without being equipped. After any inventory
+change from play (used up, destroyed, shot) the sheet is normalized again (`_rebuilt`), so
+the spells and attacks of a gone item disappear. **Potions as data**: `Use` kind "effect"/
+"temp"/"damage" on the drinker with inline effects without concentration (Speed, Heroism =
+10 temporary HP + Bless, Invisibility broken by attack/cast/damage, Resistance with the type
+chosen, Growth/Diminution, Gaseous Form, Poison 4d6); Giant Strength, Antitoxin, Philter of
+Love, oils of Etherealness by hand. **Magic ammunition**: equipped ammunition with bonuses
+(`inventory.magic_ammo`) gives each weapon with the Ammunition property one more attack
+(`inventory.shot`: its bonuses added, `Attack.ammo`); `_spend_ammo` in `_resolve_attacks` uses
+one up per attack. **Rests in one place**: `rules5e/rest.py` (`short_rest`, `long_rest(data,
+roll)`), used by `on_sheet_rest`. Wand of Paralysis and Mace of Terror as item uses with a
+save and a repeating condition, Rod of Rulership (Charmed 8 hours, broken when harmed),
+Trident of Fish Command (Dominate Beast). Rod of Alertness lost its wrong +1 AC/saves
+(that is the planted aura). Report `docs/design/item-audit.md` regrouped (thrown flasks;
+potions, oils and scrolls; wands, staffs and rods).
+
 ## Stages
 
 | # | Stage | Content |
@@ -724,16 +754,12 @@ features "From items".
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
-| 11 | Items and resources (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
+| 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 11c (wands, staffs, rods, consumables, rest rules)
+## Next
 
-Wands, staffs and rods cast their spells with charges, now with `Item.spells` from 11b (DC
-and attack of the item or the wielder; still to add: destroyed on a 1 when the last charge
-is spent, Staff of Power's retributive strike), potions
-(Resistance, Giant Strength, Invisibility, Speed…), Spell Scrolls (cast once; a check above
-the reader's level), oils, magic ammunition (+N on the shot), rest recovery rules in one
-place.
-
-Possible small follow-up: draw monster auras on the map (the client only sees token
-effects, not sheet passives).
+The rules depth plan (stages 0–11) is complete. Possible follow-ups, on the owner's go:
+draw monster auras on the map (the client only sees token effects, not sheet passives);
+the remaining "manual" items and spells as new blocks (summons, Retributive Strike, Spell
+Absorption, Wand of Wonder's table); then back to the MVP list in CLAUDE.md (go online,
+OAuth, real sessions) and the guided test.

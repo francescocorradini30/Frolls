@@ -850,6 +850,14 @@ def item(i: Item) -> Lines:
     if i.charges:
         c = i.charges
         add(L("{n} charges, back at {reset}", n=c.max, reset=_value("reset", c.reset)))
+        if c.destroy_on:
+            add(L("Last charge: destroyed on a d20 of {n} or less", n=c.destroy_on), 1)
+        if c.lucky:
+            add(L("Last charge: {dice} charges back on a 20", dice=c.lucky), 1)
+    if i.scroll:
+        add(L("Spell Scroll: DC and attack bonus by the spell's level, used up when read"))
+    elif i.consumed:
+        add(L("Used up when its spell is cast"))
     if i.use:
         out += use(i.use)
     for sp in i.spells:
@@ -866,6 +874,8 @@ def item(i: Item) -> Lines:
             add(L("At level {level}", level=sp.level), 1)
         if sp.upcast:
             add(L("Each extra charge: one level higher"), 1)
+        if sp.max_charges:
+            add(L("At most {n} charges at a time", n=sp.max_charges), 1)
         if sp.dc:
             add(L("Save DC {dc}", dc=sp.dc), 1)
         if sp.attack is not None:

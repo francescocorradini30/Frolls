@@ -160,6 +160,7 @@
   /** "2/3" charges left on the item, or "at will". */
   function itemCharges(sp: SheetSpell): string {
     const it = sheet.inventory.find((i) => i.id === sp.item)
+    if (it?.consumed || it?.scroll) return t('ab.left', { n: it.qty })
     if (!sp.item_charges || !it?.charges) return t('ab.atWill')
     return `${it.charges.max - it.charges.used}/${it.charges.max}`
   }

@@ -18,12 +18,17 @@ from app.rules5e.describe import item as describe_item  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "design" / "item-audit.md"
 ORDER = ("full", "partial", "manual", "narrative")
+MAGIC = ("wand", "staff", "rod")
+POTIONS = ("potion", "scroll")
 GROUPS = (
-    ("Weapons", lambda i: i["kind"] == "weapon"),
+    ("Weapons", lambda i: i["kind"] == "weapon" and i.get("category") not in MAGIC),
     ("Armor and shields", lambda i: i["kind"] in ("armor", "shield")),
     ("Ammunition", lambda i: i["kind"] == "ammo"),
-    ("Thrown flasks and consumables", lambda i: i["kind"] == "consumable"),
-    ("Gear, tools and focuses", lambda i: i["kind"] in ("gear", "tool", "focus")),
+    ("Thrown flasks", lambda i: i["kind"] == "consumable" and i.get("category") not in POTIONS),
+    ("Potions, oils and scrolls", lambda i: i.get("category") in POTIONS),
+    ("Wands, staffs and rods", lambda i: i.get("category") in MAGIC),
+    ("Gear, tools and focuses",
+     lambda i: i["kind"] in ("gear", "tool", "focus") and i.get("category") not in MAGIC),
     ("Wondrous items", lambda i: i["kind"] == "wondrous"),
 )
 
