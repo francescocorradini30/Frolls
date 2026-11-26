@@ -61,6 +61,8 @@ class Capture:
     spell: dict[str, Any] | None = None
     # Name of the spell whose damage kills at 0 hit points (Disintegrate), if any.
     lethal: str | None = None
+    # Name of the spell whose damage lowers the hit point maximum (Harm), if any.
+    lowers_max: str | None = None
 
 
 Handler = Callable[[Any, Connection, Any], Awaitable[None]]

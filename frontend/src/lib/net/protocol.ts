@@ -955,6 +955,13 @@ export interface SheetItem {
   bonus_save: number
   charges: { max: number; used: number; reset: 'dawn' | 'long' | 'short' | 'none'; regain: string } | null
   use: SheetUse | null
+  /** What it always does while active (item audit, stage 11); `choose` = an option to pick. */
+  passive?: { name: string; choose?: { kind: 'ability' | 'damage_type' | 'skill' | 'condition'; options: string[] } | null } | null
+  /** The option picked for the passive (Armor of Resistance: the damage type). */
+  choice?: string
+  /** How much Frolls resolves, and what the GM does by hand. */
+  automation?: '' | 'full' | 'partial' | 'manual' | 'narrative'
+  by_hand?: string
   notes: string
 }
 

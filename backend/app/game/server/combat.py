@@ -615,10 +615,17 @@ class CombatMixin(ServerBase):
         if base.concentration_of and source and base.lasting:
             await self._start_concentration(source, base.name)
         changes: dict[str, dict[str, Any]] = {}
+        hp_rows: list[list[Any]] = []
         for t in targets:
             obj = self.objects[t.id]
             mine = ending.model_copy(update={"of": t.id}) if ending and ending.bearer else ending
             effect = base.model_copy(update={"id": str(uuid.uuid4()), "ending": mine})
+            if base.hp_max:
+                # Aid, Heroes' Feast, Harm: the maximum changes once (see `_set_props`).
+                gained = _hp_roll(base.hp_max)
+                gained = max(gained, 1 - self._health(obj)[0].max)
+                effect = effect.model_copy(update={"hp_max": "", "hp_gained": gained})
+                hp_rows.append([obj.props.get("name") or "Token", f"{gained:+d}"])
             if current == t.id and any(tr.unless_did for tr in base.triggers):
                 # Began on the bearer's own turn: this turn counts as done.
                 self._mark_did(t, "began")
@@ -654,6 +661,8 @@ class CombatMixin(ServerBase):
             rows.append([L("Duration"), base.duration])
         if base.concentration_of:
             rows.append([L("Concentration"), source.props.get("name") or "Token" if source else ""])
+        for name, change in hp_rows:
+            rows.append([L("Hit point maximum of {name}", name=name), change])
         await self._card(source, f"{base.name}", rows)
 
     @captured("effect.remove", "removed an effect")
@@ -1058,3 +1067,11 @@ class CombatMixin(ServerBase):
 def _base_name(name: str) -> str:
     """An effect's name without what was chosen for it ("Hex (WIS)" -> "Hex")."""
     return name.split(" (")[0]
+
+
+def _hp_roll(formula: str) -> int:
+    """A hit point maximum change ("5", "2d10", "-12"); 0 if the formula is not valid."""
+    try:
+        return int(chat.roll_to_dict(dice_roll(formula))["total"])
+    except Exception:
+        return 0

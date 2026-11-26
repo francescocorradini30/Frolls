@@ -41,6 +41,9 @@ class HitPoints(BaseModel):
     current: Annotated[int, Field(ge=0, le=9999)] = 10
     max: Annotated[int, Field(ge=0, le=9999)] = 10
     temp: Annotated[int, Field(ge=0, le=9999)] = 0
+    # How much effects raise (or lower) the maximum (Aid, Harm), already counted in `max`;
+    # a built character's rebuild adds it again.
+    bonus: Annotated[int, Field(ge=-9999, le=9999)] = 0
 
 
 class HitDice(BaseModel):
@@ -69,6 +72,8 @@ class DamagePart(BaseModel):
     vs: Annotated[list[Text], Field(max_length=6)] = []
     # A spell's part: dice added per slot level above the spell's (Flame Strike's Radiant).
     upcast: Formula = ""
+    # Only when the d20 of the attack roll shows a 20 (a Sword of Sharpness's 14 Slashing).
+    on20: bool = False
 
     def formula_at(self, spell_level: int, slot: int) -> str:
         """The formula of a spell's part cast with this slot."""
@@ -279,6 +284,9 @@ class SpellDef(BaseModel):
     dispels: Literal["", "spells", "curses"] = ""
     # The caster regains this percentage of the damage the spell deals (Vampiric Touch: 50).
     drain: Annotated[int, Field(ge=0, le=100)] = 0
+    # The damage a target takes on a failed save also lowers its Hit Point maximum, not below
+    # 1 (Harm), until the effect it leaves is removed.
+    lowers_max: bool = False
     # The caster picks the damage type among these when casting (Sorcerous Burst).
     damage_choice: Annotated[list[Annotated[str, Field(max_length=20)]], Field(max_length=13)] = []
     # A creature its damage drops to 0 hit points dies, a player character too (Disintegrate).
@@ -605,6 +613,18 @@ class Item(BaseModel):
     bonus_save: Small = 0
     charges: Charges | None = None
     use: Use | None = None
+    # What it always does while active (worn or wielded, attuned if it must be): Frost
+    # Brand's Resistance to Fire, Gauntlets of Ogre Power's Strength 19.
+    passive: EffectDef | None = None
+    # The option of its passive's `choose` (Armor of Resistance: the damage type).
+    choice: Annotated[str, Field(max_length=40)] = ""
+    # A weapon's extra damage on a hit (Flame Tongue, Dragon Slayer against Dragons).
+    extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
+    # What a hit with the weapon also does to the target.
+    effects: Annotated[list[Apply], Field(max_length=4)] = []
+    # How much of it Frolls resolves (item audit, stage 11), as for spells.
+    automation: Literal["", "full", "partial", "manual", "narrative"] = ""
+    by_hand: Annotated[str, Field(max_length=400)] = ""
     notes: Annotated[str, Field(max_length=2000)] = ""
 
 
@@ -796,6 +816,73 @@ def passive_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
         if defn is not None:
             made = instantiate(defn, None, False, None, values_of(defn, levels))
             out.append(made.model_copy(update={"id": f"passive-{f.id}", "source": bearer}))
+    return out + item_effects(sheet, bearer)
+
+
+def item_active(item: Item) -> bool:
+    """Worn or wielded, and attuned when the item needs it."""
+    return item.equipped and (item.attuned or not item.requires_attunement)
+
+
+def item_effects(sheet: Sheet, bearer: str | None = None) -> list[Effect]:
+    """What the active items always do: their passive effect, a bonus to saving throws
+    (Ring of Protection) and the Disadvantage on Stealth of heavy armor."""
+    from app.rules5e.modifiers import Modifier
+
+    levels = class_levels(sheet)
+    out = []
+    for item in sheet.inventory:
+        mods: list[Modifier] = []
+        if item.equipped and item.armor and item.armor.stealth_dis and item.kind == "armor":
+            mods.append(Modifier(kind="disadvantage", filter=Filter(skills=["stealth"])))
+        if not item_active(item):
+            if mods:
+                out.append(Effect(id=f"i-{item.id}"[:36], name=item.name[:60], modifiers=mods,
+                                  source=bearer))  # fmt: skip
+            continue
+        if item.bonus_save:
+            mods.append(
+                Modifier(kind="roll_bonus", value=item.bonus_save, filter=Filter(rolls=["save"]))
+            )
+        if item.passive is not None:
+            made = instantiate(
+                item.passive, None, False, None, values_of(item.passive, levels),
+                item.choice or None,
+            )  # fmt: skip
+            made = made.model_copy(
+                update={"id": f"i-{item.id}"[:36], "source": bearer,
+                        "modifiers": [*made.modifiers, *mods][:30]}
+            )  # fmt: skip
+            out.append(made)
+        elif mods:
+            out.append(
+                Effect(id=f"i-{item.id}"[:36], name=item.name[:60], modifiers=mods, source=bearer)
+            )
+    return out
+
+
+def item_hp(sheet: Sheet) -> int:
+    """Hit points the active items add to the maximum (Berserker Axe: 1 per level)."""
+    from app.rules5e.effects import fill
+
+    levels = class_levels(sheet)
+    total = 0
+    for item in sheet.inventory:
+        if item.passive is not None and item.passive.hp_max and item_active(item):
+            text = fill(item.passive.hp_max, values_of(item.passive, levels))
+            # A fixed number: dice would change the maximum at every rebuild.
+            total += sum(int(x) for x in re.findall(r"[+-]?\d+", text) if "d" not in text)
+    return total
+
+
+def ability_floors(sheet: Sheet) -> dict[str, int]:
+    """Scores the active items set (Gauntlets of Ogre Power: Strength 19), by ability."""
+    out: dict[str, int] = {}
+    for effect in item_effects(sheet):
+        for m in effect.modifiers:
+            if m.kind == "ability_set":
+                for a in m.filter.abilities:
+                    out[a] = max(out.get(a, 0), m.value)
     return out
 
 
@@ -856,11 +943,22 @@ def save_dc(sheet: Sheet, attack: Attack) -> int:
     return 8 + proficiency(sheet) + ability_mod(sheet, attack.ability)
 
 
-def damage_parts(sheet: Sheet, attack: Attack) -> list[tuple[str, str]]:
-    """(formula, type) of every damage part; the modifier goes on the first one."""
+def damage_parts(
+    sheet: Sheet, attack: Attack, vs: str | None = None, natural: int | None = None
+) -> list[tuple[str, str]]:
+    """(formula, type) of every damage part; the modifier goes on the first one, a part
+    without a type has the attack's. `vs`: the target's creature type (None = unknown: every
+    part), for parts only against some types; `natural`: the d20 (None = not rolled), for
+    parts only on a 20."""
     first = damage_formula(sheet, attack)
     parts = [(first, attack.damage_type)] if first else []
-    return parts + [(p.formula, p.type) for p in attack.extra_damage if p.formula.strip()]
+    return parts + [
+        (p.formula, p.type or attack.damage_type)
+        for p in attack.extra_damage
+        if p.formula.strip()
+        and (vs is None or not p.vs or any(v.lower() in vs.lower() for v in p.vs if v))
+        and (natural is None or not p.on20 or natural == 20)
+    ]
 
 
 def damage_formula(sheet: Sheet, attack: Attack) -> str:

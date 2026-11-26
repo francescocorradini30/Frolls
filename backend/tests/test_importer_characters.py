@@ -99,7 +99,7 @@ def test_items() -> None:
 
 
 def test_generated_files() -> None:
-    budgets = {"classes": 260_000, "origins": 60_000, "items": 450_000}
+    budgets = {"classes": 260_000, "origins": 60_000, "items": 520_000}
     for name, budget in budgets.items():
         assert (DATA / f"{name}.json").stat().st_size < budget, name
     for name in ("classes", "origins", "items", "monsters", "spells"):

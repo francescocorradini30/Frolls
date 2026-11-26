@@ -2074,6 +2074,7 @@ class ActionsMixin(ServerBase):
             cap.dealer = card.get("actor_id")
             cap.spell = card.get("spell")
             cap.lethal = card.get("lethal")
+            cap.lowers_max = card.get("lowers_max")
             for r in todo:
                 target = self.objects.get(r["token_id"])
                 if target is None:
@@ -2197,6 +2198,9 @@ class ActionsMixin(ServerBase):
         if spell.lethal:
             card["lethal"] = spell.name
             self.capture.lethal = spell.name
+        if spell.lowers_max:
+            card["lowers_max"] = spell.name
+            self.capture.lowers_max = spell.name
         mods =effects5e.sourced(self._modded(caster, sheet)) if caster else []
         dc = sheet5e.spell_dc(sheet) or 10
         raised, why = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
@@ -3079,6 +3083,15 @@ class ActionsMixin(ServerBase):
         if health.current > 0 and self._health(self.objects[target.id])[0].current == 0:
             await self._on_kill(target)
         row["taken"] = (row.get("taken") or 0) + out.taken
+        lowers = self.capture.lowers_max if self.capture else None
+        if lowers and out.taken and not half and target.id in self.objects:
+            # Harm: the maximum drops by the damage taken, until the effect is removed.
+            await self._add_effect(
+                effects5e.Effect(name=f"{lowers} (max HP)"[:60], hp_max=str(-out.taken),
+                                 duration="until removed"),
+                [self.objects[target.id]],
+                None,
+            )  # fmt: skip
         row["notes"] = [
             *row.get("notes", []),
             *(n for n in out.notes if n not in row.get("notes", [])),
@@ -3257,6 +3270,7 @@ class ActionsMixin(ServerBase):
             cap.dealer = card.get("actor_id")
             cap.spell = card.get("spell")
             cap.lethal = card.get("lethal")
+            cap.lowers_max = card.get("lowers_max")
             for r in targets:
                 obj = self.objects.get(r["token_id"] or "")
                 pending = r.pop("pending_apply")
@@ -3311,8 +3325,12 @@ class ActionsMixin(ServerBase):
                     )
                     if attack is None:
                         raise GameError("the attack is no longer on the sheet")
+                    tsheet = self._sheet_for_token(target)
                     parts = resolve.roll_parts(
-                        sheet5e.damage_parts(sheet, attack),
+                        sheet5e.damage_parts(
+                            sheet, attack, (tsheet.creature_type if tsheet else "").lower(),
+                            int(r.get("natural") or 0),
+                        ),
                         False,
                         "double",
                         _roll,  # type: ignore[arg-type]
@@ -3433,7 +3451,8 @@ class ActionsMixin(ServerBase):
         natural = rolls5e.natural(d20)
         crit = natural is not None and natural >= sheet.crit_range
         damage = resolve.roll_parts(
-            sheet5e.damage_parts(sheet, attack), crit, self.option_or("crit_rule", "double"), roll
+            sheet5e.damage_parts(sheet, attack, None, natural or 0), crit,
+            self.option_or("crit_rule", "double"), roll,
         )
         return {
             "token_id": None,

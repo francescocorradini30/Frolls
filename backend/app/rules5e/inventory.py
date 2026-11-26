@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.rules5e.data import modifier
-from app.rules5e.sheet import Attack, Item, Sheet
+from app.rules5e.sheet import Attack, Item, Sheet, item_active
 
 MAX_ATTUNED = 3
 # Feature refs that change these numbers (Fighting Style feats).
@@ -28,7 +28,7 @@ class ArmorClass:
 
 def active(item: Item) -> bool:
     """Worn or wielded, and attuned when the item needs it."""
-    return item.equipped and (item.attuned or not item.requires_attunement)
+    return item_active(item)
 
 
 def worn_armor(sheet: Sheet) -> tuple[Item | None, Item | None]:
@@ -160,6 +160,8 @@ def weapon_attack(
         mastery=w.mastery or None,
         source=item.id,
         tags=[*tags, "monk"] if monk else tags,  # type: ignore[list-item]
+        extra_damage=item.extra_damage if magic else [],
+        effects=item.effects if magic else [],
     )
 
 
@@ -210,6 +212,11 @@ ITEM_FIELDS = (
     "bonus_save",
     "charges",
     "use",
+    "passive",
+    "extra_damage",
+    "effects",
+    "automation",
+    "by_hand",
 )
 
 
@@ -226,6 +233,9 @@ def item_from_entry(
                 data[k] = base[k]
         data["kind"] = base["kind"]
         name = f"{entry['name']} ({base['name']})"
+    if entry.get("armor_patch") and data.get("armor"):
+        # Mithral: the base armor without its Strength requirement and Stealth Disadvantage.
+        data["armor"] = {**data["armor"], **entry["armor_patch"]}
     return Item(
         id=item_id,
         ref=entry["key"],

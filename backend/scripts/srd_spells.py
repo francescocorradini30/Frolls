@@ -379,9 +379,12 @@ SPELL_AUDIT: dict[str, dict] = {
         "by_hand": "On a miss the target takes half the initial damage only.",
     },
     "Aid": {
-        "automation": "manual",
-        "by_hand": "Raise each target's Hit Point maximum and current Hit Points by 5 (+5 per "
-        "slot level above 2) on its sheet or token for 8 hours.",
+        "automation": "full",
+        "effects": effect("Aid", duration="8 hours", rounds=None, hp_max="{hp}",
+                          vars={"hp": {"of": "slot", "steps": {
+                              "2": 5, "3": 10, "4": 15, "5": 20, "6": 25, "7": 30, "8": 35,
+                              "9": 40}}}),
+        "by_hand": "",
     },
     "Alter Self": {
         "automation": "manual",
@@ -1368,9 +1371,9 @@ SPELL_AUDIT: dict[str, dict] = {
     },
     "Guards and Wards": NARRATIVE,
     "Harm": {
-        "automation": "partial",
-        "by_hand": "On a failed save the target's Hit Point maximum drops by the Necrotic damage "
-        "it took (not below 1).",
+        "automation": "full",
+        "lowers_max": True,
+        "by_hand": "",
     },
     "Heal": {
         "automation": "full",
@@ -1385,12 +1388,12 @@ SPELL_AUDIT: dict[str, dict] = {
         "damage_type": "",
         "area": None,
         "targets": 12,
-        "effects": effect("Heroes' Feast", duration="24 hours", rounds=None, modifiers=[
+        "effects": effect("Heroes' Feast", duration="24 hours", rounds=None, hp_max="2d10",
+                          modifiers=[
             {"kind": "resist", "types": ["poison"]},
             {"kind": "condition_immunity", "types": ["frightened", "poisoned"]},
-        ]),
-        "by_hand": "The benefits start after the hour-long feast. Each creature's Hit Point "
-        "maximum and current Hit Points also increase by 2d10.",
+        ]),  # fmt: skip
+        "by_hand": "The benefits start after the hour-long feast.",
     },
     "Instant Summons": NARRATIVE,
     "Irresistible Dance": {

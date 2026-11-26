@@ -20,6 +20,7 @@ export const inventory = {
   'inv.range': (p: { normal: number; long: number }) => `range ${p.normal}/${p.long} ft`,
   'inv.dexCap': (p: { dex: string; max: number }) => `+ ${p.dex} (max ${p.max})`,
   'inv.stealthDis': 'Stealth disadvantage',
+  'inv.choice': 'Choice',
   'inv.coinTitle': 'Type a number, or +50 / -3',
   'inv.attunedCount': (p: { n: number }) => `Attuned ${p.n}/3`,
   'inv.load': 'Carried / capacity',

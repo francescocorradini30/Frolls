@@ -98,6 +98,12 @@ ModKind = Literal[
     # A creature that hits the bearer with an attack roll of the filter takes value + dice
     # damage of the first of `types` (Fire Shield: melee attacks from within 5 feet).
     "thorns",
+    # A critical hit against the bearer is a normal hit (Adamantine Armor); the filter sees
+    # the attack.
+    "no_crit",
+    # The bearer's scores of the filter's abilities are at least `value` (Gauntlets of Ogre
+    # Power: Strength 19); only on an item, for a built character.
+    "ability_set",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -135,6 +141,8 @@ class Roll:
     other_type: str = ""
     # A death saving throw (kind "save", no ability).
     death: bool = False
+    # The compendium key of the item the attack is made with ("" = none).
+    item: str = ""
 
 
 class Filter(BaseModel):
@@ -173,6 +181,8 @@ class Filter(BaseModel):
     creature_types: Annotated[list[Name], Field(max_length=14)] = []
     # Only death saving throws (Beacon of Hope).
     death: bool = False
+    # Only attacks made with one of these items (compendium keys: Flame Tongue's flames).
+    items: Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=40)] = []
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -200,6 +210,7 @@ class Filter(BaseModel):
                 or any(t.lower() in roll.other_type for t in self.creature_types if t)
             )
             and (not self.death or roll.death)
+            and (not self.items or roll.item in self.items)
         )
 
 
@@ -396,6 +407,14 @@ def auto_crit(mods: Sourced, roll: Roll) -> str | None:
     return None
 
 
+def no_crit(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what turns a critical hit on the bearer into a normal hit, if anything does."""
+    for name, m in mods:
+        if m.kind == "no_crit" and m.filter.matches(roll):
+            return name
+    return None
+
+
 def cant(mods: Sourced, what: str, roll: Roll | None = None) -> str | None:
     """Name of what keeps the bearer from doing `what` (a word of `CANT`), if anything
     does. A modifier with a roll filter only counts for a matching roll."""
@@ -421,13 +440,22 @@ def speed(base: int, mods: Sourced) -> int:
     return out
 
 
-def armor_class(base: int, mods: Sourced, bare: tuple[int, int] | None = None) -> int:
+def armor_class(
+    base: int, mods: Sourced, bare: tuple[int, int] | None = None, roll: Roll | None = None
+) -> int:
     """AC after the modifiers. `bare`: (Dexterity modifier, shield and item bonuses) of a
-    bearer without body armor, for a new base AC (Mage Armor); None = armored."""
+    bearer without body armor, for a new base AC (Mage Armor); None = armored. `roll`: the
+    attack made against it, for AC bonuses with a filter (Arrow-Catching Shield: ranged
+    attacks), which count only against a matching attack."""
     if bare is not None:
         bases = [m.value + bare[0] + bare[1] for _, m in mods if m.kind == "ac_base"]
         base = max([base, *bases])
-    ac = base + sum(m.value for _, m in mods if m.kind == "ac_bonus")
+    ac = base + sum(
+        m.value
+        for _, m in mods
+        if m.kind == "ac_bonus"
+        and (m.filter == Filter() or (roll is not None and m.filter.matches(roll)))
+    )
     floors = [m.value for _, m in mods if m.kind == "ac_min"]
     return max([ac, *floors])
 

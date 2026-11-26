@@ -43,6 +43,12 @@ SPELL_OWN = (
 )
 # Fields of an item that belong to the copy on a sheet, not to its definition.
 ITEM_OWN = {"id", "ref", "qty", "equipped", "attuned"}
+# What an item on a sheet takes from its definition when the GM edits it (a variant keeps
+# its base's weapon or armor, the copy its charges spent and its choice).
+ITEM_RULES = (
+    "requires_attunement", "rarity", "bonus_hit", "bonus_dmg", "bonus_ac", "bonus_save",
+    "use", "passive", "extra_damage", "effects", "automation", "by_hand",
+)  # fmt: skip
 
 
 def is_new(key: str) -> bool:
@@ -322,9 +328,9 @@ class HomebrewMixin(ServerBase):
         conn.send({"type": "homebrew.removed", "rid": msg.rid, "key": h.key})
 
     async def _refresh_sheets(self, kind: str, key: str) -> None:
-        """The sheets that have this spell or feature (from their class or given by the GM)
-        take its current definition."""
-        if kind not in ("spell", "feature"):
+        """The sheets that have this spell, feature or item (from their class, given by the
+        GM, in the inventory) take its current definition."""
+        if kind not in ("spell", "feature", "item"):
             return
         h = self.homebrew.get(key)
         for character in list(self.characters.values()):
@@ -332,7 +338,19 @@ class HomebrewMixin(ServerBase):
             if not raw:
                 continue
             sheet = Sheet.model_validate(raw)
-            if kind == "spell":
+            if kind == "item":
+                rules = (h.data if h else None) or srd_data("item", key)
+                if rules is None or not any(i.ref == key for i in sheet.inventory):
+                    continue
+                sheet.inventory = [
+                    Item.model_validate(
+                        {**i.model_dump(), **{f: rules[f] for f in ITEM_RULES if f in rules}}
+                    )
+                    if i.ref == key
+                    else i
+                    for i in sheet.inventory
+                ]
+            elif kind == "spell":
                 spell = (h.data if h else None) or srd_data("spell", key)
                 if spell is None or not any(s.ref == key for s in sheet.spells):
                     continue

@@ -417,17 +417,49 @@ class SheetsMixin(ServerBase):
                 planned.append((obj, props))
         if not planned:
             return
+        # Effects that change the hit point maximum (Aid, Harm) came or went: a monster's
+        # token changes with them, a player character's sheet right after.
+        sheets: list[tuple[Character, int, int]] = []
+        for obj, props in planned:
+            delta = _gained(props) - _gained(obj.props)
+            # Only a rise that comes adds current hit points (not a fall that goes: Harm).
+            rise = max(0, _gained(props, True) - _gained(obj.props, True))
+            if not delta:
+                continue
+            pc = self._linked_pc(obj)
+            if pc is not None:
+                sheets.append((pc, delta, rise))
+            elif isinstance(props.get("bar1"), dict) and props["bar1"].get("max") is not None:
+                current, maximum = _moved_max(
+                    int(props["bar1"].get("value") or 0), int(props["bar1"]["max"]), delta, rise
+                )
+                props["bar1"] = {**props["bar1"], "value": current, "max": maximum}
         if self.capture is not None:
             for obj, props in planned:
                 self._touch_object(obj, "props")
                 obj.props = props
-            return
-        async with self._commit(kind, summary, None, [o.id for o, _ in planned]) as s:
+        else:
+            async with self._commit(kind, summary, None, [o.id for o, _ in planned]) as s:
+                for obj, props in planned:
+                    await s.execute(
+                        update(MapObject).where(MapObject.id == obj.id).values(props=props)
+                    )
             for obj, props in planned:
-                await s.execute(update(MapObject).where(MapObject.id == obj.id).values(props=props))
-        for obj, props in planned:
-            obj.props = props
-        self._publish_objects([o for o, _ in planned], [], {})
+                obj.props = props
+            self._publish_objects([o for o, _ in planned], [], {})
+        for pc, delta, rise in sheets:
+            await self._move_max(pc, delta, rise)
+
+    async def _move_max(self, character: Character, delta: int, rise: int) -> None:
+        """A player character's hit point maximum changes by `delta` (an effect came or went),
+        `rise` of it adding as many current hit points; they stay within the maximum."""
+        assert character.sheet is not None
+        sheet = _copy(character.sheet)
+        hp = sheet["hp"]
+        hp["current"], hp["max"] = _moved_max(hp["current"], hp["max"], delta, rise)
+        hp["bonus"] = max(-9999, min(9999, int(hp.get("bonus") or 0) + delta))
+        await self._set_sheet(character, sheet, f'hit point maximum of "{character.name}"')
+        await self._sync_tokens(character)
 
     async def _set_sheet(self, character: Character, sheet: dict[str, Any], summary: str) -> None:
         if sheet == character.sheet:
@@ -991,3 +1023,17 @@ def _attack_label(mode: str) -> Any:
     if mode == "advantage":
         return L("Attack with advantage")
     return L("Attack with disadvantage") if mode == "disadvantage" else L("Attack roll")
+
+
+def _gained(props: dict[str, Any], rises: bool = False) -> int:
+    """How much the effects in these token props changed its hit point maximum (`rises`:
+    only those that raised it)."""
+    gains = [int(e.get("hp_gained") or 0) for e in props.get("effects") or []]
+    return sum(g for g in gains if g > 0 or not rises)
+
+
+def _moved_max(current: int, maximum: int, delta: int, rise: int) -> tuple[int, int]:
+    """(current, maximum) after the maximum changes by `delta` (never below 1), `rise` of
+    it adding current hit points."""
+    new_max = max(1, min(9999, maximum + delta))
+    return max(0, min(new_max, current + rise)), new_max

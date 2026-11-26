@@ -33,6 +33,8 @@ from app.rules5e.sheet import (
     Slot,
     Spell,
     Use,
+    ability_floors,
+    item_hp,
 )
 
 PREFIX = "srd-2024_"
@@ -567,6 +569,9 @@ def _built(sheet: Sheet) -> Sheet:
     abilities = _abilities(build)
     if abilities:
         data["abilities"] = abilities
+    # Items that set a score (Gauntlets of Ogre Power) raise it, never lower it.
+    for ability, score in ability_floors(sheet).items():
+        data["abilities"][ability] = max(data["abilities"][ability], score)
     sheet = Sheet.model_validate(data)
     c = ctx(sheet)
     first = compendium.get("class", build.classes[0].key) or {}
@@ -598,7 +603,9 @@ def _built(sheet: Sheet) -> Sheet:
         dice += [int(cd["hit_die"]) if cd else 8] * cl.level
     rolls += [d // 2 + 1 for d in dice[1 + len(rolls) : level]]
     hp_max = max(
-        1, die + sum(rolls) + con * level + rules.hp_bonus(c) + sheet.overrides.hp_max_bonus
+        1,
+        die + sum(rolls) + con * level + rules.hp_bonus(c) + sheet.overrides.hp_max_bonus
+        + sheet.hp.bonus + item_hp(sheet.model_copy(update={"level": level})),
     )
     data["hp"]["max"] = hp_max
     data["hp"]["current"] = min(data["hp"]["current"], hp_max)

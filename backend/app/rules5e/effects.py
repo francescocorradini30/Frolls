@@ -105,6 +105,11 @@ class Effect(BaseModel):
     # Each Long Rest moves its modifiers' values 1 toward 0; at 0 it ends (Raise Dead: the
     # −4 to D20 Tests).
     wanes: bool = False
+    # Hit point maximum change still to roll when it is applied ("5", "2d10", "-12").
+    hp_max: Annotated[str, Field(max_length=30)] = ""
+    # What it changed the bearer's maximum by once applied (also its current hit points
+    # when positive); taken back when the effect ends.
+    hp_gained: Annotated[int, Field(ge=-9999, le=9999)] = 0
 
     @property
     def lasting(self) -> bool:
@@ -113,6 +118,7 @@ class Effect(BaseModel):
         return bool(
             self.modifiers or self.triggers or self.aura or self.form or self.zone
             or self.emanation or self.escape_dc or self.zone_immune
+            or self.hp_max or self.hp_gained
             or not (self.statuses or self.drops_concentration)
         )  # fmt: skip
 
@@ -275,6 +281,10 @@ class EffectDef(BaseModel):
     curse: bool = False
     then: Annotated[str, Field(max_length=80)] = ""
     wanes: bool = False
+    # The bearer's Hit Point maximum changes by this much while the effect lasts, rolled
+    # when it is applied; a rise adds as many current hit points (Aid: 5 per slot level
+    # above 1, Heroes' Feast: 2d10). On an item, a fixed number (Berserker Axe: 1 per level).
+    hp_max: Annotated[str, Field(max_length=30)] = ""
 
 
 def fill(text: str, values: dict[str, int]) -> str:
@@ -378,6 +388,7 @@ def instantiate(
         broken_by=defn.broken_by,
         curse=defn.curse,
         then=defn.then,
+        hp_max=fill(defn.hp_max, values),
         wanes=defn.wanes,
         aura=defn.aura.model_copy(
             update={"radius_ft": max(5, min(300, values.get(defn.aura.scale, defn.aura.radius_ft)))}
@@ -535,8 +546,10 @@ def resistances(effects: list[Effect]) -> set[str]:
     return mods5e.types_of(sourced(effects), "resist")
 
 
-def armor_class(base: int, effects: list[Effect], bare: tuple[int, int] | None = None) -> int:
-    return mods5e.armor_class(base, sourced(effects), bare)
+def armor_class(
+    base: int, effects: list[Effect], bare: tuple[int, int] | None = None, roll: Roll | None = None
+) -> int:
+    return mods5e.armor_class(base, sourced(effects), bare, roll)
 
 
 def attacked_with(effects: list[Effect]) -> tuple[list[str], list[str]]:

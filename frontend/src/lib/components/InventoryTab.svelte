@@ -16,6 +16,8 @@
     weapon: '⚔', armor: '🛡', shield: '🛡', consumable: '🧪', gear: '🎒', tool: '🔧', focus: '🔮', ammo: '➶', wondrous: '✨',
   }
 
+  const AUTO = { full: '●', partial: '◐', manual: '○', narrative: '¶' } as const
+
   let open = $state<string | null>(null)
   let menu = $state<string | null>(null)
   let picking = $state(false)
@@ -133,6 +135,7 @@
     <button class="name" onclick={() => expand(item)} title={t('inv.details')}>
       {item.name}{#if item.qty > 1}<small> ×{item.qty}</small>{/if}
       {#if item.rarity}<small class="rarity">{item.rarity}</small>{/if}
+      {#if item.automation}<span class="auto {item.automation}" title={t(`comp.auto.${item.automation}`)}>{AUTO[item.automation]}</span>{/if}
     </button>
     {#if item.charges}
       <span class="pips" title={t('inv.charges', { left: item.charges.max - item.charges.used, max: item.charges.max })}>
@@ -187,6 +190,17 @@
       {#if item.armor}<p class="muted">{t('gm.ac')} {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
         {item.armor.dex_cap === null ? `+ ${abilityShort('dex')}` : item.armor.dex_cap ? t('inv.dexCap', { dex: abilityShort('dex'), max: item.armor.dex_cap }) : ''}
         {#if item.armor.str_req}· {abilityShort('str')} {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · {t('inv.stealthDis')}{/if}</p>{/if}
+      {#if item.passive?.choose}
+        {@const choose = item.passive.choose}
+        {@const options = choose.options.length ? choose.options : []}
+        <label class="choice">{t('inv.choice')}
+          <select value={item.choice ?? ''} disabled={!editable} aria-label={t('inv.choice')}
+            onchange={(e) => setItem(item.id, (i) => (i.choice = e.currentTarget.value))}>
+            <option value="">—</option>
+            {#each options as o (o)}<option value={o}>{choose.kind === 'damage_type' ? damageType(o) : o}</option>{/each}
+          </select></label>
+      {/if}
+      {#if item.by_hand}<p class="small hand">✋ {t('card.byHand', { text: item.by_hand })}</p>{/if}
       {#if item.ref && store.ruleTexts[item.ref]}
         <div class="md">{@html minimd(store.ruleTexts[item.ref])}</div>
       {/if}
@@ -243,7 +257,7 @@
           {#each store.itemResults as r (r.key)}
             <div class="result">
               <span class="icon" aria-hidden="true">{ICON[r.kind ?? 'gear']}</span>
-              <span class="name">{#if r.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{r.name}{#if r.rarity}<small class="rarity">{lookup(`rarity.${r.rarity}`) ?? r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
+              <span class="name">{#if r.homebrew}<span title={t('inv.homebrew')}>🏠 </span>{/if}{r.name}{#if r.automation}<span class="auto {r.automation}" title={t(`comp.auto.${r.automation}`)}>{AUTO[r.automation]}</span>{/if}{#if r.rarity}<small class="rarity">{lookup(`rarity.${r.rarity}`) ?? r.rarity}</small>{/if}{#if r.attunement}<small> ♦</small>{/if}</span>
               {#if r.bases}
                 <select value={bases[r.key] ?? ''} aria-label={t('inv.baseFor', { name: r.name })}
                   onchange={(e) => (bases = { ...bases, [r.key]: e.currentTarget.value })}>
@@ -362,6 +376,26 @@
     cursor: pointer;
     font: inherit;
     overflow-wrap: anywhere;
+  }
+  .auto {
+    margin-left: 6px;
+    font-size: 0.75rem;
+  }
+  .auto.full {
+    color: var(--success);
+  }
+  .auto.partial,
+  .hand {
+    color: var(--connecting);
+  }
+  .auto.manual,
+  .auto.narrative {
+    color: var(--text-muted);
+  }
+  .choice {
+    display: flex;
+    gap: 6px;
+    align-items: center;
   }
   .rarity {
     margin-left: 6px;

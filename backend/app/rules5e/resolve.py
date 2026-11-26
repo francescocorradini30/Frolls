@@ -106,11 +106,11 @@ def _type(c: Combatant) -> str:
     return (c.sheet.creature_type if c.sheet else "").lower()
 
 
-def target_ac(target: Combatant, cover: int) -> int | None:
+def target_ac(target: Combatant, cover: int, roll: mods5e.Roll | None = None) -> int | None:
     if target.sheet is None:
         return None
     bare = inventory5e.bare(target.sheet)
-    return effects5e.armor_class(target.sheet.ac, target.effects, bare) + cover
+    return effects5e.armor_class(target.sheet.ac, target.effects, bare, roll) + cover
 
 
 def attack(
@@ -153,6 +153,8 @@ def attack(
 
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
     roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
+    item = next((i.ref for i in sheet.inventory if attack_.source and i.id == attack_.source), "")
+    roll_ = replace(roll_, item=item)
     if ctx.spell:
         roll_ = replace(roll_, **ctx.spell)
     # Known before the d20: an ally of the attacker next to the target (Pack Tactics).
@@ -197,7 +199,7 @@ def attack(
     d20 = ctx.roll(test.formula(bonus, own.dice + against.dice))
     natural = rolls5e.natural(d20)
     total = int(d20["total"])
-    ac = target_ac(target, ctx.cover)
+    ac = target_ac(target, ctx.cover, roll_)
 
     crit_on = mods5e.crit_range(sheet.crit_range, effects5e.sourced(actor.effects), roll_)
     auto_crit = False
@@ -215,12 +217,18 @@ def attack(
             reasons.append(crit_reason(auto))
     else:
         outcome = "miss"
+    if outcome == "critical hit":
+        # Adamantine Armor: a normal hit.
+        shield = mods5e.no_crit(effects5e.sourced(target.effects), roll_)
+        if shield:
+            outcome, auto_crit = "hit", False
+            reasons.append(L("not a critical hit: {source}", source=shield))
 
     damage: list[DamageRoll] = []
     once: list[str] = []
     hit_parts: list[tuple[str, str]] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled", "miss"):
-        parts = sheet5e.damage_parts(sheet, attack_)
+        parts = sheet5e.damage_parts(sheet, attack_, _type(target), natural or 0)
         # What the d20 turned out to be, for damage that needs Advantage or an ally next to
         # the target (Sneak Attack).
         rolled = replace(

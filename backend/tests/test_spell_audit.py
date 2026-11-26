@@ -105,6 +105,7 @@ CHECKS: dict[str, dict] = {
     "Thunderwave": {"hurt": True},
     # Level 2
     "Acid Arrow": {"hurt": True, "on": ["Acid Arrow"]},
+    "Aid": {"on": ["Aid"]},
     "Barkskin": {"on": ["Barkskin"]},
     "Blindness/Deafness": {"on": ["Blindness/Deafness ("]},
     "Blur": {"self": ["Blur"]},

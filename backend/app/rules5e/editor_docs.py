@@ -38,6 +38,9 @@ LABELS: dict[str, str] = {
     "damage_type": "Damage type",
     "damage_types": "Damage types",
     "dc": "DC",
+    "hp_max": "Hit point maximum",
+    "lowers_max": "Lowers the hit point maximum",
+    "on20": "Only on a 20",
     "dc_ability": "DC ability",
     "dex_cap": "Dexterity cap",
     "dice": "Dice",
@@ -350,6 +353,16 @@ HELP: dict[str, str] = {
     "Charges.reset": "Dawn = back on a long rest, rolling the regain dice.",
     "Charges.regain": "Dice of charges back at dawn; empty = all.",
     "WeaponData.versatile": "Damage with two hands.",
+    "Item.passive": "What it always does while worn or wielded, and attuned if it must be (Frost Brand: Resistance to Fire).",
+    "Item.choice": "The option its passive lets you pick (Armor of Resistance: the damage type).",
+    "Item.extra_damage": "A weapon's extra damage on a hit; a part without a type deals the weapon's type.",
+    "Item.effects": "What a hit with the weapon also does to the target.",
+    "Item.automation": "How much of it Frolls resolves: full, partial (the GM does the rest), manual (only the card), narrative.",
+    "Item.by_hand": "What the GM resolves by hand, shown with the item.",
+    "DamagePart.on20": "Only when the d20 of the attack roll shows a 20 (Sword of Sharpness).",
+    "EffectDef.hp_max": "Hit point maximum change, rolled when applied (Aid: 5, Heroes' Feast: 2d10); a rise adds current hit points too. Taken back when the effect ends.",
+    "SpellDef.lowers_max": "The damage a target takes on a failed save also lowers its hit point maximum, not below 1 (Harm).",
+    "Filter.items": "Only attacks made with these items (compendium keys: Flame Tongue's flames).",
 }
 
 # Allowed value -> label; "field:value" when a value means something else in that field.
@@ -401,6 +414,8 @@ VALUES: dict[str, str] = {
     "undying": "Stays at 1 HP (save)",
     "survive": "Stays at 1 HP once",
     "thorns": "Damages who hits the bearer",
+    "no_crit": "Criticals become hits",
+    "ability_set": "Ability score at least",
     # Attack tags
     "melee": "Melee",
     "ranged": "Ranged",

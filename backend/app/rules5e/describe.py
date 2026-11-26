@@ -126,6 +126,8 @@ def _only(f: Filter) -> list[Msg]:
         out.append(L("the other creature is: {list}", list=_list(f.creature_types)))
     if f.death:
         out.append(L("only death saves"))
+    if f.items:
+        out.append(L("only with this item"))
     return out
 
 
@@ -274,6 +276,12 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
             text = L("A creature that hits the bearer with {rolls} takes {amount} {type} damage", rolls=rolls, amount=amount, type=damage_name(m.types[0].lower()))
         else:
             text = L("A creature that hits the bearer with {rolls} takes {amount} damage", rolls=rolls, amount=amount)
+    elif k == "no_crit":
+        text = L("A critical hit against the bearer is a normal hit")
+    elif k == "ability_set":
+        text = L("{abilities} at least {n}", abilities=_list([_ability(a) for a in f.abilities]),
+                 n=m.value)  # fmt: skip
+        return text
     else:  # boost
         text = L("Can add {dice} to a failed {rolls}", dice=m.dice, rolls=rolls)
     extra = _only(f)
@@ -437,6 +445,9 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     if d.escape_dc:
         add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
               dc=d.escape_dc))  # fmt: skip
+    if d.hp_max:
+        add(L("Hit point maximum {formula} (current hit points too when it rises)",
+              formula=d.hp_max if d.hp_max.startswith("-") else f"+{d.hp_max}"))  # fmt: skip
     if d.emanation:
         em = d.emanation
         when = _list([_value("when", w) for w in em.when])
@@ -630,6 +641,8 @@ def spell(s: SpellDef) -> Lines:
         add(L("Ends every curse on each target"))
     if s.drain:
         add(L("The caster regains {n}% of the damage dealt", n=s.drain))
+    if s.lowers_max:
+        add(L("On a failed save the damage also lowers the target's hit point maximum (not below 1)"))
     out += _applies(s.effects, 0)
     if not (s.attack or s.save or s.damage or s.effects or s.cures or s.dispels or s.heal
             or s.by_hp):  # fmt: skip
@@ -804,6 +817,22 @@ def item(i: Item) -> Lines:
     ):
         if getattr(i, field):
             add(text)
+    for part in i.extra_damage:
+        dmg = (
+            L("{dice} {type} damage", dice=part.formula, type=damage_name(part.type.lower()))
+            if part.type
+            else L("{dice} damage", dice=part.formula)
+        )
+        if part.on20 and part.vs:
+            add(L("On a hit with a 20, {damage} against {types}", damage=dmg, types=_list(part.vs)))
+        elif part.on20:
+            add(L("On a hit with a 20, {damage}", damage=dmg))
+        elif part.vs:
+            add(L("On a hit, {damage} against {types}", damage=dmg, types=_list(part.vs)))
+        else:
+            add(L("On a hit, {damage}", damage=dmg))
+    if i.effects:
+        out += _applies(i.effects, 0)
     if i.requires_attunement:
         add(L("Requires attunement"))
     if i.charges:
@@ -811,6 +840,9 @@ def item(i: Item) -> Lines:
         add(L("{n} charges, back at {reset}", n=c.max, reset=_value("reset", c.reset)))
     if i.use:
         out += use(i.use)
+    if i.passive:
+        add(L("While worn or wielded:"))
+        out += effect(i.passive, 1)
     return out
 
 

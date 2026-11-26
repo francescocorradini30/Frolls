@@ -22,6 +22,7 @@ export const inventory: typeof en = {
   'inv.range': (p) => `gittata ${p.normal}/${p.long} ft`,
   'inv.dexCap': (p) => `+ ${p.dex} (max ${p.max})`,
   'inv.stealthDis': 'Svantaggio a Furtività',
+  'inv.choice': 'Scelta',
   'inv.coinTitle': 'Scrivi un numero, oppure +50 / -3',
   'inv.attunedCount': (p) => `In sintonia ${p.n}/3`,
   'inv.load': 'Trasportato / capacità',

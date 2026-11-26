@@ -24,6 +24,7 @@ from srd_characters import (  # noqa: E402
     parse_items,
     parse_species,
 )
+from srd_items import apply_audit  # noqa: E402
 from srd_spells import SPELL_AUDIT  # noqa: E402
 
 from app.rules5e.effects import PRESETS  # noqa: E402
@@ -1033,7 +1034,7 @@ def main() -> None:
         ],
         "feats": feats,
     }
-    items = parse_items(raw_items, load("magicitems"))
+    items = apply_audit(parse_items(raw_items, load("magicitems")))
     outputs = (
         ("monsters", monsters),
         ("spells", spells),

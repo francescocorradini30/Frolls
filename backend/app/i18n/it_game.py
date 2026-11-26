@@ -403,4 +403,6 @@ IT_GAME: dict[str, str] = {
     "{source}: dies at 0 hit points": "{source}: muore a 0 punti ferita",
     "{source}: {n} hit points or fewer": "{source}: {n} punti ferita o meno",
     "dies": "muore",
+    "not a critical hit: {source}": "non è un colpo critico: {source}",
+    "Hit point maximum of {name}": "Punti ferita massimi di {name}",
 }

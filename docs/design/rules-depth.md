@@ -646,6 +646,41 @@ Polymorph, Weird (5d10 on each failed repeat save). Chain Lightning 4 targets, M
 also 20d6 Bludgeoning, Mass Heal ends Blinded, Deafened, Poisoned (its 700 HP by hand).
 Still waiting for a maximum hit points block: Aid, Heroes' Feast's 2d10, Harm's reduction.
 
+Stage 11a (hit point maximum, item blocks, audit of weapons, armor and gear). **Hit point
+maximum**: `EffectDef.hp_max` (a formula with the effect's variables) is rolled per target by
+`_add_effect` into `Effect.hp_gained` (never below a maximum of 1); `_set_props` compares
+the effects' `hp_gained` before and after any props change: a monster's `bar1` moves at once,
+a player character's sheet through `_move_max` (`HitPoints.bonus`, added again by the
+rebuild of a built character). Only a rise that comes adds current hit points (`rise`), so
+removing Harm gives the maximum back without healing. Aid (+5 per slot level above 1, full),
+Heroes' Feast (2d10), Harm (`SpellDef.lowers_max` → `card["lowers_max"]` →
+`Capture.lowers_max`: in `_hurt`, damage on a failed save leaves an effect "Harm (max HP)"
+with a negative `hp_max`, without source so it stacks; full). **Items**: `Item.passive`
+(EffectDef while worn or wielded, attuned if needed; `choice` fills its `choose`),
+`Item.extra_damage` and `Item.effects` copied into the weapon's attack, `automation`,
+`by_hand`; `sheet.item_effects()` (in `passive_effects`, so `_modded` reads them) also turns
+`bonus_save` into a save bonus (it was stored but never applied) and worn armor's
+`stealth_dis` into Disadvantage on Stealth. `ability_set` (Gauntlets of Ogre Power) and a
+fixed `hp_max` on an item passive (Berserker Axe: 1 per level) are applied by the rebuild of
+a built character (`ability_floors`, `item_hp`). New blocks: modifier `no_crit` (Adamantine
+Armor, in `resolve.attack`), `ability_set`, `Filter.items` + `Roll.item` (the attack's item
+key: Flame Tongue's flames are an item `use` giving the wielder an effect with +2d6 Fire for
+that item only), `ac_bonus` with a filter counts only against a matching attack
+(`target_ac(..., roll)`: Arrow-Catching Shield +2 against ranged attacks),
+`DamagePart.on20` and `damage_parts(sheet, attack, vs, natural)` (parts against creature
+types and on a 20 now work for attacks too: Dragon Slayer, Holy Avenger, Sword of
+Sharpness). Item homebrew now refreshes the sheets' copies (`ITEM_RULES`). Audit:
+`scripts/srd_items.py` (`ITEM_AUDIT` by key, `ITEM_FAMILIES`/`ITEM_SUFFIXES` for the weapon
+families, `like` copies a base item's weapon or armor, `armor_patch` for Mithral, defaults:
+plain weapons and armor full, gear narrative), `apply_item_audit.py` (in place; also used
+by the importer; duplicate keys keep the entry with bases), report
+`docs/design/item-audit.md` (`item_audit.py`). Weapons 157: 110 full, 37 partial, 10 manual;
+armor and shields 48: 26/19/3 (full/partial/manual); ammunition 22: 17 manual, 5
+narrative; thrown flasks 5 partial (Acid, Alchemist's Fire, Holy Water, Net as item uses with
+a Dexterity save); gear, tools and plain focuses 133 (6 manual, 127 narrative). Client:
+badges ● ◐ ○ ¶ in the inventory and its search, «✋ By hand» and the passive's choice in the
+item details.
+
 ## Stages
 
 | # | Stage | Content |
@@ -661,30 +696,26 @@ Still waiting for a maximum hit points block: Aid, Heroes' Feast's 2d10, Harm's 
 | 8 | Zones ✅ (8a zones; 8b moving zones, inside, Spike Growth; 8c turn-long effects, Prone, designated creatures) | Persistent areas (Spirit Guardians, Moonbeam, Cloud of Daggers, Web…): enter / start of turn triggers, follow the caster, multiple targets in an area. |
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
-| 11 | Items and resources | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
+| 11 | Items and resources (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items; 11c wands, staffs, rods, consumables, rest rules) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 
-## Next: stage 11 (items and resources)
+## Next: stage 11b (wondrous items)
 
-Stage 11 = the 587 SRD items like the spells: each classified (full / partial / manual /
-narrative, with what is left by hand), data filled where blocks allow it, one check per
-automated item. Today an item has `charges`, `requires_attunement`/`attuned`, bonuses
-(`bonus_hit`, `bonus_dmg`, `bonus_ac`, `bonus_save`) and a few `use`. Proposed split:
+The 162 wondrous items (rings, cloaks, amulets, belts, boots…), classified like the
+weapons in 11a with the same blocks. Already possible as data: Cloak and Ring of Protection
+(bonuses), Ring of Resistance (choice), Periapt of Proof against Poison, Ring of Free Action
+(condition immunities), Stone of Good Luck, Mantle of Spell Resistance, Gauntlets of Ogre
+Power, Headband of Intellect, Amulet of Health, Belts of Giant Strength (`ability_set`),
+Cloak of Elvenkind, Boots of Elvenkind (Advantage on Stealth). Probably new blocks: Bracers of
+Defense (+2 AC only without armor and shield: a filter on what is worn), speed from items
+(Boots of Striding and Springing: a Speed floor), Periapt of Wound Closure (stable at 0 and
+doubled hit dice), Ring of Regeneration (hit points over time), items with uses that cast or
+give an effect (Boots of Speed, Cloak of Displacement, Ring of Evasion: reaction).
 
-- **11a: item audit and passive items.** `ItemDef.automation`/`by_hand` (badges in the
-  compendium and inventory, line on the card), audit data in `scripts/srd_items.py` applied
-  in place like the spells; an item's `passive` effects (modifiers while it is active:
-  worn, and attuned if it must be) read by `_modded` like a feature's passives: Cloak and
-  Ring of Protection, resistance rings and armor, Boots of Speed, Gauntlets of Ogre Power
-  (`ability_set`?), Amulet of Health.
-- **11b: charges and spells from items.** Wands and staffs cast their spells with charges
-  (DC and attack of the item or of the wielder), recharge at dawn (`1d6+1`…, destroyed on
-  a 1 when the last charge is spent), rings and necklaces with uses.
-- **11c: consumables and the rest.** Potions (resistance, giant strength, invisibility…),
-  scrolls (cast the spell once, a check above the reader's level), oils, ammunition +N;
-  rest recovery rules gathered in one place.
-
-Before 11: maybe the maximum hit points block (Aid, Heroes' Feast, Harm, Amulet of Health
-needs it too).
+Then 11c: wands, staffs and rods cast their spells with charges (DC and attack of the item
+or the wielder; recharge at dawn, destroyed on a 1 when the last charge is spent), potions
+(Resistance, Giant Strength, Invisibility, Speed…), Spell Scrolls (cast once; a check above
+the reader's level), oils, magic ammunition (+N on the shot), rest recovery rules in one
+place.
 
 Possible small follow-up: draw monster auras on the map (the client only sees token
 effects, not sheet passives).

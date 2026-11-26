@@ -191,6 +191,7 @@ def summary(kind: Kind, item: dict[str, Any]) -> dict[str, Any]:
             "rarity": item["rarity"],
             "attunement": item["requires_attunement"],
             "bases": item["bases"] if len(item.get("bases") or []) > 1 else None,
+            "automation": item.get("automation", ""),
         }
     if kind != "spell":
         return {"key": item["key"], "name": item["name"]}
