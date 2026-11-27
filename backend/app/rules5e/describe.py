@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from app import compendium
-from app.i18n import L, Msg, damage_name, join, skill_name, status_name
+from app.i18n import Feet, L, Msg, damage_name, join, skill_name, status_name
 from app.rules5e import editor_docs
 from app.rules5e.conditions import ConditionDef
 from app.rules5e.data import ABILITY_NAMES
@@ -101,9 +101,9 @@ def _only(f: Filter) -> list[Msg]:
     if f.needs:
         out.append(L("needs one of: {list}", list=_list([_value("needs", n) for n in f.needs])))
     if f.range == "near":
-        out.append(L("the other creature within 5 ft"))
+        out.append(L("the other creature within {near}", near=Feet(5)))
     elif f.range == "far":
-        out.append(L("the other creature beyond 5 ft"))
+        out.append(L("the other creature beyond {near}", near=Feet(5)))
     if f.other == "source":
         out.append(L("only toward whoever gave it"))
     elif f.other == "not_source":
@@ -220,9 +220,9 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
     elif k == "auto_crit":
         text = L("Hits against the bearer are critical hits")
     elif k == "speed_set":
-        text = L("Speed becomes {value} ft", value=m.value)
+        text = L("Speed becomes {value}", value=Feet(m.value))
     elif k == "speed_bonus":
-        text = L("{value} ft to Speed", value=value)
+        text = L("{sign}{value} to Speed", sign="+" if m.value >= 0 else "-", value=Feet(abs(m.value)))
     elif k == "speed_mult":
         text = L("Speed × {value} %", value=m.value)
     elif k == "cant":
@@ -287,7 +287,7 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
         return L("{abilities} {n}, up to 20", abilities=_list([_ability(a) for a in f.abilities]),
                  n=_signed(m.value))  # fmt: skip
     elif k == "speed_min":
-        return L("Speed at least {value} ft", value=m.value)
+        return L("Speed at least {value}", value=Feet(m.value))
     elif k == "d20_min":
         text = L("A d20 below {value} counts as {value} on {rolls}", value=m.value, rolls=rolls)
     else:  # boost
@@ -427,7 +427,7 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(
             L("Aura: also on allies within {name} ft", name="{" + d.aura.scale + "}")
             if d.aura.scale
-            else L("Aura: also on allies within {n} ft", n=d.aura.radius_ft)
+            else L("Aura: also on allies within {n}", n=Feet(d.aura.radius_ft))
         )
     if d.unless:
         add(L("Does nothing while the bearer is {conditions}", conditions=_conditions(d.unless)))
@@ -461,7 +461,7 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     if d.emanation:
         em = d.emanation
         when = _list([_value("when", w) for w in em.when])
-        add(L("Aura of {n} ft around the bearer; creatures are affected: {when}", n=em.size_ft,
+        add(L("Aura of {n} around the bearer; creatures are affected: {when}", n=Feet(em.size_ft),
               when=when))  # fmt: skip
         add(L("Affects: {who}", who=_value("affects", em.affects)), 1)
         if em.save:
@@ -504,7 +504,7 @@ def _range(feet: int | None) -> Msg:
         return L("Self")
     if feet == 5:
         return L("Touch")
-    return L("{n} ft", n=feet)
+    return Feet(feet)
 
 
 def spell(s: SpellDef) -> Lines:
@@ -525,9 +525,9 @@ def spell(s: SpellDef) -> Lines:
     if s.area:
         shape = _value("shape", s.area.shape)
         add(
-            L("Area: {shape} {size} ft long, {width} ft wide", shape=shape, size=s.area.size_ft, width=s.area.width_ft or 5)
+            L("Area: {shape} {size} long, {width} wide", shape=shape, size=Feet(s.area.size_ft), width=Feet(s.area.width_ft or 5))
             if s.area.shape == "line"
-            else L("Area: {shape} of {size} ft", shape=shape, size=s.area.size_ft)
+            else L("Area: {shape} of {size}", shape=shape, size=Feet(s.area.size_ft))
         )  # fmt: skip
     if s.concentration:
         add(L("Concentration"))
@@ -555,17 +555,17 @@ def spell(s: SpellDef) -> Lines:
             add(L("Only shown on the map"))
         add(L("Affects: {who}", who=_value("affects", z.affects)), 1)
         if "move" in z.when:
-            add(L("Damage for every {n} ft a creature moves in the area", n=z.every_ft), 1)
+            add(L("Damage for every {n} a creature moves in the area", n=Feet(z.every_ft)), 1)
         if z.follows:
             add(L("The area moves with the caster"), 1)
         if z.move_ft and not z.follows:
             cost = _value("move_cost", z.move_cost)
-            add(L("The caster can move it up to {n} ft ({cost})", n=z.move_ft, cost=cost), 1)
+            add(L("The caster can move it up to {n} ({cost})", n=Feet(z.move_ft), cost=cost), 1)
         if z.rams:
             add(L("It stops on the first creature it is moved into, which is affected"), 1)
         if z.drift_ft:
-            add(L("At the start of the caster's turns it moves {n} ft away from the caster",
-                  n=z.drift_ft), 1)  # fmt: skip
+            add(L("At the start of the caster's turns it moves {n} away from the caster",
+                  n=Feet(z.drift_ft)), 1)  # fmt: skip
         if z.once_per_turn and z.when:
             add(L("At most once per turn for each creature"), 1)
         if z.leave_ends:
@@ -810,7 +810,7 @@ def item(i: Item) -> Lines:
         if w.properties:
             add(L("Properties: {list}", list=_list([_value("properties", p) for p in w.properties])), 1)
         if w.range_normal:
-            add(L("Range {normal}/{long} ft", normal=w.range_normal, long=w.range_long or w.range_normal), 1)
+            add(L("Range {normal}/{long}", normal=Feet(w.range_normal), long=Feet(w.range_long or w.range_normal)), 1)
     if i.armor:
         a = i.armor
         if a.category == "shield":

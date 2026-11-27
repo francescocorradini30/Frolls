@@ -17,7 +17,7 @@ export const inventory = {
   'inv.giveTo': 'Give to',
   'inv.twoHanded': (p: { dice: string }) => `${p.dice} two-handed`,
   'inv.mastery': (p: { name: string }) => `mastery: ${p.name}`,
-  'inv.range': (p: { normal: number; long: number }) => `range ${p.normal}/${p.long} ft`,
+  'inv.range': (p: { normal: string; long: string }) => `range ${p.normal}/${p.long}`,
   'inv.dexCap': (p: { dex: string; max: number }) => `+ ${p.dex} (max ${p.max})`,
   'inv.stealthDis': 'Stealth disadvantage',
   'inv.choice': 'Choice',

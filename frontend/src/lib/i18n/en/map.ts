@@ -14,7 +14,7 @@ export const map = {
   'tracker.movement': 'Movement this turn',
   'tracker.empty': 'Select some tokens and press "Add selected".',
   'tracker.addSelected': 'Add selected',
-  'tracker.startTitle': 'Put the selected tokens (or every creature on this page) in the tracker and roll initiative',
+  'tracker.startTitle': 'Put every creature on this page in the tracker and roll initiative (with two or more tokens selected: only those)',
   'tracker.start': 'Start combat',
   'tracker.beginTitle': 'Roll the initiative still missing and start round 1',
   'tracker.begin': 'Begin round 1',

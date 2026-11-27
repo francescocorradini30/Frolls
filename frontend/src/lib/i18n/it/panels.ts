@@ -30,6 +30,7 @@ export const panels: typeof en = {
   'check.combat': 'Prova un combattimento',
   'check.combatHint': "Seleziona qualche token e premi Inizia combattimento nell'ordine dei turni (Ctrl+Z annulla le prove).",
   'check.sendPlayers': (p) => `Manda ai tuoi giocatori: ${p.url}`,
+  'check.copiedLink': (p) => `Link copiato: ${p.url}`,
   'check.title': 'Prepara il tavolo',
   'check.subtitle': 'Ogni passo si spunta da solo quando è fatto.',
   'check.hide': 'Nascondi la lista',

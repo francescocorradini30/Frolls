@@ -20,7 +20,7 @@ from app.game import permissions
 from app.game import protocol as p
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
-from app.i18n import L
+from app.i18n import Feet, L
 from app.models import MapObject, Player
 from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
@@ -511,8 +511,8 @@ class ZonesMixin(ServerBase):
                     name = t.props.get("name") or "Token"
                     if times > 1 or ("move" in zone.when and "enter" not in zone.when):
                         why = L(
-                            "{name} moves {n} ft in {zone}",
-                            name=name, n=times * zone.every_ft, zone=zone.name,
+                            "{name} moves {n} in {zone}",
+                            name=name, n=Feet(times * zone.every_ft), zone=zone.name,
                         )  # fmt: skip
                     elif t.id not in moves:
                         why = L("{zone} reaches {name}", zone=zone.name, name=name)
@@ -563,7 +563,7 @@ class ZonesMixin(ServerBase):
             # Half a cell of slack for where the cursor dropped it.
             if feet > zone.move_ft + 2.5:
                 raise GameError(
-                    "{zone} moves up to {n} ft", zone=zone.name, n=zone.move_ft
+                    "{zone} moves up to {n}", zone=zone.name, n=Feet(zone.move_ft)
                 )
         sheet = self._sheet_for_token(holder)
         if movable and zone.move_cost != "free" and sheet is not None:
@@ -606,7 +606,7 @@ class ZonesMixin(ServerBase):
                 continue
             to = zones5e.drifted(zone, self._box(caster), self._cell(caster))
             if to is not None:
-                why = L("{zone} drifts {n} ft", zone=zone.name, n=zone.drift_ft)
+                why = L("{zone} drifts {n}", zone=zone.name, n=Feet(zone.drift_ft))
                 await self._shift_zone(caster.id, effect.id, to[0], to[1], why)
 
     async def _shift_zone(

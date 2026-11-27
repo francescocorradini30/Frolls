@@ -99,15 +99,21 @@ class FlowMixin(ServerBase):
     async def on_combat_start(self, conn: Connection, msg: p.CombatStart) -> None:
         player = self._require_gm(conn)
         assert self.game is not None
-        if msg.token_ids:
-            tokens = [o for o in (self.objects.get(i) for i in msg.token_ids) if o]
+        # Two or more selected tokens: just those. Otherwise every creature on the page (a
+        # single selected token is usually just the last one clicked), with that token.
+        chosen = [o for o in (self.objects.get(i) for i in msg.token_ids) if o]
+        if len(chosen) > 1:
+            tokens = chosen
         else:
             page = conn.viewing or self.player_page(player)
             tokens = [
                 o
                 for o in self.objects.values()
-                if o.page_id == page and o.layer == "objects" and self._sheet_for_token(o)
+                if o.page_id == page
+                and o.layer == "objects"
+                and (self._sheet_for_token(o) or o.props.get("controlled_by"))
             ]
+            tokens += [o for o in chosen if o not in tokens]
         tokens = [o for o in tokens if o.kind == "token"]
         if not tokens:
             raise GameError("no creatures to put in the tracker: select some tokens")

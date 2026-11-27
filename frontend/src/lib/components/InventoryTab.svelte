@@ -2,6 +2,7 @@
   import { abilityShort, damageType, lookup, num, t } from '../i18n/index.svelte'
   import type { Character, Sheet, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { feetLabel } from '../canvas/rules'
   import { uid } from '../util/ids'
   import { minimd } from '../util/minimd'
 
@@ -196,7 +197,7 @@
     <div class="details">
       {#if item.weapon}<p class="muted">{item.weapon.damage} {damageType(item.weapon.damage_type)}{item.weapon.versatile ? ` (${t('inv.twoHanded', { dice: item.weapon.versatile })})` : ''}
         · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && t('inv.mastery', { name: item.weapon.mastery })].filter(Boolean).join(', ')}
-        {#if item.weapon.range_normal}· {t('inv.range', { normal: item.weapon.range_normal, long: item.weapon.range_long ?? item.weapon.range_normal })}{/if}</p>{/if}
+        {#if item.weapon.range_normal}· {t('inv.range', { normal: feetLabel(item.weapon.range_normal, store.measurement === 'metric'), long: feetLabel(item.weapon.range_long ?? item.weapon.range_normal, store.measurement === 'metric') })}{/if}</p>{/if}
       {#if item.armor}<p class="muted">{t('gm.ac')} {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
         {item.armor.dex_cap === null ? `+ ${abilityShort('dex')}` : item.armor.dex_cap ? t('inv.dexCap', { dex: abilityShort('dex'), max: item.armor.dex_cap }) : ''}
         {#if item.armor.str_req}· {abilityShort('str')} {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · {t('inv.stealthDis')}{/if}</p>{/if}

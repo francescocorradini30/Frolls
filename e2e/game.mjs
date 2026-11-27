@@ -923,7 +923,7 @@ await gm.waitForFunction((id) => !window.__store.character(id).sheet.features.so
 check('the GM takes it away', !(await granted6c()).source)
 await gm.evaluate(() => { window.__store.openCharacterId = null })
 await gm.evaluate(() => window.__store.editRules('condition', 'grappled'))
-check('conditions are in the rules editor', await rulesEd.getByLabel('What it does').getByText('Speed becomes 0 ft').waitFor({ timeout: 4000 }).then(() => true, () => false))
+check('conditions are in the rules editor, distances in the game units', await rulesEd.getByLabel('What it does').getByText('Speed becomes 0 m').waitFor({ timeout: 4000 }).then(() => true, () => false))
 await gm.keyboard.press('Escape')
 await rulesEd.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {})
 const plGrappled = () => pl.evaluate(() => window.__store.conditions.find((c) => c.key === 'grappled').modifiers.map((m) => m.kind).join(','))

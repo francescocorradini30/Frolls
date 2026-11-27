@@ -3,6 +3,7 @@
   import { untrack } from 'svelte'
   import type { AbilityKey, BuildChoice, BuildInput, Character } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { feetLabel } from '../canvas/rules'
   import Dialog from './ui/Dialog.svelte'
 
   /** Character creation (and rebuild): five steps, a live preview from the server. */
@@ -411,7 +412,7 @@
           <span title={preview.derived.ac_formula ?? ''}><small>{t('gm.ac')}</small>{s.ac}</span>
           <span><small>{t('gm.hp')}</small>{s.hp.max}</span>
           <span><small>{t('play.init')}</small>{signed(preview.derived.initiative)}</span>
-          <span><small>{t('gm.speedTitle')}</small>{s.speed} ft</span>
+          <span><small>{t('gm.speedTitle')}</small>{feetLabel(s.speed, store.measurement === 'metric')}</span>
         </div>
         <div class="abl">
           {#each ABILITIES as a (a)}<span><small>{abilityShort(a)}</small>{s.abilities[a]}<em>{signed(preview.derived.modifiers[a])}</em></span>{/each}

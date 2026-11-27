@@ -2,6 +2,7 @@
   import { abilityShort, sizeName, t } from '../i18n/index.svelte'
   import type { CompendiumKind, DefKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { feetLabel } from '../canvas/rules'
   import { ui } from '../state/ui.svelte'
 
   const CRS = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))]
@@ -64,7 +65,7 @@
       {#if entry.sheet}
         {@const s = entry.sheet}
         <p class="muted">{entry.size ? sizeName(entry.size) : ''} {entry.type} · {t('enc.cr', { cr: entry.cr ?? '' })}</p>
-        <div class="line">{t('gm.ac')} <b>{s.ac}</b> · {t('gm.hp')} <b>{s.hp.max}</b> · {t('gm.speedTitle')} <b>{s.speed} ft</b></div>
+        <div class="line">{t('gm.ac')} <b>{s.ac}</b> · {t('gm.hp')} <b>{s.hp.max}</b> · {t('gm.speedTitle')} <b>{feetLabel(s.speed, store.measurement === 'metric')}</b></div>
         <div class="scores">
           {#each Object.entries(s.abilities) as [k, v] (k)}<span><small>{abilityShort(k)}</small>{v} ({mod(v)})</span>{/each}
         </div>

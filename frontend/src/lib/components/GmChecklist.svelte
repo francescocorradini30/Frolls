@@ -3,6 +3,8 @@
   // "Get your table ready": steps that tick themselves from the game's state.
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
+  import { api, OPEN_GAME_ID, type GameEntry } from '../net/api'
+  import { copyText } from '../util/clipboard'
 
   const flags = $derived(store.settings.onboarding ?? {})
   const players = $derived(store.players.filter((p) => !p.is_gm))
@@ -32,13 +34,24 @@
     onEncounter()
   }
 
-  async function copyLink() {
+  /** The game's invite link (the open test table: its address). */
+  async function gameLink(): Promise<string> {
+    if (store.gameId === OPEN_GAME_ID) return location.href
     try {
-      await navigator.clipboard.writeText(location.origin)
-      copied = true
+      const game = (await api<GameEntry[]>('/api/games')).find((g) => g.id === store.gameId)
+      if (game?.invite_code) return `${location.origin}/join/${game.invite_code}`
     } catch {
-      store.toast(t('check.sendPlayers', { url: location.origin }))
+      /* not signed in as the owner: the game's address */
     }
+    return location.href
+  }
+
+  async function copyLink() {
+    const url = await gameLink()
+    if (await copyText(url)) {
+      copied = true
+      store.toast(t('check.copiedLink', { url }), 'success')
+    } else store.toast(t('check.sendPlayers', { url }))
   }
 </script>
 

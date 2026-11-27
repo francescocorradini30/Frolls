@@ -82,6 +82,8 @@ export const canvasColors = {
   /** Auras around creatures: one that harms (Fire Aura), one that helps allies. */
   auraHarm: palette.rose,
   auraHelp: palette.mint,
+  /** Badges of the effects on a token (Bless, Bardic Inspiration). */
+  effectBadge: palette.violet,
   /** Ring around the token whose turn it is. */
   turn: palette.butter,
   /** Target mode: range rings, valid / disadvantaged / out-of-range targets, picked ones. */

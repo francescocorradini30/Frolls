@@ -42,7 +42,7 @@ from app.game.serialize import (
     page_dict,
     player_dict,
 )
-from app.i18n import L, LocalizedError, join, tr
+from app.i18n import L, LocalizedError, join, measuring, tr
 from app.models import (
     DEFAULT_GAME_ID,
     Asset,
@@ -240,6 +240,12 @@ class ServerBase:
         assert self.game is not None
         return options.value(self.game.settings, key)
 
+    def _strict(self, key: str) -> bool:
+        """Whether a rule option ("players", "everyone" or "off") stops the player of the
+        current message: with "players" the GM may still break it (and gets a warning)."""
+        value = self.option(key)
+        return value == "everyone" or (value == "players" and not (self.actor and self.actor.is_gm))
+
     @property
     def measurement(self) -> units.Measurement:
         assert self.game is not None
@@ -306,19 +312,21 @@ class ServerBase:
             if isinstance(
                 msg, (p.ObjectPreview, p.Measure, p.Ping, p.CompendiumSearch, p.CompendiumGet)
             ):
-                with defs5e.using(self.defs):
+                with defs5e.using(self.defs), measuring(self.measurement):
                     await handler(conn, msg)
             else:
                 async with self.lock:
                     self.actor = conn.player
                     try:
-                        with defs5e.using(self.defs):
+                        with defs5e.using(self.defs), measuring(self.measurement):
                             await handler(conn, msg)
                             self._sync_auras()
                     finally:
                         self.actor = None
         except GameError as e:
-            conn.send({"type": "error", "rid": msg.rid, "detail": e.localized(conn.locale)})
+            with measuring(self.measurement):
+                detail = e.localized(conn.locale)
+            conn.send({"type": "error", "rid": msg.rid, "detail": detail})
         except Exception:
             # Never let one bad message kill the connection.
             log.exception("error handling %s", msg.type)

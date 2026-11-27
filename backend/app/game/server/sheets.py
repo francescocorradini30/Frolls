@@ -397,6 +397,11 @@ class SheetsMixin(ServerBase):
             )
         return health, defenses
 
+    def _npc_rested(self, obj: MapObject) -> dict[str, Any]:
+        """A monster token after a Long Rest: all its hit points, no temporary ones."""
+        maximum = self._health(obj)[0].max
+        return self._bars(maximum, maximum, 0) if maximum > 0 else {}
+
     @staticmethod
     def _bars(current: int, maximum: int, temp: int) -> dict[str, Any]:
         return {
@@ -784,6 +789,8 @@ class SheetsMixin(ServerBase):
                         or None,
                         # A monster's X/Day actions and spells come back.
                         "npc": {**o.props["npc"], "uses": {}} if o.props.get("npc") else None,
+                        # A monster's hit points are its token's: all of them back.
+                        **(self._npc_rested(o) if sheet.kind != "pc" else {}),
                     }
                     for o in self._tokens_of(character)
                 },

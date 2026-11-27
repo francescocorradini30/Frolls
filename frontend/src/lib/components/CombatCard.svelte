@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CardRow, ChatMessage, CombatCard, Roll } from '../net/protocol'
   import { store } from '../state/game.svelte'
+  import { feetLabel } from '../canvas/rules'
   import { ui } from '../state/ui.svelte'
   import { STATUSES, statusLabel } from '../util/statuses'
   import RollView from './RollView.svelte'
@@ -196,15 +197,15 @@
         {#each r.options.filter((o) => o.on !== 'damaged' && canUse(o.by)) as o (o.id)}
           {#if o.slots?.length}
             {#each o.slots as slot (slot)}
-              <button class="lr" title={o.on === 'hit_by' ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.castOnHitTitle', { name: o.name, slot })}
+              <button class="lr" title={o.no_stop ? t('card.critNoStop', { name: o.name }) : o.on === 'hit_by' ? t('card.reactCastTitle', { name: o.name, slot }) : t('card.castOnHitTitle', { name: o.name, slot })}
                 onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i, slot })}
-                >✦ {o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
+                >{o.no_stop ? '⚠' : '✦'} {o.slots.length > 1 ? t('card.castOnHit', { name: o.name, slot }) : o.name}</button
               >
             {/each}
           {:else}
-            <button class="lr" title={o.cost === 'reaction' ? t('card.reactTitle', { name: o.name }) : t('card.hitOptionTitle', { name: o.name })}
+            <button class="lr" title={o.no_stop ? t('card.critNoStop', { name: o.name }) : o.cost === 'reaction' ? t('card.reactTitle', { name: o.name }) : t('card.hitOptionTitle', { name: o.name })}
               onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
-              >✦ {o.name}</button
+              >{o.no_stop ? '⚠' : '✦'} {o.name}</button
             >
           {/if}
         {/each}
@@ -305,7 +306,7 @@
         {@const d20 = roll(r.d20)}
         {#if d20}
           <div class="label">
-            {card.check ? card.action : card.save ? t('card.save', { ability: abilityShort(card.save.ability) }) : t('card.attack')}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · ${t('card.dc', { dc: r.dc })}` : ''}{r.ac != null ? ` · ${t('card.ac', { ac: r.ac })}` : ''}{r.distance ? ` · ${r.distance} ft` : ''}
+            {card.check ? card.action : card.save ? t('card.save', { ability: abilityShort(card.save.ability) }) : t('card.attack')}{r.token_id ? ` · ${r.name}` : ''}{r.dc != null ? ` · ${t('card.dc', { dc: r.dc })}` : ''}{r.ac != null ? ` · ${t('card.ac', { ac: r.ac })}` : ''}{r.distance ? ` · ${feetLabel(r.distance, store.measurement === 'metric')}` : ''}
           </div>
           <RollView roll={d20} />
         {/if}

@@ -18,7 +18,7 @@ from app.game.server.base import (
     _turn_value,
 )
 from app.game.server.capture import captured
-from app.i18n import L, damage_name, join, status_name
+from app.i18n import Feet, L, damage_name, join, status_name
 from app.models import (
     Game,
     MapObject,
@@ -192,20 +192,9 @@ class CombatMixin(ServerBase):
             page = self.pages.get(obj.page_id) if obj else None
             if obj is None or page is None:
                 continue
-            stops = (via or {}).get(ch["id"], [])
-            points = [before.get("x", obj.x), before.get("y", obj.y)]
-            points += stops[: len(stops) // 2 * 2]
-            points += [after.get("x", obj.x), after.get("y", obj.y)]
-            # 5e grid: every square, diagonal or not, is 5 feet.
-            steps = range(0, len(points) - 2, 2)
-            cells = (
-                sum(
-                    max(abs(points[i + 2] - points[i]), abs(points[i + 3] - points[i + 1]))
-                    for i in steps
-                )
-                / page.grid_size
-            )
-            feet = round(cells * 2) / 2 * 5
+            start = (before.get("x", obj.x), before.get("y", obj.y))
+            end = (after.get("x", obj.x), after.get("y", obj.y))
+            feet = self._feet_along(start, end, (via or {}).get(ch["id"], []), page.grid_size)
             if feet <= 0:
                 continue
             entry = {**current, "moved": (current.get("moved") or 0) + feet}
@@ -213,6 +202,68 @@ class CombatMixin(ServerBase):
             new_order[active[ch["id"]]] = entry
             await self._save_turns("turn.move", f"{entry['name']} moved {feet:g} ft", new_order)
             return
+
+    @staticmethod
+    def _feet_along(
+        start: tuple[float, float], end: tuple[float, float], stops: list[float], grid: float
+    ) -> float:
+        """Feet from `start` to `end` through the waypoints `stops` (x, y, x, y…)."""
+        points = [*start, *stops[: len(stops) // 2 * 2], *end]
+        # 5e grid: every square, diagonal or not, is 5 feet.
+        cells = (
+            sum(
+                max(abs(points[i + 2] - points[i]), abs(points[i + 3] - points[i + 1]))
+                for i in range(0, len(points) - 2, 2)
+            )
+            / grid
+        )
+        return round(cells * 2) / 2 * 5
+
+    def _speed(self, obj: MapObject) -> int | None:
+        """A token's walking Speed after its conditions and effects (None: no sheet).
+        Mirror of GameStore.speedOf."""
+        sheet = self._sheet_for_token(obj)
+        if sheet is None:
+            return None
+        statuses = obj.props.get("statuses") or []
+        mods = cond5e.sourced(statuses, exhaustion=sheet.exhaustion)
+        mods += effects5e.sourced(self._modded(obj, sheet))
+        return mods5e.speed(sheet.speed, mods)
+
+    def _check_movement(
+        self, planned: list[tuple[MapObject, dict[str, Any]]], via: dict[str, list[float]] | None
+    ) -> None:
+        """Refuse moving the creature whose turn it is beyond its Speed (option
+        `movement_limit`), counting what it already moved and its Dashes."""
+        assert self.game is not None
+        order = self.game.turn_order
+        if not order or self.game.settings.get("round", 0) < 1:
+            return
+        if not self.option_or("track_movement", True) or not self._strict("movement_limit"):
+            return
+        active = {e.get("object_id"): e for e in order[: self._active_count(order)]}
+        for obj, values in planned:
+            entry = active.get(obj.id)
+            page = self.pages.get(obj.page_id)
+            if entry is None or page is None or "page_id" in values:
+                continue
+            if not ({"x", "y"} & values.keys()):
+                continue
+            speed = self._speed(obj)
+            if speed is None:
+                continue
+            end = (values.get("x", obj.x), values.get("y", obj.y))
+            stops = (via or {}).get(obj.id, [])
+            feet = self._feet_along((obj.x, obj.y), end, stops, page.grid_size)
+            used = entry.get("used") or {}
+            limit = speed * (1 + int(used.get("dash") or 0))
+            moved = float(entry.get("moved") or 0)
+            if feet > 0 and moved + feet > limit:
+                raise GameError(
+                    "{name} can't move that far: {left} of movement left",
+                    name=entry.get("name") or "",
+                    left=Feet(max(0, limit - moved)),
+                )
 
     # --- Effects, conditions, concentration -----------------------------------
 
@@ -672,7 +723,7 @@ class CombatMixin(ServerBase):
                 await self._end_concentration(self.objects[t.id], base.name)
             await self._check_concentration(self.objects[t.id])
         rows: list[list[Any]] = [[L("Targets"), names]]
-        if base.duration:
+        if base.duration and base.duration.strip().lower() != "instantaneous":
             rows.append([L("Duration"), base.duration])
         if base.concentration_of:
             rows.append([L("Concentration"), source.props.get("name") or "Token" if source else ""])

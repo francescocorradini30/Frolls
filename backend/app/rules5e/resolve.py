@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from app.i18n import L, status_name
+from app.i18n import Feet, L, Msg, status_name
 from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry
@@ -113,6 +113,25 @@ def target_ac(target: Combatant, cover: int, roll: mods5e.Roll | None = None) ->
     return effects5e.armor_class(target.sheet.ac, target.effects, bare, roll) + cover
 
 
+def out_of_reach(actor: Combatant, attack_: Attack, target: Combatant, cell: float) -> Msg | None:
+    """Why the target can't be hit at all from here: beyond a melee attack's reach or a
+    ranged attack's long range."""
+    distance = geometry.distance_ft(actor.box, target.box, cell)
+    if attack_.melee or (attack_.reach is not None and distance <= attack_.reach):
+        reach = attack_.reach or 5
+        if distance > reach:
+            return L(
+                "out of reach ({distance}, reach {reach})",
+                distance=Feet(distance),
+                reach=Feet(reach),
+            )
+        return None
+    long = attack_.range_long or attack_.range_normal or 0
+    if distance > long:
+        return L("beyond long range ({distance})", distance=Feet(distance))
+    return None
+
+
 def attack(
     actor: Combatant, attack_: Attack, target: Combatant, ctx: Context, roll_damage: bool = True
 ) -> AttackResult:
@@ -127,18 +146,10 @@ def attack(
     melee = attack_.melee
     if attack_.reach is not None and distance <= attack_.reach:
         melee = True
-    if melee:
-        reach = attack_.reach or 5
-        if distance > reach:
-            warnings.append(
-                L("out of reach ({distance} ft, reach {reach} ft)", distance=distance, reach=reach)
-            )
-    else:
-        normal = attack_.range_normal or 0
-        long = attack_.range_long or normal
-        if distance > long:
-            warnings.append(L("beyond long range ({distance} ft)", distance=distance))
-        elif distance > normal:
+    if far := out_of_reach(actor, attack_, target, ctx.cell):
+        warnings.append(far)
+    if not melee:
+        if not far and distance > (attack_.range_normal or 0):
             extra_dis.append(L("disadvantage: beyond normal range"))
         if ctx.threatened:
             extra_dis.append(L("disadvantage: a hostile creature is next to the attacker"))
@@ -260,7 +271,11 @@ def attack(
 
 def crit_reason(source: str) -> str:
     if source in cond5e.CONDITIONS:
-        return L("critical: the target is {condition}, within 5 ft", condition=status_name(source))
+        return L(
+            "critical: the target is {condition}, within {near}",
+            condition=status_name(source),
+            near=Feet(5),
+        )
     return L("critical: {source}", source=source)
 
 

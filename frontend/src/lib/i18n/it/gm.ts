@@ -43,6 +43,7 @@ export const gm: typeof en = {
   'card.castOnHit': (p) => `${p.name} ${p.slot}`,
   'card.reactTitle': (p) => `${p.name}: usalo con la tua reazione`,
   'card.reactCastTitle': (p) => `${p.name}: lancialo con la tua reazione e uno slot di livello ${p.slot}`,
+  'card.critNoStop': (p) => `${p.name}: colpo critico, non ferma questo attacco (la CA vale per i prossimi)`,
   'card.castOnHitTitle': (p) => `${p.name}: lancialo su questo colpo con uno slot di livello ${p.slot} (azione bonus)`,
   'card.lrTitle': 'Resistenza leggendaria: la creatura invece riesce',
   'card.lr': (p) => `Resisti (ne restano ${p.n})`,

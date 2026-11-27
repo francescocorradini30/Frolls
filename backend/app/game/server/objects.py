@@ -90,6 +90,13 @@ class ObjectsMixin(ServerBase):
                 planned.append((obj, values))
         if not planned:
             return
+        try:
+            self._check_movement(planned, msg.via)
+        except GameError:
+            # The mover (and whoever saw the drag) put the token back where it is.
+            for obj, _ in planned:
+                self._broadcast_objects(obj.page_id, [obj])
+            raise
 
         changes = [
             {

@@ -46,6 +46,20 @@ def _roll(formula: str) -> dict[str, Any]:
         raise GameError("invalid formula {formula}: {detail}", formula=formula, detail=e) from e
 
 
+# A second action, bonus action or reaction in one turn: (refused, warning on the card).
+_TWICE = {
+    "action": ("{name} already used the action this turn", "action already used this turn"),
+    "bonus_action": (
+        "{name} already used the bonus action this turn",
+        "bonus action already used this turn",
+    ),
+    "reaction": (
+        "{name} already used the reaction this turn",
+        "reaction already used this turn",
+    ),
+}
+
+
 class ActionsMixin(ServerBase):
     # --- Snapshots -------------------------------------------------------------
 
@@ -535,6 +549,13 @@ class ActionsMixin(ServerBase):
         inline: list[dict[str, Any]],
     ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
         """Attack rolls of (attack, target, cover) in order, applied: (rows, reasons, warnings)."""
+        if self._strict("reach_limit"):
+            for attack, target, _ in plan:
+                far = target and resolve.out_of_reach(
+                    self._combatant(actor), attack, self._combatant(target), self._cell(actor)
+                )
+                if far:
+                    raise GameError("{attack}: {why}", attack=attack.name, why=far)
         allies, threatened = self._allies_and_threats(actor)
 
         def roll(formula: str) -> dict[str, Any]:
@@ -689,6 +710,9 @@ class ActionsMixin(ServerBase):
         types = {str(d.get("type") or "").lower() for d in row.get("damage") or []}
         roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
         tsheet = self._sheet_for_token(target)
+        # A critical hit from the dice hits whatever the AC: more AC (Shield, Parry) can't
+        # stop it, the option says so.
+        rolled_crit = row.get("outcome") == "critical hit" and not row.get("auto_crit")
         if tsheet is not None and target.id != actor.id and self._can_react(target):
             for f in tsheet.features:
                 u = f.use
@@ -698,7 +722,9 @@ class ActionsMixin(ServerBase):
                     continue
                 if u.attack and not u.attack.matches(roll):
                     continue
-                out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost})
+                no_stop = rolled_crit and u.kind == "ac"
+                out.append({"id": f.id, "name": f.name, "by": target.id, "cost": u.cost,
+                            **({"no_stop": True} if no_stop else {})})  # fmt: skip
             # Spells cast when hit (Shield), with the slots left.
             for sp in tsheet.spells:
                 if sp.on != "hit_by" or not sp.prepared or self._cant(target, "cast"):
@@ -707,7 +733,8 @@ class ActionsMixin(ServerBase):
                 if slots:
                     out.append(
                         {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
-                         "slots": slots, "on": "hit_by"}
+                         "slots": slots, "on": "hit_by",
+                         **({"no_stop": True} if rolled_crit else {})}
                     )  # fmt: skip
         out += self._near_hit_options(actor, target)
         asheet = self._sheet_for_token(actor)
@@ -2496,7 +2523,7 @@ class ActionsMixin(ServerBase):
         if zone is not None and caster is not None:
             await self._place_zone(caster, zone, targets)
             card["notes"] = [*card.get("notes", []), L("{name} stays on the map", name=spell.name)]
-        if spell.duration:
+        if spell.duration and spell.duration.strip().lower() != "instantaneous":
             card["duration"] = (
                 L("{duration} (concentration)", duration=L(spell.duration))
                 if spell.concentration
@@ -3550,6 +3577,7 @@ class ActionsMixin(ServerBase):
         if entry is None:
             return
         used = dict(entry.get("used") or {})
+        before = dict(used)
         if cost == "action":
             if attack is not None:
                 # Every `extra_attack` attacks are one Attack action.
@@ -3567,6 +3595,14 @@ class ActionsMixin(ServerBase):
             if used.get(key):
                 used[f"{key}_extra"] = int(used.get(f"{key}_extra") or 0) + 1
             used[key] = True
+        key = "bonus_action" if cost == "bonus" else cost
+        extra = int(used.get(f"{key}_extra") or 0)
+        granted = int(used.get(f"granted_{key}") or 0)
+        if extra > int(before.get(f"{key}_extra") or 0) and extra > granted:
+            refused, warning = _TWICE.get(key, _TWICE["reaction"])
+            if self._strict("action_limit"):
+                raise GameError(refused, name=entry.get("name") or "")
+            self.capture.over.append(L(warning))
         entry["used"] = used
         await self._save_turns("turn.use", "", order)
 
@@ -3658,6 +3694,9 @@ class ActionsMixin(ServerBase):
         inline: list[dict[str, Any]],
         hidden: bool,
     ) -> None:
+        if self.capture.over:
+            card["warnings"] = [*card.get("warnings", []), *self.capture.over]
+            self.capture.over = []
         # Index of every roll in `inline`, for the rows that point at them.
         await self._post_chat(
             player, speaker, "", {"main": None, "inline": inline, "card": card}, gm_only=hidden

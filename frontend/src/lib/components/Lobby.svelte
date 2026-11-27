@@ -5,6 +5,7 @@
   import { api, currentUser, OPEN_GAME_ID, setDevToken, signOut, type GameEntry, type User } from '../net/api'
   import { ui } from '../state/ui.svelte'
   import { PLAYER_COLORS } from '../theme'
+  import { copyText } from '../util/clipboard'
 
   /** With an invite code the lobby offers to join that game. */
   let { invite = null }: { invite?: string | null } = $props()
@@ -90,7 +91,7 @@
 
   const copyInvite = (g: GameEntry) =>
     act(async () => {
-      await navigator.clipboard.writeText(inviteLink(g.invite_code!))
+      if (!(await copyText(inviteLink(g.invite_code!)))) throw new Error(inviteLink(g.invite_code!))
       notice = t('lobby.copied', { name: g.name })
     })
 

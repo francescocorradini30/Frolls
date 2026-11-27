@@ -28,6 +28,7 @@ export const panels = {
   'check.combat': 'Try a combat',
   'check.combatHint': 'Select a few tokens and press Start combat in the turn order (Ctrl+Z undoes what you try).',
   'check.sendPlayers': (p: { url: string }) => `Send your players: ${p.url}`,
+  'check.copiedLink': (p: { url: string }) => `Link copied: ${p.url}`,
   'check.title': 'Get your table ready',
   'check.subtitle': "Each step ticks itself when it's done.",
   'check.hide': 'Hide the checklist',

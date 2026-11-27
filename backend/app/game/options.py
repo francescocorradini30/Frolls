@@ -51,6 +51,13 @@ class Option:
         }
 
 
+# Who a rule stops: players (the GM may break it), everyone, no one (a warning only).
+STRICT = (
+    ("players", "Players only (not the GM)"),
+    ("everyone", "Everyone"),
+    ("off", "No one (only a warning)"),
+)
+
 SECTIONS = ("Automation", "Combat", "House rules", "Visibility", "Characters")
 
 CATALOG: tuple[Option, ...] = (
@@ -190,6 +197,36 @@ CATALOG: tuple[Option, ...] = (
         "Count the distance moved by the creature whose turn it is and show what is left of its "
         "speed.",
         True,
+    ),
+    Option(
+        "action_limit",
+        "Combat",
+        "Who is stopped from acting twice",
+        "In combat, a second action, bonus action or reaction in the same turn (beyond those a "
+        "feature grants, like Action Surge) is refused; otherwise the card shows a warning.",
+        "players",
+        "choice",
+        STRICT,
+    ),
+    Option(
+        "reach_limit",
+        "Combat",
+        "Who is stopped from attacking out of reach",
+        "A melee attack beyond its reach or a ranged attack beyond its long range is refused; "
+        "otherwise it is rolled with a warning.",
+        "players",
+        "choice",
+        STRICT,
+    ),
+    Option(
+        "movement_limit",
+        "Combat",
+        "Who is stopped from moving beyond Speed",
+        "In combat, the creature whose turn it is can't be moved farther than its Speed (doubled "
+        "by each Dash). Needs Track movement.",
+        "players",
+        "choice",
+        STRICT,
     ),
     Option(
         "skip_defeated",

@@ -285,7 +285,7 @@ def test_conditions_edited_for_the_game(client: TestClient) -> None:
         join(pl, "p1", "Aria")
         entry = get(gm, "condition", "grappled")
         assert entry["name"] == "Grappled" and "key" not in entry["data"]
-        assert {"t": "Speed becomes 0 ft", "d": 0} in entry["preview"]
+        assert {"t": "Speed becomes 0 m", "d": 0} in entry["preview"]
         data = entry["data"] | {"modifiers": [{"kind": "speed_bonus", "value": -10}]}
         save(gm, "condition", "grappled", "Grappled", data | {"name": "Held"})
         table = {c["key"]: c for c in recv(pl, "conditions")["conditions"]}

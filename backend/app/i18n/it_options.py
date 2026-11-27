@@ -116,4 +116,13 @@ IT_OPTIONS: dict[str, str] = {
     # encumbrance
     "Track carrying capacity": "Conta la capacità di carico",
     "Strength × 15 lb (×2 Large, ½ Tiny), 50 coins weigh 1 lb. The inventory shows the load, red when over capacity.": "Forza × 15 lb (×2 Grande, ½ Minuscola), 50 monete pesano 1 lb. L'inventario mostra il carico, in rosso quando supera la capacità.",
+    "Players only (not the GM)": "Solo i giocatori (non il GM)",
+    "Everyone": "Tutti",
+    "No one (only a warning)": "Nessuno (solo un avviso)",
+    "Who is stopped from acting twice": "Chi non può agire due volte",
+    "In combat, a second action, bonus action or reaction in the same turn (beyond those a feature grants, like Action Surge) is refused; otherwise the card shows a warning.": "In combattimento, una seconda azione, azione bonus o reazione nello stesso turno (oltre a quelle date da un privilegio, come Azione impetuosa) è rifiutata; altrimenti la carta mostra un avviso.",
+    "Who is stopped from attacking out of reach": "Chi non può attaccare fuori portata",
+    "A melee attack beyond its reach or a ranged attack beyond its long range is refused; otherwise it is rolled with a warning.": "Un attacco in mischia oltre la portata o a distanza oltre la gittata lunga è rifiutato; altrimenti si tira con un avviso.",
+    "Who is stopped from moving beyond Speed": "Chi non può muoversi oltre la Velocità",
+    "In combat, the creature whose turn it is can't be moved farther than its Speed (doubled by each Dash). Needs Track movement.": "In combattimento, la creatura di turno non può essere spostata oltre la sua Velocità (raddoppiata da ogni Scatto). Serve «Conta il movimento».",
 }

@@ -105,7 +105,7 @@ def test_attack_against_a_target_and_critical_damage(client: TestClient, dice: F
         )
         # 10 + 6 = 16 against AC 15, with advantage because the goblin is prone and adjacent.
         assert hit["_totals"] == [16] and hit["Target"] == "Goblin vs AC 15"
-        assert hit["Result"] == "Hit" and "advantage: target is prone, within 5 ft" in hit["Why"]
+        assert hit["Result"] == "Hit" and "advantage: target is prone, within 1.5 m" in hit["Why"]
         assert hit["Damage"] == "[Roll damage](!damage hero sword 0 me foe)"
 
         dice.face = 20

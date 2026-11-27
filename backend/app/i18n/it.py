@@ -207,7 +207,7 @@ IT: dict[str, str] = {
     "{zone} doesn't let you choose who it spares": "{zone} non permette di scegliere chi risparmiare",
     "this zone is not on the map": "questa zona non è sulla mappa",
     "{zone} can't be moved": "{zone} non si può spostare",
-    "{zone} moves up to {n} ft": "{zone} si sposta al massimo di {n} ft",
+    "{zone} moves up to {n}": "{zone} si sposta al massimo di {n}",
     "how many points of {name}?": "quanti punti di {name}?",
     "{name} needs its spell on the sheet": "{name} richiede il suo incantesimo nella scheda",
     "{name} is cast from a combat card, on a hit": (
@@ -247,4 +247,9 @@ IT: dict[str, str] = {
     "the readied spell was lost: concentration ended": "l'incantesimo preparato è perso: la concentrazione è finita",
     "this attack roll can't be made again": "questo tiro per colpire non si può ripetere",
     "nothing holds this creature": "niente trattiene questa creatura",
+    "{name} already used the action this turn": "{name} ha già usato l'azione in questo turno",
+    "{name} already used the bonus action this turn": "{name} ha già usato l'azione bonus in questo turno",
+    "{name} already used the reaction this turn": "{name} ha già usato la reazione in questo turno",
+    "{attack}: {why}": "{attack}: {why}",
+    "{name} can't move that far: {left} of movement left": "{name} non può muoversi così lontano: restano {left} di movimento",
 }

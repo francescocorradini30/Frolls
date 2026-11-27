@@ -280,7 +280,7 @@ def test_spike_growth_hurts_for_every_5_feet(client: TestClient, dice: FixedDice
         # Three cells within the spikes: 3 × 2d4 (8 each with the fixed dice).
         move(gm, "g", far() + CELL * 6, 35 + CELL * 3)
         card = next_card(gm)["roll"]["card"]
-        assert "moves 15 ft" in card["notes"][0] and gob_hp() == hp - 24
+        assert "moves 4.5 m" in card["notes"][0] and gob_hp() == hp - 24
         # Again, the same turn: Spike Growth isn't once per turn.
         move(gm, "g", far() + CELL * 6, 35 + CELL * 4)
         next_card(gm)

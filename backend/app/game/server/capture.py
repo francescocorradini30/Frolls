@@ -52,6 +52,8 @@ class Capture:
     # While a combat card is being built: lines that game cards (concentration, effects)
     # add to it instead of posting their own message.
     fold: list[str] | None = None
+    # Warnings for the card being built: an action used twice by the GM.
+    over: list[str] = field(default_factory=list)
     # Existing cards this action adds to (extra damage): their Undo includes it.
     card_ids: list[int] = field(default_factory=list)
     # Token whose action deals the damage (for "kill" triggers).
@@ -297,7 +299,7 @@ class CaptureMixin(ServerBase):
 
     async def _undo_action(self, step: dict[str, Any], frm: str, kind: str) -> int:
         """Apply an action step as a new event; returns its seq."""
-        verb = "undid" if kind == "undo" else "redid"
+        verb = {"undo": "undid", "revert": "reverted"}.get(kind, "redid")
         async with self._action(kind, f"{verb}: {step['summary']}"):
             conflicts = await self._merge_action(step["action"], frm)
         by = self.actor.name if self.actor else "the GM"

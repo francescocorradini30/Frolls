@@ -42,6 +42,7 @@ export const gm = {
   'card.castOnHitTitle': (p: { name: string; slot: number }) => `${p.name}: cast it on this hit with a level ${p.slot} slot (bonus action)`,
   'card.reactTitle': (p: { name: string }) => `${p.name}: use it with your reaction`,
   'card.reactCastTitle': (p: { name: string; slot: number }) => `${p.name}: cast it with your reaction and a level ${p.slot} slot`,
+  'card.critNoStop': (p: { name: string }) => `${p.name}: critical hit, it doesn't stop this attack (the AC lasts for the next ones)`,
   'card.lrTitle': 'Legendary Resistance: the creature succeeds instead',
   'card.lr': (p: { n: number }) => `Resist (${p.n} left)`,
   'card.apply': 'Apply',

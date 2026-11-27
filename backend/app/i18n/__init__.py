@@ -4,6 +4,9 @@ missing from a catalog stays in English."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from app.i18n.it import IT
@@ -56,8 +59,46 @@ def L(text: str, /, **params: Any) -> Msg:  # noqa: N802 - reads like a marker
     return Msg(text, **params)
 
 
+# The game's measurement while a message is handled: distances are written in its units.
+_measurement: ContextVar[str] = ContextVar("measurement", default="imperial")
+
+
+@contextmanager
+def measuring(measurement: str) -> Iterator[None]:
+    token = _measurement.set(measurement)
+    try:
+        yield
+    finally:
+        _measurement.reset(token)
+
+
+def _number(value: float, locale: str | None) -> str:
+    text = f"{round(value, 1):g}"
+    return text.replace(".", ",") if (locale or "").startswith("it") else text
+
+
+def distance(feet: float, locale: str | None) -> str:
+    """`feet` in the game's units: 5 ft = 1.5 m."""
+    if _measurement.get() == "metric":
+        return f"{_number(feet * 0.3, locale)} m"
+    return f"{_number(feet, locale)} ft"
+
+
+class Feet(Msg):
+    """A distance, written per reader in the game's units ("10 ft" or "3 m")."""
+
+    feet: float
+
+    def __new__(cls, feet: float) -> Feet:
+        msg = super().__new__(cls, "{n} ft", n=f"{feet:g}")
+        msg.feet = feet
+        return msg
+
+
 def freeze(value: Any) -> Any:
     """`value` with its `Msg` texts as JSON markers, ready to be saved."""
+    if isinstance(value, Feet):
+        return {"$ft": value.feet}
     if isinstance(value, Msg):
         if not value.params:
             return {"$t": value.text}
@@ -74,6 +115,8 @@ def localize(value: Any, locale: str | None) -> Any:
     if isinstance(value, Msg):
         value = freeze(value)
     if isinstance(value, dict):
+        if "$ft" in value:
+            return distance(value["$ft"], locale)
         if "$t" in value:
             params = {k: localize(v, locale) for k, v in (value.get("$p") or {}).items()}
             return tr(locale, value["$t"], **params)

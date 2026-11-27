@@ -1,5 +1,5 @@
 import { Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
-import type { Bar, MapObject, Page } from '../net/protocol'
+import type { Bar, Effect, MapObject, Page } from '../net/protocol'
 import { initials } from '../util/ids'
 import { BARS, canvasColors, DEFAULT_DRAW_COLOR, DEFAULT_TOKEN_COLOR } from '../theme'
 import { STATUS_ICON } from '../util/statuses'
@@ -15,6 +15,13 @@ const LABEL_STYLE = {
   fontFamily: 'Inter, system-ui, sans-serif',
   fontWeight: '600' as const,
   stroke: { color: canvasColors.outline, width: 3 },
+}
+
+const EFFECT_STYLE = {
+  fill: canvasColors.label,
+  fontSize: 9,
+  fontFamily: 'Inter, system-ui, sans-serif',
+  fontWeight: '700' as const,
 }
 
 /** Largest texture the GPU takes (set by the engine); bigger pictures are cut into tiles. */
@@ -384,6 +391,20 @@ export class ObjectView {
       icon.anchor.set(0.5)
       icon.position.set(w / 2 - 8 - (i % 4) * 15, -h / 2 + 8 + Math.floor(i / 4) * 15)
       this.hud.addChild(icon)
+    })
+
+    // Effects (Bless, Bardic Inspiration…) along the top-left edge: their initials.
+    const effects = ((o.props.effects ?? []) as Effect[]).filter((e) => !e.zone_immune)
+    effects.slice(0, 4).forEach((e, i) => {
+      const text = new Text({ text: initials(e.name), style: EFFECT_STYLE, resolution: TEXT_RESOLUTION })
+      text.anchor.set(0.5)
+      const x = -w / 2 + 10
+      const y = -h / 2 + 8 + i * 15
+      const pill = new Graphics()
+        .roundRect(x - text.width / 2 - 3, y - 7, text.width + 6, 14, 7)
+        .fill({ color: canvasColors.effectBadge, alpha: 0.9 })
+      text.position.set(x, y)
+      this.hud.addChild(pill, text)
     })
 
     // Name plate.

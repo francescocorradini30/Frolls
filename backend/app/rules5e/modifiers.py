@@ -14,7 +14,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.i18n import L, status_name
+from app.i18n import Feet, L, status_name
+
+NEAR = Feet(5)
 
 # Initiative is a Dexterity check: a filter on checks matches it too. "damage": the damage
 # of a spell without an attack roll (a save, an automatic hit); "heal": hit points restored.
@@ -350,12 +352,12 @@ def _reason(mode: str, name: str, style: str, roll: Roll, f: Filter | None = Non
         c = status_name(name)
         if f is not None and f.range == "near":
             if adv:
-                return L("advantage: target is {condition}, within 5 ft", condition=c)
-            return L("disadvantage: target is {condition}, within 5 ft", condition=c)
+                return L("advantage: target is {condition}, within {near}", condition=c, near=NEAR)
+            return L("disadvantage: target is {condition}, within {near}", condition=c, near=NEAR)
         if f is not None and f.range == "far":
             if adv:
-                return L("advantage: target is {condition}, beyond 5 ft", condition=c)
-            return L("disadvantage: target is {condition}, beyond 5 ft", condition=c)
+                return L("advantage: target is {condition}, beyond {near}", condition=c, near=NEAR)
+            return L("disadvantage: target is {condition}, beyond {near}", condition=c, near=NEAR)
         if adv:
             return L("advantage: target is {condition}", condition=c)
         return L("disadvantage: target is {condition}", condition=c)

@@ -16,7 +16,7 @@ export const map: typeof en = {
   'tracker.movement': 'Movimento in questo turno',
   'tracker.empty': 'Seleziona qualche token e premi "Aggiungi selezionati".',
   'tracker.addSelected': 'Aggiungi selezionati',
-  'tracker.startTitle': "Metti nel tracker i token selezionati (o tutte le creature della pagina) e tira l'iniziativa",
+  'tracker.startTitle': "Metti nel tracker tutte le creature della pagina e tira l'iniziativa (con due o più token selezionati: solo quelli)",
   'tracker.start': 'Inizia combattimento',
   'tracker.beginTitle': "Tira l'iniziativa che manca e inizia il round 1",
   'tracker.begin': 'Inizia il round 1',

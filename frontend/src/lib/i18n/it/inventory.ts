@@ -19,7 +19,7 @@ export const inventory: typeof en = {
   'inv.giveTo': 'Dai a',
   'inv.twoHanded': (p) => `${p.dice} a due mani`,
   'inv.mastery': (p) => `maestria: ${p.name}`,
-  'inv.range': (p) => `gittata ${p.normal}/${p.long} ft`,
+  'inv.range': (p) => `gittata ${p.normal}/${p.long}`,
   'inv.dexCap': (p) => `+ ${p.dex} (max ${p.max})`,
   'inv.stealthDis': 'Svantaggio a Furtività',
   'inv.choice': 'Scelta',
