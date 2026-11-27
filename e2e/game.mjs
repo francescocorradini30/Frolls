@@ -1946,6 +1946,29 @@ await pl.locator('.play .tabs').getByText('Inventory').click()
 await pl.keyboard.press('Escape')
 await gm.evaluate(() => window.__store.deleteObjects(['iv-h']))
 
+// 59d. Auras on the map (stage 12a): a monster with a Fire Aura trait gets a rose ring around
+// its token for both players; option show_auras "gm" hides it from the player.
+await gm.evaluate(() => {
+  window.__store.send({ type: 'char.create', id: 'au-fiend', character: { name: 'Ember', sheet: { kind: 'npc', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, hp: { current: 40, max: 40, temp: 0 },
+    features: [{ id: 'fa', name: 'Fire Aura', source: 'monster', text: '', passive: { name: 'Fire Aura', emanation: { when: ['source_turn_end'], size_ft: 10, damage: [['1d10', 'fire']] } } }] } } })
+})
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'au-fiend'), null, { timeout: 3000 }).catch(() => {})
+await gm.evaluate(() => {
+  const s = window.__store
+  s.createObjects([{ id: 'au-t', page_id: s.page.id, kind: 'token', layer: 'objects', x: 1295, y: 1925, width: 70, height: 70, rotation: 0, props: { name: 'Ember', represents: 'au-fiend' } }])
+})
+const auraDrawn = (page) => page.waitForFunction(() => window.__store.auras.some((a) => a.token_id === 'au-t' && a.name === 'Fire Aura' && a.kind === 'harm')
+  && window.__engine.zones.children.some((c) => c.label === `aura:au-t:${window.__store.auras[0].id}`), null, { timeout: 4000 }).then(() => true, () => false)
+check('a monster aura is drawn around its token for the GM', await auraDrawn(gm))
+check('…and for the player', await auraDrawn(pl))
+await gm.evaluate(() => window.__engine.centerOn(1295, 1925))
+await gm.screenshot({ path: `${OUT}/gm-aura.png` })
+await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { show_auras: 'gm' } }))
+check('show_auras "gm" hides it from the player', await pl.waitForFunction(() => window.__store.auras.length === 0, null, { timeout: 4000 }).then(() => true, () => false))
+await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { show_auras: 'all' } }))
+await gm.evaluate(() => window.__store.deleteObjects(['au-t']))
+check('the aura goes with its token', await gm.waitForFunction(() => !window.__store.auras.some((a) => a.token_id === 'au-t'), null, { timeout: 4000 }).then(() => true, () => false))
+
 // 60. Creation wizard: the player opens it from the journal, uses Quick build for a Fighter,
 // names the character and creates it; the token appears for everyone and Actions shows the weapons.
 await pl.getByRole('button', { name: 'Journal' }).click()

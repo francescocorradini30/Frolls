@@ -197,6 +197,7 @@ export class Engine {
         this.drawTargeting()
       }),
       s.on('flash', (f) => this.showFlash(f.shape, f.color)),
+      s.on('auras', () => this.drawZones()),
     )
     // A zone following its caster moves with the token, while it is dragged too.
     this.app.ticker.add(() => {
@@ -401,6 +402,24 @@ export class Engine {
         root.addChild(g, label)
         this.zones.addChild(root)
       }
+    }
+    // Auras: a ring around the creature, lighter than a zone (they are always there).
+    for (const a of this.store.auras) {
+      const v = this.views.get(a.token_id)
+      if (!v) continue
+      const { x, y } = v.root
+      this.zoneFollowers.push({ id: v.obj.id, x, y })
+      const box = { x, y, width: v.obj.width, height: v.obj.height }
+      const shape = place({ shape: 'emanation', size_ft: a.size_ft }, { x, y }, 0, box, page.grid_size)
+      const color = a.kind === 'harm' ? canvasColors.auraHarm : canvasColors.auraHelp
+      const g = traceArea(new Graphics(), shape).fill({ color, alpha: 0.07 }).stroke({ color, width: 1.5 / this.zoom, alpha: 0.6 })
+      const label = new Text({ text: a.name, style: { ...LABEL_STYLE, fontSize: 11 } })
+      label.anchor.set(0.5)
+      label.alpha = 0.65
+      label.position.set(shape.x, shape.y - shape.size + 10)
+      const root = new Container({ label: `aura:${a.token_id}:${a.id}` })
+      root.addChild(g, label)
+      this.zones.addChild(root)
     }
   }
 

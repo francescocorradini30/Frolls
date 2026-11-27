@@ -99,6 +99,16 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "show_auras",
+        "Visibility",
+        "Draw auras on the map",
+        "Auras of creatures (Fire Aura, Aura of Protection) as rings around their tokens, "
+        "while they work.",
+        "all",
+        "choice",
+        (("all", "For everyone"), ("gm", "For the GM only"), ("off", "Never")),
+    ),
+    Option(
         "show_adds_to_journal",
         "Visibility",
         "Showing a handout shares it",

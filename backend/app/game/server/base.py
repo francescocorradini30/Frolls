@@ -93,6 +93,8 @@ class Connection:
     viewing: str | None = None
     # Page where this connection is showing a live measurement to the others.
     measuring: str | None = None
+    # The auras last sent (page id + payload): sent again only when they change.
+    auras: str | None = None
     queue: asyncio.Queue[str] = field(default_factory=lambda: asyncio.Queue(SEND_QUEUE_SIZE))
     # Last committed event seq, stamped on every message.
     seq: Callable[[], int] = lambda: 0
@@ -312,6 +314,7 @@ class ServerBase:
                     try:
                         with defs5e.using(self.defs):
                             await handler(conn, msg)
+                            self._sync_auras()
                     finally:
                         self.actor = None
         except GameError as e:
@@ -357,6 +360,9 @@ class ServerBase:
         hp = self.npc_hp if self._is_monster(obj) else "full"
         data["props"] = permissions.visible_props(player, obj, hp)
         return data
+
+    def _sync_auras(self) -> None:
+        """Send each connection the auras on its page when they changed (ZonesMixin)."""
 
     def _viewers(self, page_id: str) -> list[Connection]:
         return [c for c in self.connections if c.player and c.viewing == page_id]

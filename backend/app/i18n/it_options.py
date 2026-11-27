@@ -29,6 +29,12 @@ IT_OPTIONS: dict[str, str] = {
     # encounter_reveal_starts_combat
     "Revealing an encounter starts combat": "Rivelare un incontro avvia il combattimento",
     "On: Reveal on a prepared encounter shows its monsters and puts them in the tracker with the player characters on the page, rolling initiative.": "Acceso: Rivela su un incontro preparato mostra i suoi mostri e li mette nel tracker con i personaggi dei giocatori presenti sulla pagina, tirando l'iniziativa.",
+    # show_auras
+    "Draw auras on the map": "Disegna le aure sulla mappa",
+    "Auras of creatures (Fire Aura, Aura of Protection) as rings around their tokens, while they work.": "Le aure delle creature (Aura di fuoco, Aura di protezione) come anelli attorno ai loro token, finché funzionano.",
+    "For everyone": "Per tutti",
+    "For the GM only": "Solo per il GM",
+    "Never": "Mai",
     # show_adds_to_journal
     "Showing a handout shares it": "Mostrare una dispensa la condivide",
     "On: a handout shown to players also appears in their journal, to read again later.": "Acceso: una dispensa mostrata ai giocatori compare anche nel loro journal, per rileggerla dopo.",

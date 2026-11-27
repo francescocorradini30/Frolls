@@ -739,6 +739,19 @@ Trident of Fish Command (Dominate Beast). Rod of Alertness lost its wrong +1 AC/
 (that is the planted aura). Report `docs/design/item-audit.md` regrouped (thrown flasks;
 potions, oils and scrolls; wands, staffs and rods).
 
+**Stage 12a (auras on the map, v0.14.1).** The map draws every working aura as a ring
+around its token: those that harm (a monster's `emanation`, Fire Aura, Stench) in rose and
+those that help allies (`Effect.aura`, Aura of Protection, Pass without Trace) in mint. The
+client never sees sheet passives, so the server sends them: `_sync_auras` (ZonesMixin, a
+no-op in `ServerBase`) runs after every locked message and sends each connection
+`{type: "auras", page_id, auras: [{id, token_id, name, size_ft, kind}]}` only when its list
+changed (`Connection.auras` = page id + payload), for the tokens it sees (`_can_see`: GM
+layer and fog). `_token_auras` = `_aura_zones` (harm) + `_auras_of` (help, the bearer's
+working auras, split out of `_auras`), none once dead. Option `show_auras` (Visibility):
+all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras`,
+`Engine.drawZones` draws them as emanations that follow the token while it is dragged
+(`canvasColors.auraHarm`/`auraHelp`).
+
 ## Stages
 
 | # | Stage | Content |
@@ -755,11 +768,11 @@ potions, oils and scrolls; wands, staffs and rods).
 | 9 | Monsters ✅ (9a riders and traits; 9b legendary actions; 9c spellcasting; 9d auras and turn traits) | Legendary actions, recharge, spellcasting monsters, resistances from stat blocks, auras. |
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
+| 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
 
 ## Next
 
-The rules depth plan (stages 0–11) is complete. Possible follow-ups, on the owner's go:
-draw monster auras on the map (the client only sees token effects, not sheet passives);
-the remaining "manual" items and spells as new blocks (summons, Retributive Strike, Spell
-Absorption, Wand of Wonder's table); then back to the MVP list in CLAUDE.md (go online,
-OAuth, real sessions) and the guided test.
+The rules depth plan (stages 0–11) is complete; stage 12a drew the auras on the map.
+Possible follow-ups, on the owner's go: the remaining "manual" items and spells as new
+blocks (summons, Retributive Strike, Spell Absorption, Wand of Wonder's table); then back
+to the MVP list in CLAUDE.md (go online, OAuth, real sessions) and the guided test.

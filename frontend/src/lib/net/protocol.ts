@@ -719,6 +719,16 @@ export interface EffectApply {
 }
 
 /** Mirror of Effect in backend/app/rules5e/effects.py; lives in a token's `props.effects`. */
+/** An aura drawn around a token (sent by the server, never saved): harm = a monster's aura
+ * (Fire Aura), help = one that works on allies (Aura of Protection). */
+export interface Aura {
+  id: string
+  token_id: string
+  name: string
+  size_ft: number
+  kind: 'harm' | 'help'
+}
+
 export interface Effect {
   id: string
   name: string
@@ -1651,6 +1661,8 @@ export type ServerMessage = { seq?: number } & (
   | { type: 'char.built'; rid?: string; character_id: string }
   | { type: 'homebrew.list'; entries: HomebrewEntry[] }
   | { type: 'conditions'; conditions: ConditionDef[] }
+  /** The auras on the page, sent again whenever they change. */
+  | { type: 'auras'; page_id: string; auras: Aura[] }
   | { type: 'homebrew.saved'; rid?: string; key: string }
   | { type: 'homebrew.removed'; rid?: string; key: string }
   | { type: 'defs.schemas'; rid?: string; schemas: Record<DefKind, JsonSchema> }

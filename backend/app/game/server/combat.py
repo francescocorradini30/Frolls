@@ -278,25 +278,34 @@ class CombatMixin(ServerBase):
         for o in self.objects.values():
             if o.id == obj.id or o.kind != "token" or o.page_id != obj.page_id:
                 continue
-            character = self.characters.get(o.props.get("represents") or "")
-            raw = (character.sheet or {}) if character else {}
-            passive = any((f.get("passive") or {}).get("aura") for f in raw.get("features") or [])
-            # Effects with an aura too (Pass without Trace).
-            worn = any(e.get("aura") for e in o.props.get("effects") or [])
-            if not passive and not worn:
+            mine = self._auras_of(o)
+            if not mine:
                 continue
             side = side or self.disposition(obj)
             if self.disposition(o) != side:
                 continue
-            sheet = self._sheet_for_token(o) if passive else None
-            conditions = set(cond5e.expand(o.props.get("statuses") or []))
             gap = geometry.distance_ft(self._box(o), self._box(obj), self._cell(obj))
-            mine = sheet5e.passive_effects(sheet, o.id) if sheet else []
-            mine += [e for e in self._effects(o) if e.aura] if worn else []
             for e in mine:
-                if e.aura and gap <= e.aura.radius_ft and not conditions & set(e.unless):
+                assert e.aura is not None
+                if gap <= e.aura.radius_ft:
                     out.append(e.model_copy(update={"id": f"aura-{o.id}-{e.id}"}))
         return out
+
+    def _auras_of(self, o: MapObject) -> list[effects5e.Effect]:
+        """The auras a creature gives its allies (Aura of Protection, Pass without Trace),
+        those that work now: not while a condition switches them off."""
+        character = self.characters.get(o.props.get("represents") or "")
+        raw = (character.sheet or {}) if character else {}
+        passive = any((f.get("passive") or {}).get("aura") for f in raw.get("features") or [])
+        # Effects with an aura too (Pass without Trace).
+        worn = any(e.get("aura") for e in o.props.get("effects") or [])
+        if not passive and not worn:
+            return []
+        sheet = self._sheet_for_token(o) if passive else None
+        conditions = set(cond5e.expand(o.props.get("statuses") or []))
+        mine = sheet5e.passive_effects(sheet, o.id) if sheet else []
+        mine += [e for e in self._effects(o) if e.aura] if worn else []
+        return [e for e in mine if e.aura and not conditions & set(e.unless)]
 
     def _roll_save(
         self,

@@ -1,4 +1,5 @@
 import type {
+  Aura,
   ConditionDef,
   Effect,
   Modifier,
@@ -189,6 +190,8 @@ export interface EngineEvents {
   /** Target mode started, changed or ended. */
   targeting: () => void
   flash: (f: Flash) => void
+  /** The auras on the page changed. */
+  auras: () => void
 }
 
 type Listeners = { [K in keyof EngineEvents]: Set<EngineEvents[K]> }
@@ -291,6 +294,8 @@ export class GameStore {
   rulesEditor = $state<{ kind: DefKind; key: string | null } | null>(null)
   /** The conditions as data (from the server). */
   conditions = $state<ConditionDef[]>([])
+  /** Auras on the current page (not reactive: drawn by the engine). */
+  auras: Aura[] = []
   /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
   wizardFor = $state<string | null>(null)
   catalog = $state<CompendiumCatalog | null>(null)
@@ -343,6 +348,7 @@ export class GameStore {
     reveal: new Set(),
     targeting: new Set(),
     flash: new Set(),
+    auras: new Set(),
   }
 
   get isGm(): boolean {
@@ -632,6 +638,7 @@ export class GameStore {
       case 'page.snapshot':
         this.page = msg.page
         this.objects.clear()
+        this.auras = []
         for (const o of msg.objects) this.objects.set(o.id, o)
         this.setSelection([])
         this.objectsVersion++
@@ -762,6 +769,10 @@ export class GameStore {
         break
       case 'homebrew.list':
         this.homebrew = msg.entries
+        break
+      case 'auras':
+        this.auras = msg.page_id === this.page?.id ? msg.auras : []
+        this.emit('auras')
         break
       case 'conditions':
         // The GM edited a condition: speeds and what creatures can do follow it.

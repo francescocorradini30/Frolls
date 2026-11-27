@@ -79,6 +79,9 @@ export const canvasColors = {
   barTrack: palette.ink950,
   tokenBorder: palette.cream,
   template: palette.periwinkle,
+  /** Auras around creatures: one that harms (Fire Aura), one that helps allies. */
+  auraHarm: palette.rose,
+  auraHelp: palette.mint,
   /** Ring around the token whose turn it is. */
   turn: palette.butter,
   /** Target mode: range rings, valid / disadvantaged / out-of-range targets, picked ones. */

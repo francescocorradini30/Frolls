@@ -12,6 +12,7 @@ token (`npc.zones`).
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -125,6 +126,47 @@ class ZonesMixin(ServerBase):
             aura=True,
             immune_key=key,
         )
+
+    def _token_auras(self, obj: MapObject) -> list[dict[str, Any]]:
+        """What the map draws around a creature: its auras that harm (Fire Aura) and those
+        that help its allies (Aura of Protection), while they work."""
+        out: list[dict[str, Any]] = []
+        for _, e in self._aura_zones(obj):
+            assert e.zone is not None
+            out.append(_aura(obj, e, e.zone.size_ft, "harm"))
+        if "dead" not in (obj.props.get("statuses") or []):
+            for e in self._auras_of(obj):
+                assert e.aura is not None
+                out.append(_aura(obj, e, e.aura.radius_ft, "help"))
+        return out
+
+    def _page_auras(self, page_id: str) -> list[tuple[MapObject, dict[str, Any]]]:
+        return [
+            (o, a)
+            for o in self._objects_on(page_id)
+            if o.kind == "token"
+            for a in self._token_auras(o)
+        ]
+
+    def _sync_auras(self) -> None:
+        """Send each connection the auras on its page, when they changed: drawn for the
+        tokens it sees, by everyone or by the GM only (option show_auras)."""
+        shown = self.option("show_auras")
+        pages: dict[str, list[tuple[MapObject, dict[str, Any]]]] = {}
+        for c in self.connections:
+            if c.player is None or c.viewing is None:
+                continue
+            page_id = c.viewing
+            if shown == "off" or (shown == "gm" and not c.player.is_gm):
+                auras: list[dict[str, Any]] = []
+            else:
+                if page_id not in pages:
+                    pages[page_id] = self._page_auras(page_id)
+                auras = [a for o, a in pages[page_id] if self._can_see(c.player, o)]
+            key = page_id + json.dumps(auras, sort_keys=True)
+            if key != c.auras:
+                c.auras = key
+                c.send({"type": "auras", "page_id": page_id, "auras": auras})
 
     def _zone_effect(self, holder: MapObject | None, effect_id: str) -> effects5e.Effect | None:
         """The effect of a token that holds a zone: one of its spells or one of its auras."""
@@ -620,3 +662,7 @@ class ZonesMixin(ServerBase):
 
 def _at(obj: MapObject, x: float, y: float) -> Box:
     return Box(x, y, obj.width, obj.height)
+
+
+def _aura(obj: MapObject, e: effects5e.Effect, size_ft: int, kind: str) -> dict[str, Any]:
+    return {"id": e.id, "token_id": obj.id, "name": e.name, "size_ft": size_ft, "kind": kind}
