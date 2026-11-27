@@ -103,11 +103,11 @@
       <div class="chips">
         {#each c.options as o (o.key)}
           <button class="chip" class:on={picked.includes(o.key)} class:shown={shown === o.key} title={o.hint}
-            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{o.name}</button>
+            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key as AbilityKey) : o.name}</button>
         {/each}
       </div>
     {/if}
-    {#if option && (c.kind !== 'asi_or_feat' || isFeat(picked))}
+    {#if option && !ABILITIES.includes(option.key as AbilityKey) && (c.kind !== 'asi_or_feat' || isFeat(picked))}
       {@const sub = c.id.endsWith(':subclass') ? catalogSubclass(option.key) : undefined}
       <div class="details" data-testid="choice-details">
         <b>{option.name}</b>{#if option.hint}<small class="muted"> · {option.hint}</small>{/if}

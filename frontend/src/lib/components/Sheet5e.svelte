@@ -26,6 +26,13 @@
   const sheet = $derived(character.sheet!)
   const d = $derived(character.derived)
   const editable = $derived(store.canEditCharacter(character))
+  /** A built sheet: level, scores, proficiencies, hit points, speed and slots follow from the build. */
+  const built = $derived(!!sheet.build?.classes?.length)
+  /** Fields computed from the build: only a Rebuild changes them. */
+  const fixed = $derived(!editable || built)
+  const fixedTitle = $derived(built ? t('s5.fromBuild') : '')
+  /** AC comes from the armor worn (or the build) when the server gives its formula. */
+  const acComputed = $derived(!!d?.ac_formula)
   const metric = $derived(store.measurement === 'metric')
   let editingAttack = $state<string | null>(null)
   let editingSpell = $state<string | null>(null)
@@ -152,11 +159,19 @@
 
   // Speed is stored in feet; in metric games it is shown and typed in metres (5 ft = 1.5 m).
   const speedShown = $derived(metric ? Math.round((sheet.speed / 5) * 1.5 * 10) / 10 : sheet.speed)
-  function setSpeed(value: string) {
+  function toFeet(value: string): number | null {
     const n = Number(value)
-    if (!Number.isFinite(n)) return
-    const feet = metric ? Math.round((n / 1.5) * 5 / 5) * 5 : Math.round(n)
-    patch((s) => (s.speed = Math.max(0, Math.min(500, feet))))
+    if (value.trim() === '' || !Number.isFinite(n)) return null
+    return Math.max(0, Math.min(500, metric ? Math.round(n / 1.5) * 5 : Math.round(n)))
+  }
+  /** Hand-made sheets keep the typed Speed; a built one keeps it as an override. */
+  function setSpeed(value: string) {
+    const feet = toFeet(value)
+    if (built) patch((s) => (s.overrides.speed = feet))
+    else if (feet !== null) patch((s) => (s.speed = feet))
+  }
+  function setAcOverride(value: string) {
+    patch((s) => (s.overrides.ac = value.trim() === '' ? null : int(value, 0, 40, 10)))
   }
 
   const list = (v: string) => v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 20)
@@ -185,14 +200,17 @@
     </span>
   </div>
 
+  {#if built && editable}<p class="muted note" data-testid="built-note">{t('s5.builtNote')}</p>{/if}
   <div class="identity">
     {#if sheet.kind === 'pc'}
-      <label>{t('s5.level')} <input type="number" min="1" max="20" value={sheet.level} disabled={!editable}
+      <label title={fixedTitle}>{t('s5.level')} <input type="number" min="1" max="20" value={sheet.level} disabled={fixed}
         onchange={(e) => patch((s) => (s.level = int(e.currentTarget.value, 1, 20, s.level)))} /></label>
-      <label class="grow">{t('cs.class')} <input value={sheet.classes} maxlength="120" disabled={!editable}
+      <label class="grow" title={fixedTitle}>{t('cs.class')} <input value={sheet.classes} maxlength="120" disabled={fixed}
         onchange={(e) => patch((s) => (s.classes = e.currentTarget.value))} /></label>
-      <label class="grow">{t('featSrc.species')} <input value={sheet.species} maxlength="120" disabled={!editable}
+      <label class="grow" title={fixedTitle}>{t('featSrc.species')} <input value={sheet.species} maxlength="120" disabled={fixed}
         onchange={(e) => patch((s) => (s.species = e.currentTarget.value))} /></label>
+      <label class="grow" title={fixedTitle}>{t('featSrc.background')} <input value={sheet.background} maxlength="120" disabled={fixed}
+        onchange={(e) => patch((s) => (s.background = e.currentTarget.value))} /></label>
     {:else}
       <label>{t('enc.crLabel')} <select value={sheet.cr} disabled={!editable} onchange={(e) => patch((s) => (s.cr = e.currentTarget.value))}>
         {#each CRS as cr (cr)}<option value={cr}>{cr}</option>{/each}</select></label>
@@ -209,13 +227,13 @@
     {#each ABILITIES as a (a.key)}
       <div class="ability">
         <span class="short" title={a.name}>{a.short}</span>
-        <input class="score" type="number" min="1" max="30" value={sheet.abilities[a.key]} disabled={!editable}
+        <input class="score" type="number" min="1" max="30" value={sheet.abilities[a.key]} disabled={fixed} title={fixedTitle}
           aria-label={t('s5.score', { ability: a.name })}
           onchange={(e) => patch((s) => (s.abilities[a.key] = int(e.currentTarget.value, 1, 30, s.abilities[a.key])))} />
         <button class="roll mod" title={t('rr.check', { ability: a.name })} onclick={() => roll('check', a.key)}>{signed(d?.modifiers[a.key])}</button>
         <div class="save">
-          <button class="dot" class:on={sheet.save_proficiencies.includes(a.key)} disabled={!editable}
-            title={t('s5.saveProfTitle')} aria-label={t('s5.saveProf', { ability: a.name })} onclick={() => toggleSave(a.key)}></button>
+          <button class="dot" class:on={sheet.save_proficiencies.includes(a.key)} disabled={fixed}
+            title={fixedTitle || t('s5.saveProfTitle')} aria-label={t('s5.saveProf', { ability: a.name })} onclick={() => toggleSave(a.key)}></button>
           <button class="roll" title={t('rr.save', { ability: a.name })} onclick={() => roll('save', a.key)}>{t('sb.save', { mod: signed(d?.saves[a.key]) })}</button>
         </div>
       </div>
@@ -223,17 +241,35 @@
   </div>
 
   <div class="combat">
-    <label class="box">{t('gm.ac')}<input type="number" min="0" max="40" value={sheet.ac} disabled={!editable}
-      onchange={(e) => patch((s) => (s.ac = int(e.currentTarget.value, 0, 40, s.ac)))} /></label>
+    {#if acComputed}
+      <label class="box" title={d?.ac_formula ?? ''}>{t('gm.ac')}<b class="big" data-testid="ac-value">{sheet.ac}</b>
+        <input class="override" type="number" min="0" max="40" value={sheet.overrides.ac ?? ''} placeholder={t('s5.auto')} disabled={!editable}
+          aria-label={t('s5.acOverride')} title={t('s5.acOverrideTitle')} onchange={(e) => setAcOverride(e.currentTarget.value)} /></label>
+    {:else}
+      <label class="box">{t('gm.ac')}<input type="number" min="0" max="40" value={sheet.ac} disabled={!editable}
+        onchange={(e) => patch((s) => (s.ac = int(e.currentTarget.value, 0, 40, s.ac)))} /></label>
+    {/if}
     <label class="box">{t('gm.hp')}<span class="hp">
       <input type="number" min="0" value={sheet.hp.current} disabled={!editable} aria-label={t('s5.currentHp')}
         onchange={(e) => patch((s) => (s.hp.current = int(e.currentTarget.value, 0, 9999, s.hp.current)))} />/<input
-        type="number" min="0" value={sheet.hp.max} disabled={!editable} aria-label={t('s5.maxHp')}
-        onchange={(e) => patch((s) => (s.hp.max = int(e.currentTarget.value, 0, 9999, s.hp.max)))} /></span></label>
+        type="number" min="0" value={sheet.hp.max} disabled={fixed} aria-label={t('s5.maxHp')} title={fixedTitle}
+        onchange={(e) => patch((s) => (s.hp.max = int(e.currentTarget.value, 0, 9999, s.hp.max)))} /></span>
+      {#if built}
+        <input class="override" type="number" min="-999" max="999" value={sheet.overrides.hp_max_bonus || ''} placeholder="±0" disabled={!editable}
+          aria-label={t('s5.hpBonus')} title={t('s5.hpBonusTitle')}
+          onchange={(e) => patch((s) => (s.overrides.hp_max_bonus = int(e.currentTarget.value || '0', -999, 999, 0)))} />
+      {/if}</label>
     <label class="box">{t('s5.temp')}<input type="number" min="0" value={sheet.hp.temp} disabled={!editable} aria-label={t('play.tempHp')}
       onchange={(e) => patch((s) => (s.hp.temp = int(e.currentTarget.value, 0, 9999, s.hp.temp)))} /></label>
-    <label class="box">{t('s5.speedUnit', { unit: metric ? 'm' : 'ft' })}<input type="number" min="0" step={metric ? 1.5 : 5} value={speedShown}
-      disabled={!editable} onchange={(e) => setSpeed(e.currentTarget.value)} /></label>
+    {#if built}
+      <label class="box">{t('s5.speedUnit', { unit: metric ? 'm' : 'ft' })}<b class="big">{speedShown}</b>
+        <input class="override" type="number" min="0" step={metric ? 1.5 : 5} disabled={!editable} placeholder={t('s5.auto')}
+          value={sheet.overrides.speed == null ? '' : metric ? Math.round((sheet.overrides.speed / 5) * 1.5 * 10) / 10 : sheet.overrides.speed}
+          aria-label={t('s5.speedOverride')} title={t('s5.speedOverrideTitle')} onchange={(e) => setSpeed(e.currentTarget.value)} /></label>
+    {:else}
+      <label class="box">{t('s5.speedUnit', { unit: metric ? 'm' : 'ft' })}<input type="number" min="0" step={metric ? 1.5 : 5} value={speedShown}
+        disabled={!editable} onchange={(e) => setSpeed(e.currentTarget.value)} /></label>
+    {/if}
     <div class="box">{t('tracker.init')}<button class="roll big" onclick={() => roll('initiative')}>{signed(d?.initiative)}</button></div>
     <div class="box">{t('s5.proficiency')}<b class="big">{signed(d?.proficiency)}</b></div>
     <div class="box">{t('play.passivePerc')}<b class="big">{d?.passive_perception ?? '—'}</b></div>
@@ -242,7 +278,7 @@
       {#each [0, 1, 2, 3, 4, 5, 6] as n (n)}<option value={n}>{n}</option>{/each}</select></label>
     {#if sheet.kind === 'pc'}
       <label class="box">{t('s5.hitDice')}<span class="hp">
-        <select value={sheet.hit_dice.die} disabled={!editable} aria-label={t('cs.hitDie')}
+        <select value={sheet.hit_dice.die} disabled={fixed} title={fixedTitle} aria-label={t('cs.hitDie')}
           onchange={(e) => patch((s) => (s.hit_dice.die = Number(e.currentTarget.value) as 6 | 8 | 10 | 12))}>
           {#each [6, 8, 10, 12] as die (die)}<option value={die}>d{die}</option>{/each}</select>
         <small>{(d?.hit_dice_total ?? 0) - sheet.hit_dice.spent}/{d?.hit_dice_total ?? 0}</small></span></label>
@@ -367,7 +403,7 @@
     {:else}
       <p class="muted">{t('s5.noAttacks')}</p>
     {/each}
-    {#if editable}<button class="btn small" onclick={addAttack}>+ Attack</button>{/if}
+    {#if editable}<button class="btn small" onclick={addAttack}>{t('s5.addAttack')}</button>{/if}
   </section>
   {/if}
 
@@ -375,7 +411,7 @@
     <h4>{t('s5.spellcasting')}</h4>
     <div class="casting">
       <label>{t('s5.ability')}
-        <select value={sheet.spellcasting.ability ?? ''} disabled={!editable} aria-label={t('s5.spellAbility')}
+        <select value={sheet.spellcasting.ability ?? ''} disabled={fixed} title={fixedTitle} aria-label={t('s5.spellAbility')}
           onchange={(e) => patch((s) => (s.spellcasting.ability = (e.currentTarget.value || null) as AbilityKey | null))}>
           <option value="">—</option>
           {#each ABILITIES as ab (ab.key)}<option value={ab.key}>{ab.name}</option>{/each}
@@ -389,7 +425,7 @@
         {@const slot = slotOf(level)}
         <div class="slot">
           <small>{level}</small>
-          <input type="number" min="0" max="9" value={slot.max} disabled={!editable} aria-label={t('s5.levelSlots', { level })}
+          <input type="number" min="0" max="9" value={slot.max} disabled={fixed} title={fixedTitle} aria-label={t('s5.levelSlots', { level })}
             onchange={(e) => setSlot(level, (sl) => (sl.max = int(e.currentTarget.value, 0, 9, sl.max)))} />
           <span class="pips">
             {#each Array.from({ length: slot.max }, (_, i) => i) as i (i)}
@@ -472,7 +508,7 @@
     {:else}
       <p class="muted">{t('s5.noSpells')}</p>
     {/each}
-    {#if editable}<button class="btn small" onclick={addSpell}>+ Spell</button>{/if}
+    {#if editable}<button class="btn small" onclick={addSpell}>{t('s5.addSpell')}</button>{/if}
   </section>
 
   <section>
@@ -506,8 +542,8 @@
       {#each SKILLS as [skill, ability] (skill)}
         {@const level = sheet.skills[skill] ?? 0}
         <div class="skill">
-          <button class="dot" class:on={level === 1} class:expert={level === 2} disabled={!editable}
-            title={level === 2 ? t('s5.expertise') : level === 1 ? t('s5.proficientTitle') : t('s5.notProficient')}
+          <button class="dot" class:on={level === 1} class:expert={level === 2} disabled={fixed}
+            title={fixedTitle || (level === 2 ? t('s5.expertise') : level === 1 ? t('s5.proficientTitle') : t('s5.notProficient'))}
             aria-label={t('s5.skillProf', { skill: skillName(skill) })} onclick={() => cycleSkill(skill)}></button>
           <button class="roll skill-roll" onclick={() => roll('skill', skill)}>
             <span>{skillName(skill)} <small>{abilityShort(ability)}</small></span><b>{signed(d?.skills[skill])}</b>
@@ -535,6 +571,15 @@
 </div>
 
 <style>
+  .note {
+    margin: 0 0 6px;
+    font-size: 0.78rem;
+  }
+  .override {
+    width: 64px;
+    margin-top: 2px;
+    font-size: 0.75rem;
+  }
   .sheet {
     display: flex;
     flex-direction: column;

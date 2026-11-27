@@ -785,6 +785,14 @@ def feature(d: FeatureDef) -> Lines:
     for x in d.extras:
         out.append({"t": L("Also: {name}", name=x.name), "d": 0})
         out += use(x.use, 1)
+    if d.ability_increase:
+        inc = d.ability_increase
+        if inc.abilities:
+            text = L("{abilities} +{n}, up to {max}", n=inc.amount, max=inc.max,
+                     abilities=_list([_ability(a) for a in inc.abilities]))
+        else:
+            text = L("One score of your choice +{n}, up to {max}", n=inc.amount, max=inc.max)
+        out.append({"t": text, "d": 0})
     if not out:
         out.append({"t": L("Only a text: nothing automatic"), "d": 0})
     return out

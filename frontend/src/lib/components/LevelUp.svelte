@@ -37,6 +37,7 @@
     return {
       classes, background: build.background, species: build.species, lineage: build.lineage,
       base_scores: build.base_scores, method: build.method, bg_increase: { ...build.bg_increase },
+      ability_bonus: { ...(build.ability_bonus ?? {}) }, ability_override: { ...(build.ability_override ?? {}) },
       choices: { ...build.choices, ...picks }, equipment: {}, size: null,
     }
   })

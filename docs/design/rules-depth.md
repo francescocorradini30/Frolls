@@ -769,9 +769,27 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
-| 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet, GM subclasses and backgrounds) | Bugs B01–B31 from the owner's tests (dev log backlog). |
+| 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses and backgrounds) | Bugs B01–B31 from the owner's tests (dev log backlog). |
 
 ## Next
+
+**Stage 13c done (v0.14.4)**: scores follow the rules in one place, `build.ability_parts(sheet)`
+(base, background, ASI up to 20, feats up to their `max`, items up to 20 or the score they
+set, then the customization: `Build.ability_bonus` added last up to 30, `Build.ability_override`
+replaces all); `_built` writes its totals and `char.build_preview` sends them as `abilities`.
+Feats raise scores as data: `FeatureDef.ability_increase` = `AbilityIncrease` (`amount`,
+`abilities` ([] = any), `max`), SRD values in `class_rules.FEAT_INCREASES` (Grappler Str/Dex
+to 20, the seven Epic Boons any to 30), editable per game like any feature; the score is a
+choice `<origin>:ability` (`_feat_origins` names the choice that gave the feat, `_feat_increases`),
+filled by `quick_build`. Bonus and override need the GM or `ability_scores` = "any". Client:
+wizard Abilities step modelled on the official calculator (method help, point-buy selects
+with cost and budget, array/roll values showing who holds them, ability boxes with total and
+modifier, summary table Base/Background/Improvements/Feats/Items/Other/Override); Sheet5e of a
+built PC locks the computed fields (level, scores, saves, skills, max HP, hit die, slots,
+spellcasting ability) and edits `overrides` instead (AC set by hand, Speed set by hand, max HP
+bonus); hand-made sheets get Background. **Next: stage 13d** (B08 subclasses with GM
+parameters, B09 backgrounds: SRD 5.2 has only 4, so GM homebrew backgrounds/species/feats in
+the wizard) on the owner's go.
 
 **Stage 13b done (v0.14.3)**: ASI choices are `build.asi_state` done/partial/wrong (partial =
 increases still to pick, `""` entries allowed; pending until done, no error), feat options

@@ -26,14 +26,14 @@
     return {
       classes: [{ key: 'srd-2024_fighter', subclass: '', level: Number(store.option('start_level')) || 1 }],
       background: '', species: '', lineage: '', base_scores: null, method: 'array', bg_increase: {},
-      choices: {}, equipment: { class: 'A', background: 'A' }, size: null,
+      ability_bonus: {}, ability_override: {}, choices: {}, equipment: { class: 'A', background: 'A' }, size: null,
     }
   }
   function loadDraft(): BuildInput | null {
     if (existing) return null
     try {
       const raw = localStorage.getItem(DRAFT_KEY)
-      return raw ? (JSON.parse(raw) as BuildInput) : null
+      return raw ? { ...fresh(), ...(JSON.parse(raw) as Partial<BuildInput>) } : null
     } catch {
       return null
     }
@@ -43,6 +43,7 @@
     rebuild
       ? { classes: rebuild.classes.map((c) => ({ ...c })), background: rebuild.background, species: rebuild.species,
           lineage: rebuild.lineage, base_scores: rebuild.base_scores, method: rebuild.method, bg_increase: { ...rebuild.bg_increase },
+          ability_bonus: { ...(rebuild.ability_bonus ?? {}) }, ability_override: { ...(rebuild.ability_override ?? {}) },
           choices: JSON.parse(JSON.stringify(rebuild.choices)) as Record<string, string[]>, equipment: {}, size: null }
       : (loadDraft() ?? fresh()),
   )
@@ -64,6 +65,11 @@
     return m
   })
   const points = $derived(draft.base_scores ? ABILITIES.reduce((n, a) => n + (COST[draft.base_scores![a]] ?? 99), 0) : 0)
+  /** Bonus and override scores: the GM's, or everyone's when typed scores are allowed. */
+  const canCustomize = $derived(store.isGm || store.option<string>('ability_scores') === 'any')
+  const parts = $derived(preview?.abilities ?? null)
+  const pool = $derived(draft.method === 'roll' ? (store.rolledScores ?? []) : ARRAY)
+  const modOf = (score: number) => Math.floor((score - 10) / 2)
   const stepChoices = $derived((preview?.choices ?? []).filter((c) => c.id !== 'species:lineage'))
   const pendingCount = $derived(preview?.pending.length ?? 0)
   /** The step where each pending choice is made. */
@@ -123,6 +129,8 @@
         base_scores: p.build.base_scores,
         method: p.build.method,
         bg_increase: { ...p.build.bg_increase },
+        ability_bonus: { ...(p.build.ability_bonus ?? {}) },
+        ability_override: { ...(p.build.ability_override ?? {}) },
         choices: JSON.parse(JSON.stringify(p.build.choices)) as Record<string, string[]>,
       }
       step = 4
@@ -171,6 +179,24 @@
     if (other) scores[other] = scores[a]
     scores[a] = value
     draft.base_scores = scores
+  }
+
+  /** Point buy: a score is offered when the points left pay for it. */
+  const affordable = (a: AbilityKey, v: number) => points - (COST[draft.base_scores?.[a] ?? 8] ?? 0) + COST[v] <= 27
+  /** Array / roll: the other ability that holds a value now ('' = free). */
+  function holder(a: AbilityKey, v: number): string {
+    const other = ABILITIES.find((x) => x !== a && draft.base_scores?.[x] === v)
+    return other ? abilityShort(other) : ''
+  }
+
+  function setCustom(field: 'ability_bonus' | 'ability_override', a: AbilityKey, raw: string) {
+    const next = { ...draft[field] }
+    const n = Math.round(Number(raw))
+    const lo = field === 'ability_bonus' ? -10 : 1
+    const hi = field === 'ability_bonus' ? 10 : 30
+    if (raw.trim() === '' || !Number.isFinite(n) || (field === 'ability_bonus' && n === 0)) delete next[a]
+    else next[a] = Math.max(lo, Math.min(hi, n))
+    draft[field] = next
   }
 
   function pick(c: BuildChoice, keys: string[]) {
@@ -333,40 +359,92 @@
               {m === 'array' ? t('wiz.array') : m === 'buy' ? t('wiz.buy') : m === 'roll' ? t('wiz.roll') : t('wiz.manual')}</button>
           {/each}
         </div>
-        {#if draft.method === 'roll'}
-          <div class="row">
+        <p class="muted hint">{draft.method === 'array' ? t('wiz.arrayHelp') : draft.method === 'buy' ? t('wiz.buyHelp') : draft.method === 'roll' ? t('wiz.rollHelp') : t('wiz.manualHelp')}</p>
+        <div class="row">
+          {#if draft.method === 'roll'}
             <button class="btn small" onclick={() => store.send({ type: 'char.roll_abilities' })}>🎲 {t('wiz.rollChat')}</button>
             {#if store.rolledScores}<span>{t('wiz.rolled')} <b>{store.rolledScores.join(', ')}</b></span>{/if}
-          </div>
-        {/if}
-        {#if draft.method === 'buy'}<p class="muted">{t('wiz.pointsLeft')} <b class:warn={points > 27}>{27 - points}</b> {t('wiz.pointsOf')}</p>{/if}
-        <div class="row"><button class="btn small" onclick={autoAssign} disabled={draft.method === 'buy' || draft.method === 'manual'}>{t('wiz.auto')}</button></div>
-        <div class="scores">
+          {/if}
+          {#if draft.method === 'buy'}
+            <span class="budget" class:over={points > 27} data-testid="points-left">{t('wiz.pointsLeft')} <b>{27 - points}</b> / 27</span>
+          {/if}
+          {#if draft.method === 'array' || draft.method === 'roll'}
+            <button class="btn small" onclick={autoAssign}>{t('wiz.auto')}</button>
+          {/if}
+        </div>
+        <div class="agrid">
           {#each ABILITIES as a (a)}
             {@const base = draft.base_scores?.[a]}
-            {@const inc = draft.bg_increase[a] ?? 0}
-            <div class="score">
+            {@const part = parts?.[a]}
+            <div class="abox" data-ability={a}>
               <span class="ab">{NAMES[a]}</span>
               {#if draft.method === 'array' || draft.method === 'roll'}
                 <select value={base ?? ''} aria-label={t('s5.score', { ability: NAMES[a] })} onchange={(e) => assignValue(a, Number(e.currentTarget.value))}>
                   <option value="" disabled>—</option>
-                  {#each (draft.method === 'roll' ? (store.rolledScores ?? []) : ARRAY) as v, i (i)}<option value={v}>{v}</option>{/each}
+                  {#each pool as v, i (i)}{@const who = holder(a, v)}<option value={v}>{who ? t('wiz.usedBy', { n: v, ability: who }) : v}</option>{/each}
                 </select>
               {:else if draft.method === 'buy'}
-                <span class="stepper">
-                  <button class="mini" aria-label={t('wiz.lower', { ability: NAMES[a] })} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.max(8, (base ?? 8) - 1))}>−</button>
-                  <b>{base ?? 8}</b>
-                  <button class="mini" aria-label={t('wiz.raise', { ability: NAMES[a] })} onclick={() => draft.base_scores && (draft.base_scores[a] = Math.min(15, (base ?? 8) + 1))}>+</button>
-                </span>
+                <select value={base ?? 8} aria-label={t('s5.score', { ability: NAMES[a] })}
+                  onchange={(e) => draft.base_scores && (draft.base_scores[a] = Number(e.currentTarget.value))}>
+                  {#each [8, 9, 10, 11, 12, 13, 14, 15] as v (v)}
+                    <option value={v} disabled={!affordable(a, v)}>{t('wiz.costPts', { n: v, cost: COST[v] })}</option>
+                  {/each}
+                </select>
               {:else}
                 <input type="number" min="1" max="20" value={base ?? 10} aria-label={t('s5.score', { ability: NAMES[a] })}
                   onchange={(e) => draft.base_scores && (draft.base_scores[a] = Math.max(1, Math.min(20, Math.round(Number(e.currentTarget.value)) || 10)))} />
               {/if}
-              <span class="muted">{inc ? `+${inc}` : ''}</span>
-              <b class="total">{base != null ? Math.min(20, base + inc) : '—'}</b>
+              <b class="total" title={t('wiz.colTotal')}>{part?.total ?? '—'}</b>
+              <span class="mod">{part ? signed(modOf(part.total)) : ''}</span>
             </div>
           {/each}
         </div>
+
+        <h4>{t('wiz.summary')}</h4>
+        <div class="sumwrap">
+          <table class="sum" data-testid="ability-summary">
+            <thead>
+              <tr>
+                <th></th><th>{t('wiz.colTotal')}</th><th>{t('wiz.colMod')}</th><th>{t('wiz.colBase')}</th>
+                <th>{t('wiz.colBackground')}</th><th>{t('wiz.colAsi')}</th><th>{t('wiz.colFeats')}</th><th>{t('wiz.colItems')}</th>
+                <th title={t('wiz.otherHelp')}>{t('wiz.colOther')}</th><th title={t('wiz.overrideHelp')}>{t('wiz.colOverride')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each ABILITIES as a (a)}
+                {@const part = parts?.[a]}
+                <tr>
+                  <th>{NAMES[a]}</th>
+                  <td class="strong">{part?.total ?? '—'}</td>
+                  <td>{part ? signed(modOf(part.total)) : '—'}</td>
+                  <td>{part?.base ?? '—'}</td>
+                  <td>{part?.background ? `+${part.background}` : ''}</td>
+                  <td>{part?.asi ? `+${part.asi}` : ''}</td>
+                  <td>{part?.feats ? `+${part.feats}` : ''}</td>
+                  <td>{part?.set ? `= ${part.set}` : part?.items ? `+${part.items}` : ''}</td>
+                  <td>
+                    {#if canCustomize}
+                      <input class="tiny" type="number" min="-10" max="10" value={draft.ability_bonus[a] ?? ''} placeholder="0"
+                        aria-label={t('wiz.otherOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_bonus', a, e.currentTarget.value)} />
+                    {:else}{part?.misc ? signed(part.misc) : ''}{/if}
+                  </td>
+                  <td>
+                    {#if canCustomize}
+                      <input class="tiny" type="number" min="1" max="30" value={draft.ability_override[a] ?? ''} placeholder="—"
+                        aria-label={t('wiz.overrideOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_override', a, e.currentTarget.value)} />
+                    {:else}{part?.override ?? ''}{/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted hint">{t('wiz.capHint')}</p>
+        {#if !draft.background}
+          <p class="muted hint">{t('wiz.bgHint')} <button class="link" onclick={() => (step = 1)}>{t('wiz.stepOrigin')}</button></p>
+        {:else if !Object.keys(draft.bg_increase).length}
+          <p class="warn hint">{t('wiz.bgIncreaseHint')} <button class="link" onclick={() => (step = 1)}>{t('wiz.stepOrigin')}</button></p>
+        {/if}
 
       {:else if step === 3}
         <BuildChoices choices={stepChoices} picks={draft.choices} {subclassOf} errors={preview?.errors ?? []} onpick={pick} onsuggest={suggest} />
@@ -548,31 +626,91 @@
     color: var(--text);
     border-bottom-color: var(--accent);
   }
-  .scores {
-    display: grid;
-    gap: 4px;
+  .hint {
+    margin: 0;
+    font-size: 0.8rem;
   }
-  .score {
+  .budget {
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+  }
+  .budget.over {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .agrid {
     display: grid;
-    grid-template-columns: 120px 110px 30px 40px;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 6px;
+  }
+  .abox {
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+    padding: 8px 6px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+  }
+  .abox .ab {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  .abox select,
+  .abox input {
+    width: 100%;
   }
   .total {
-    font-size: 1.1rem;
+    font-size: 1.4rem;
+    line-height: 1;
   }
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .mod {
+    font-size: 0.8rem;
+    color: var(--accent-3);
   }
-  .mini {
-    border: 1px solid var(--border);
+  .sumwrap {
+    overflow-x: auto;
+  }
+  .sum {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .sum th,
+  .sum td {
+    padding: 3px 6px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .sum tbody th {
+    text-align: left;
+    font-weight: 600;
+  }
+  .sum thead th {
+    font-weight: 400;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+  .sum .strong {
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+  .tiny {
+    width: 52px;
+  }
+  .link {
+    border: none;
     background: none;
-    color: var(--text);
-    border-radius: 6px;
-    width: 24px;
+    color: var(--accent);
     cursor: pointer;
+    padding: 0;
+    font: inherit;
+    text-decoration: underline;
   }
   .dot {
     width: 7px;

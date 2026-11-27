@@ -114,12 +114,51 @@ def test_asi_partial_picks_stay_pending_without_errors() -> None:
     assert "asi:fighter:4" in {p["id"] for p in b.pending(build)}
     build.choices["asi:fighter:4"] = ["str", "str"]
     assert "asi:fighter:4" not in {p["id"] for p in b.pending(build)}
-    assert b.apply_build(Sheet(), build).abilities.str == min(20, b._abilities(build)["str"])
+    sheet = b.apply_build(Sheet(), build)
+    assert sheet.abilities.str == b.ability_parts(sheet)["str"]["total"]
     build.choices["asi:fighter:4"] = ["srd-2024_alert"]
     assert b.validate(build) == [] and b.pending(build) == []
     assert any(f.ref == "srd-2024_alert" for f in b.apply_build(Sheet(), build).features)
     build.choices["asi:fighter:4"] = ["srd-2024_boon-of-fate"]
     assert {e["choice_id"] for e in b.validate(build)} == {"asi:fighter:4"}
+
+
+def test_feat_ability_increases_are_choices_and_count() -> None:
+    """B05: Grappler raises Strength or Dexterity (up to 20), an Epic Boon any score up to
+    30; the score is a choice of the feat."""
+    build = b.quick_build("fighter", 4)
+    build.choices["asi:fighter:4"] = ["srd-2024_grappler"]
+    ids = {p["id"] for p in b.pending(build)}
+    assert "asi:fighter:4:ability" in ids
+    choice = {c.id: c for c in b.choices(build)}["asi:fighter:4:ability"]
+    assert [o["key"] for o in choice.options] == ["str", "dex"]
+    before = b.apply_build(Sheet(), build).abilities.dex
+    build.choices["asi:fighter:4:ability"] = ["dex"]
+    assert b.pending(build) == [] and b.validate(build) == []
+    sheet = b.apply_build(Sheet(), build)
+    assert sheet.abilities.dex == min(20, before + 1)
+    assert b.ability_parts(sheet)["dex"]["feats"] == sheet.abilities.dex - before
+
+    top = b.quick_build("fighter", 20)
+    boon = next(cid for cid in top.choices if cid.endswith(":boon:ability"))
+    sheet = b.apply_build(Sheet(), top)
+    first = top.choices[boon][0]
+    parts = b.ability_parts(sheet)[first]
+    assert parts["feats"] == 1 and sheet.abilities.model_dump()[first] == 21
+
+
+def test_ability_customization_bonus_and_override() -> None:
+    """B05: a bonus added last (past 20, up to 30) and a score that replaces everything."""
+    build = b.quick_build("wizard", 1)
+    plain = b.apply_build(Sheet(), build)
+    build.ability_bonus = {"int": 3, "str": -2}
+    build.ability_override = {"cha": 7}
+    sheet = b.apply_build(Sheet(), build)
+    assert sheet.abilities.int == plain.abilities.int + 3
+    assert sheet.abilities.str == plain.abilities.str - 2
+    assert sheet.abilities.cha == 7
+    parts = b.ability_parts(sheet)
+    assert parts["cha"]["override"] == 7 and parts["int"]["misc"] == 3
 
 
 def test_asi_feats_include_origin_feats_and_styles_for_fighters() -> None:

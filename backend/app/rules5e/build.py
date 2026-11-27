@@ -21,7 +21,7 @@ from typing import Any
 from app import compendium
 from app.rules5e import class_rules as rules
 from app.rules5e import defs, forms, inventory, monster_rules
-from app.rules5e.data import ABILITIES, SKILLS, modifier, proficiency_for_level
+from app.rules5e.data import ABILITIES, ABILITY_NAMES, SKILLS, modifier, proficiency_for_level
 from app.rules5e.sheet import (
     Build,
     ClassLevel,
@@ -263,6 +263,7 @@ def choices(build: Build) -> list[Choice]:
     if species and short(species["key"]) == "human":
         out.append(Choice("human:skill", "pick", "Skillful", 1, 1, _skill_opts(list(SKILLS))))
         out.append(Choice("human:feat", "pick", "Versatile: origin feat", 1, 1, _feats("origin")))
+    out += [c for _, _, c in _feat_increases(build)]
     for c in out:
         c.picked = list(picked.get(c.id, []))
         if c.id == "species:lineage" and build.lineage:
@@ -336,17 +337,59 @@ def validate(build: Build) -> list[dict[str, str]]:
 # --- Normalize ----------------------------------------------------------------------------------
 
 
-def _abilities(build: Build) -> dict[str, int] | None:
+def ability_parts(sheet: Sheet) -> dict[str, dict[str, int | None]] | None:
+    """Each score of a built sheet and where it comes from, in the order the rules add them:
+    base, background, Ability Score Improvements (up to 20), feats (up to their maximum),
+    items (up to 20, or the score they set), then the customization (a bonus, or a score
+    that replaces everything)."""
+    build = sheet.build
     if build.base_scores is None:
         return None
-    scores = build.base_scores.model_dump()
-    for a, inc in build.bg_increase.items():
-        scores[a] += inc
+    base = build.base_scores.model_dump()
+    asi = dict.fromkeys(ABILITIES, 0)
     for cid, picked in sorted(build.choices.items()):
         if cid.startswith("asi:") and len(picked) == 2 and all(p in ABILITIES for p in picked):
             for a in picked:
-                scores[a] += 1
-    return {a: min(20, v) for a, v in scores.items()}
+                asi[a] += 1
+    feats: list[tuple[str, int, int]] = []
+    for key, _, choice in _feat_increases(build):
+        inc = feature_def(key).ability_increase
+        assert inc is not None
+        options = [o["key"] for o in choice.options]
+        picked = [a for a in build.choices.get(choice.id, []) if a in options]
+        target = picked[0] if picked else options[0] if len(options) == 1 else None
+        if target:
+            feats.append((target, inc.amount, inc.max))
+    bonuses, floors = ability_bonuses(sheet), ability_floors(sheet)
+    out: dict[str, dict[str, int | None]] = {}
+    for a in ABILITIES:
+        score = min(20, base[a] + build.bg_increase.get(a, 0) + asi[a])
+        before_feats = score
+        for target, amount, top in feats:
+            if target == a:
+                score = max(score, min(top, score + amount))
+        feat = score - before_feats
+        before_items = score
+        if bonuses.get(a):
+            score = max(score, min(20, score + bonuses[a]))
+        items = score - before_items
+        before_set = score
+        score = max(score, floors.get(a, 0))
+        misc = build.ability_bonus.get(a, 0)
+        score = max(1, min(30, score + misc))
+        override = build.ability_override.get(a)
+        out[a] = {
+            "base": base[a],
+            "background": build.bg_increase.get(a, 0),
+            "asi": asi[a],
+            "feats": feat,
+            "items": items,
+            "set": floors.get(a) if floors.get(a, 0) > before_set else None,
+            "misc": misc,
+            "override": override,
+            "total": override if override is not None else score,
+        }
+    return out
 
 
 def _skills(build: Build) -> dict[str, int]:
@@ -367,17 +410,41 @@ def _skills(build: Build) -> dict[str, int]:
     return out
 
 
-def _feat_keys(build: Build) -> list[tuple[str, str]]:
-    """(feat key, source) of every feat the build gives."""
-    out: list[tuple[str, str]] = []
+def _feat_origins(build: Build) -> list[tuple[str, str, str]]:
+    """(feat key, source, origin) of every feat the build gives; the origin (the choice id,
+    or "background") names the feat's own choices ("<origin>:ability")."""
+    out: list[tuple[str, str, str]] = []
     background = compendium.get("background", build.background) if build.background else None
     if background and background["feat"]:
-        out.append((background["feat"], "background"))
+        out.append((background["feat"], "background", "background"))
     for cid, keys in build.choices.items():
         if cid.endswith(":style") or cid.endswith(":boon") or cid == "human:feat":
-            out += [(k, "feat") for k in keys]
+            out += [(k, "feat", cid) for k in keys]
         elif cid.startswith("asi:") and len(keys) == 1 and keys[0] not in ABILITIES:
-            out.append((keys[0], "feat"))
+            out.append((keys[0], "feat", cid))
+    return out
+
+
+def _feat_keys(build: Build) -> list[tuple[str, str]]:
+    """(feat key, source) of every feat the build gives."""
+    return [(key, source) for key, source, _ in _feat_origins(build)]
+
+
+def _feat_increases(build: Build) -> list[tuple[str, str, Choice]]:
+    """(feat key, origin, its ability choice) of every feat that raises a score."""
+    out = []
+    for key, _, origin in _feat_origins(build):
+        inc = feature_def(key).ability_increase
+        if inc is None:
+            continue
+        name = (compendium.get("feat", key) or {}).get("name") or feature_def(key).name or key
+        parts = origin.split(":")
+        level = 19 if origin.endswith(":boon") else int(parts[2]) if origin.startswith("asi:") else 1
+        options = [_opt(a, ABILITY_NAMES[a]) for a in (inc.abilities or ABILITIES)]
+        out.append(
+            (key, origin, Choice(f"{origin}:ability", "pick", f"{name}: ability score increase",
+                                 level, 1, options))
+        )  # fmt: skip
     return out
 
 
@@ -394,6 +461,7 @@ def srd_feature(key: str) -> FeatureDef:
                 {"name": name, "use": use_, "resource": resource}
                 for name, use_, resource in rules.FEATURE_EXTRAS.get(short(key), [])
             ],
+            "ability_increase": rules.FEAT_INCREASES.get(short(key)),
         }
     )
 
@@ -591,17 +659,15 @@ def _chosen_spells(sheet: Sheet) -> list[Spell]:
 def _built(sheet: Sheet) -> Sheet:
     build = sheet.build
     data = sheet.model_dump()
-    abilities = _abilities(build)
-    if abilities:
-        data["abilities"] = abilities
-        # Items that add to a score (Belt of Dwarvenkind: +2) stop at 20; only on scores
-        # computed again here, so they never add up over saves.
-        for ability, plus in ability_bonuses(sheet).items():
-            own = data["abilities"][ability]
-            data["abilities"][ability] = max(own, min(20, own + plus))
-    # Items that set a score (Gauntlets of Ogre Power) raise it, never lower it.
-    for ability, score in ability_floors(sheet).items():
-        data["abilities"][ability] = max(data["abilities"][ability], score)
+    # Scores are computed again from the choices at every save, so item bonuses (Belt of
+    # Dwarvenkind: +2) never add up; a sheet without scores yet keeps its own, raised by
+    # the items that set a score (Gauntlets of Ogre Power).
+    parts = ability_parts(sheet)
+    if parts:
+        data["abilities"] = {a: p["total"] for a, p in parts.items()}
+    else:
+        for ability, score in ability_floors(sheet).items():
+            data["abilities"][ability] = max(data["abilities"][ability], score)
     sheet = Sheet.model_validate(data)
     c = ctx(sheet)
     first = compendium.get("class", build.classes[0].key) or {}
@@ -871,6 +937,10 @@ def quick_build(
         if c.id.endswith(":cantrips") and len(picks.get(c.id, [])) < c.count:
             have = picks.get(c.id, [])
             picks[c.id] = (have + [o["key"] for o in c.options if o["key"] not in have])[: c.count]
+    # Feats that raise a score (Epic Boons): the class's first ability when allowed.
+    for _, _, c in _feat_increases(build):
+        keys = [o["key"] for o in c.options]
+        picks[c.id] = [next((a for a in priority if a in keys), keys[0])]
     build.choices = picks
     # Expertise must be in proficient skills: fix after the skills are known.
     proficient = set(_skills(build))

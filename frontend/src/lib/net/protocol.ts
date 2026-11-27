@@ -1029,6 +1029,8 @@ export interface SheetBuild {
   base_scores: Record<AbilityKey, number> | null
   method: 'array' | 'buy' | 'roll' | 'manual'
   bg_increase: Partial<Record<AbilityKey, 1 | 2>>
+  ability_bonus?: Partial<Record<AbilityKey, number>>
+  ability_override?: Partial<Record<AbilityKey, number>>
   hp_rolls: number[]
   choices: Record<string, string[]>
 }
@@ -1144,6 +1146,9 @@ export interface BuildInput {
   base_scores: Record<AbilityKey, number> | null
   method: 'array' | 'buy' | 'roll' | 'manual'
   bg_increase: Partial<Record<AbilityKey, 1 | 2>>
+  /** Customization (GM, or a game with typed scores): a bonus added last, a score that replaces all. */
+  ability_bonus: Partial<Record<AbilityKey, number>>
+  ability_override: Partial<Record<AbilityKey, number>>
   choices: Record<string, string[]>
   equipment: { class?: 'A' | 'B'; background?: 'A' | 'B' }
   size: 'small' | 'medium' | null
@@ -1168,6 +1173,21 @@ export interface BuildPreview {
   pending: BuildChoice[]
   choices: BuildChoice[]
   errors: { choice_id: string; message: string }[]
+  /** Each score and where it comes from (rules5e/build.py ability_parts); null = no scores yet. */
+  abilities: Record<AbilityKey, AbilityParts> | null
+}
+
+export interface AbilityParts {
+  base: number
+  background: number
+  asi: number
+  feats: number
+  items: number
+  /** Score an item sets (Gauntlets of Ogre Power), when it is higher. */
+  set: number | null
+  misc: number
+  override: number | null
+  total: number
 }
 
 /** GET /api/compendium/catalog: what the wizard shows, without long texts. */

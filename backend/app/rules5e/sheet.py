@@ -721,6 +721,16 @@ class FeatureExtra(BaseModel):
     resource: Annotated[str, Field(max_length=40)] = ""
 
 
+class AbilityIncrease(BaseModel):
+    """A feat's ability score increase (Grappler: Strength or Dexterity +1, up to 20)."""
+
+    amount: Annotated[int, Field(ge=1, le=2)] = 1
+    # The scores it may raise; [] = any.
+    abilities: Annotated[list[Ability], Field(max_length=6)] = []
+    # The highest score it can reach (Epic Boons: 30).
+    max: Annotated[int, Field(ge=1, le=30)] = 20
+
+
 class FeatureDef(BaseModel):
     """What a class feature, species trait or feat does: the definition the GM can edit.
     The class rules give the SRD ones; a game's homebrew overrides them by key."""
@@ -738,6 +748,8 @@ class FeatureDef(BaseModel):
     # Always on while the feature is on the sheet.
     passive: EffectDef | None = None
     extras: Annotated[list[FeatureExtra], Field(max_length=8)] = []
+    # A feat's ability score increase; the player picks the score when there are several.
+    ability_increase: AbilityIncrease | None = None
 
 
 class ClassLevel(BaseModel):
@@ -756,6 +768,10 @@ class Build(BaseModel):
     base_scores: Abilities | None = None
     method: Literal["array", "buy", "roll", "manual"] = "manual"
     bg_increase: dict[Ability, Literal[1, 2]] = {}
+    # Customization (the GM's, or a game that allows typed scores): a bonus added last,
+    # and a score that replaces the computed one.
+    ability_bonus: dict[Ability, Annotated[int, Field(ge=-10, le=10)]] = {}
+    ability_override: dict[Ability, Score] = {}
     hp_rolls: Annotated[list[Annotated[int, Field(ge=1, le=12)]], Field(max_length=19)] = []
     # choice id -> picked keys ("fighter:1:skills" -> ["athletics", "perception"]).
     choices: dict[

@@ -53,6 +53,9 @@ class CharactersMixin(ServerBase):
                 rolled = sorted(getattr(self, "rolled_scores", {}).get(player.id, []))
                 if sorted(build.base_scores.model_dump().values()) != rolled:
                     raise GameError("use the scores you rolled")
+        if not player.is_gm and (build.ability_bonus or build.ability_override):
+            if self.option_or("ability_scores", "standard") != "any":
+                raise GameError("only the GM changes the computed scores in this game")
         return build
 
     def _built_sheet(self, base: Sheet, build: Build, size: str | None) -> tuple[Sheet, list]:
@@ -89,6 +92,7 @@ class CharactersMixin(ServerBase):
                 "derived": _derive(sheet),
                 "pending": build5e.pending(build),
                 "choices": [c.as_dict() for c in build5e.choices(build)],
+                "abilities": build5e.ability_parts(sheet),
                 "errors": errors,
             }
         )

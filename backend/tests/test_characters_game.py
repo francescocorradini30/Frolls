@@ -83,6 +83,25 @@ def test_roll_method_needs_the_rolled_scores(client: TestClient, dice: FixedDice
         assert recv(pl, "char.built")["character_id"] == "x"
 
 
+def test_score_customization_is_the_gms_unless_typed_scores_are_allowed(client: TestClient) -> None:
+    """B05: bonus and override scores; the preview shows where each score comes from."""
+    with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
+        join(gm, "gm", "Master", gm=True)
+        join(pl, "p1", "Aria")
+        custom = quick() | {"ability_bonus": {"str": 1}, "ability_override": {"cha": 18}}
+        pl.send_json({"type": "char.build", "id": "x", "build": custom})
+        assert "only the GM" in recv(pl, "error")["detail"]
+        pl.send_json({"type": "char.build_preview", "rid": "p", "build": custom})
+        parts = recv(pl, "char.build_preview.result")["abilities"]
+        assert parts["cha"]["override"] == 18 and parts["cha"]["total"] == 18
+        assert parts["str"]["misc"] == 1 and parts["str"]["base"] == 15
+        gm.send_json({"type": "game.options", "patch": {"ability_scores": "any"}})
+        recv(gm, "game")
+        pl.send_json({"type": "char.build", "rid": "ok", "id": "x", "build": custom})
+        assert recv(pl, "char.built")["character_id"] == "x"
+        assert Sheet.model_validate(server.characters["x"].sheet).abilities.cha == 18
+
+
 def test_level_up_and_rebuild(client: TestClient, dice: FixedDice) -> None:
     with client.websocket_connect(WS) as gm:
         join(gm, "gm", "Master", gm=True)

@@ -82,6 +82,7 @@ IT: dict[str, str] = {
     "unknown class": "classe sconosciuta",
     "this game does not allow {method} ability scores": "questa partita non permette questo metodo per le caratteristiche ({method})",
     "use the scores you rolled": "usa i punteggi che hai tirato",
+    "only the GM changes the computed scores in this game": "in questa partita solo il GM cambia i punteggi calcolati",
     # Checks, turns, effects
     "unknown skill": "abilità sconosciuta",
     "unknown ability": "caratteristica sconosciuta",

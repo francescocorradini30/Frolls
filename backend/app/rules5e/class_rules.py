@@ -546,6 +546,20 @@ FEATURE_USES |= {
     ),
 }
 
+# Feat key without prefix -> its ability score increase (AbilityIncrease dict); the
+# Ability Score Improvement feat itself is the ASI choice.
+_BOON = {"amount": 1, "abilities": [], "max": 30}
+FEAT_INCREASES: dict[str, dict] = {
+    "grappler": {"amount": 1, "abilities": ["str", "dex"], "max": 20},
+    **{
+        f"boon-of-{name}": _BOON
+        for name in (
+            "combat-prowess", "dimensional-travel", "fate", "irresistible-offense",
+            "spell-recall", "truesight", "the-night-spirit",
+        )
+    },
+}  # fmt: skip
+
 # Feature key without prefix -> more uses it gives, each one more feature on the sheet:
 # (name, Use dict, resource).
 FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {

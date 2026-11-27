@@ -636,6 +636,12 @@ class BuildInput(BaseModel):
     base_scores: Abilities | None = None
     method: Literal["array", "buy", "roll", "manual"] = "manual"
     bg_increase: dict[Literal["str", "dex", "con", "int", "wis", "cha"], Literal[1, 2]] = {}
+    ability_bonus: dict[
+        Literal["str", "dex", "con", "int", "wis", "cha"], Annotated[int, Field(ge=-10, le=10)]
+    ] = {}
+    ability_override: dict[
+        Literal["str", "dex", "con", "int", "wis", "cha"], Annotated[int, Field(ge=1, le=30)]
+    ] = {}
     choices: dict[
         Annotated[str, Field(max_length=80)],
         Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=40)],
