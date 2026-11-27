@@ -37,13 +37,50 @@
     sheet.inventory.some((i) => i.equipped && i.weapon?.properties.includes('two_handed')) &&
       sheet.inventory.some((i) => i.equipped && i.kind === 'shield'),
   )
-  /** Other characters' tokens on this page, to give an item to. */
+  /** Who can get an item: other characters' tokens on this page, and (GM) every other
+   *  character with a sheet in the journal. */
   const receivers = $derived.by(() => {
     void store.objectsVersion
-    return [...store.objects.values()].filter(
-      (o) => o.kind === 'token' && o.props.represents && o.props.represents !== character.id,
-    )
+    const seen = new Set<string>([character.id])
+    const out: { key: string; label: string; to: { token: string } | { character: string } }[] = []
+    for (const o of store.objects.values()) {
+      const rep = o.props.represents
+      // Players do not know other characters: the server checks those have a sheet.
+      if (o.kind !== 'token' || !rep || seen.has(rep) || store.character(rep)?.sheet === null) continue
+      seen.add(rep)
+      out.push({ key: o.id, label: o.props.name || store.character(rep)?.name || t('prompt.token'), to: { token: o.id } })
+    }
+    if (store.isGm) {
+      for (const c of store.characters) {
+        if (seen.has(c.id) || !c.sheet || c.archived) continue
+        out.push({ key: c.id, label: `📖 ${c.name}`, to: { character: c.id } })
+      }
+    }
+    return out
   })
+  const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing',
+    'poison', 'psychic', 'radiant', 'slashing', 'thunder']
+  const PROPERTIES = ['finesse', 'light', 'heavy', 'thrown', 'two_handed', 'reach', 'ammunition', 'loading']
+  /** The attacks an item gives on this sheet (two for a Versatile weapon). */
+  const attacksOf = (item: SheetItem) => sheet.attacks.filter((a) => a.source === item.id || a.id === `${item.id.slice(0, 33)}:2h`)
+  const signed = (n: number | null | undefined) => (n == null ? '—' : n >= 0 ? `+${n}` : `${n}`)
+
+  /** A custom item's kind: weapons and armor get their numbers to fill in. */
+  function setKind(id: string, kind: SheetItem['kind']) {
+    setItem(id, (i) => {
+      i.kind = kind
+      if (kind === 'weapon') i.weapon ??= { category: 'simple', melee: true, damage: '1d6', damage_type: 'slashing', versatile: '', properties: [], range_normal: null, range_long: null, mastery: '' }
+      else i.weapon = null
+      if (kind === 'armor') i.armor = i.armor?.category !== 'shield' && i.armor ? i.armor : { category: 'light', base: 11, dex_cap: null, str_req: null, stealth_dis: false }
+      else if (kind === 'shield') i.armor = { category: 'shield', base: 2, dex_cap: null, str_req: null, stealth_dis: false }
+      else i.armor = null
+    })
+  }
+  const int = (v: string, min: number, max: number, fallback: number) => {
+    const n = Math.round(Number(v))
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+  }
+  const feetOrNull = (v: string) => (v.trim() === '' ? null : int(v, 0, 5000, 0))
 
   function patch(change: (s: Sheet) => void) {
     const next = structuredClone($state.snapshot(sheet)) as Sheet
@@ -180,12 +217,12 @@
       <label>{t('inv.giveTo')}
         <select value="" aria-label={t('inv.giveTo')}
           onchange={(e) => {
-            const to = e.currentTarget.value
+            const to = receivers.find((r) => r.key === e.currentTarget.value)?.to
             if (to) store.giveItem(character.id, item.id, item.qty, to)
             menu = null
           }}>
-          <option value="">— {t('prompt.token')} —</option>
-          {#each receivers as rc (rc.id)}<option value={rc.id}>{rc.props.name || t('prompt.token')}</option>{/each}
+          <option value="">— {receivers.length ? t('inv.giveWho') : t('inv.giveNobody')} —</option>
+          {#each receivers as rc (rc.key)}<option value={rc.key}>{rc.label}</option>{/each}
         </select></label>
       {#if store.isGm}
         <button class="btn small" onclick={() => store.saveHomebrew('item', item.name, $state.snapshot(item) as unknown as Record<string, unknown>)}>{t('cs.homebrew')}</button>
@@ -198,6 +235,14 @@
       {#if item.weapon}<p class="muted">{item.weapon.damage} {damageType(item.weapon.damage_type)}{item.weapon.versatile ? ` (${t('inv.twoHanded', { dice: item.weapon.versatile })})` : ''}
         · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && t('inv.mastery', { name: item.weapon.mastery })].filter(Boolean).join(', ')}
         {#if item.weapon.range_normal}· {t('inv.range', { normal: feetLabel(item.weapon.range_normal, store.measurement === 'metric'), long: feetLabel(item.weapon.range_long ?? item.weapon.range_normal, store.measurement === 'metric') })}{/if}</p>{/if}
+      {#if item.weapon}
+        {@const attacks = attacksOf(item)}
+        {#if attacks.length}
+          <p class="linked" data-testid="item-attacks">
+            {#each attacks as a (a.id)}<span>⚔ {a.name}: <b>{signed(d?.attacks[a.id]?.to_hit)}</b> · {d?.attacks[a.id]?.damage ?? a.damage} {damageType(a.damage_type)}</span>{/each}
+          </p>
+        {:else}<p class="muted small">{t('inv.equipToAttack')}</p>{/if}
+      {/if}
       {#if item.armor}<p class="muted">{t('gm.ac')} {item.armor.category === 'shield' ? `+${item.armor.base}` : item.armor.base}
         {item.armor.dex_cap === null ? `+ ${abilityShort('dex')}` : item.armor.dex_cap ? t('inv.dexCap', { dex: abilityShort('dex'), max: item.armor.dex_cap }) : ''}
         {#if item.armor.str_req}· {abilityShort('str')} {item.armor.str_req}{/if}{#if item.armor.stealth_dis} · {t('inv.stealthDis')}{/if}</p>{/if}
@@ -215,6 +260,57 @@
         <div class="choice">{t('inv.scrollSpell')}
           <button class="btn small" disabled={!editable} onclick={() => pickScroll(item.id)}>
             {item.spells?.length ? item.name : t('inv.scrollPick')}</button></div>
+      {/if}
+      {#if !item.ref && editable}
+        <div class="custom" data-testid="custom-item">
+          <label>{t('s5.kind')} <select value={item.kind} onchange={(e) => setKind(item.id, e.currentTarget.value as SheetItem['kind'])}>
+            {#each KINDS as k (k)}<option value={k}>{lookup(`itemKind.${k}`) ?? k}</option>{/each}</select></label>
+          <label>{t('inv.weight')} <input type="number" min="0" step="0.5" value={item.weight}
+            onchange={(e) => setItem(item.id, (i) => (i.weight = Math.max(0, Math.min(9999, Number(e.currentTarget.value) || 0))))} /></label>
+          {#if item.weapon}
+            <label>{t('inv.category')} <select value={item.weapon.category} onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.category = e.currentTarget.value as 'simple' | 'martial'))}>
+              <option value="simple">{t('inv.simple')}</option><option value="martial">{t('inv.martial')}</option></select></label>
+            <label>{t('inv.melee')} <select value={item.weapon.melee ? 'melee' : 'ranged'} onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.melee = e.currentTarget.value === 'melee'))}>
+              <option value="melee">{t('inv.meleeOpt')}</option><option value="ranged">{t('inv.rangedOpt')}</option></select></label>
+            <label>{t('card.damage')} <input value={item.weapon.damage} maxlength="40" placeholder="1d8" aria-label={t('inv.weaponDamage')}
+              onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.damage = e.currentTarget.value.trim() || '1d4'))} /></label>
+            <label>{t('page.type')} <select value={item.weapon.damage_type} onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.damage_type = e.currentTarget.value))}>
+              {#each DAMAGE_TYPES as dt (dt)}<option value={dt}>{damageType(dt)}</option>{/each}</select></label>
+            <label title={t('inv.versatileTitle')}>{t('inv.versatile')} <input value={item.weapon.versatile} maxlength="40" placeholder="1d10"
+              onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.versatile = e.currentTarget.value.trim()))} /></label>
+            <label>{t('inv.rangeFt')} <span class="pair">
+              <input type="number" min="0" value={item.weapon.range_normal ?? ''} aria-label={t('s5.normalRange')}
+                onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.range_normal = feetOrNull(e.currentTarget.value)))} />
+              <input type="number" min="0" value={item.weapon.range_long ?? ''} aria-label={t('s5.longRange')}
+                onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.range_long = feetOrNull(e.currentTarget.value)))} /></span></label>
+            <div class="props wide">
+              {#each PROPERTIES as pr (pr)}
+                <label class="check"><input type="checkbox" checked={item.weapon.properties.includes(pr)}
+                  onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.properties = e.currentTarget.checked ? [...i.weapon.properties, pr] : i.weapon.properties.filter((x) => x !== pr)))} />
+                  {lookup(`weaponProp.${pr}`) ?? pr}</label>
+              {/each}
+            </div>
+            <label>{t('inv.bonusHit')} <input type="number" value={item.bonus_hit} onchange={(e) => setItem(item.id, (i) => (i.bonus_hit = int(e.currentTarget.value, -10, 10, 0)))} /></label>
+            <label>{t('inv.bonusDmg')} <input type="number" value={item.bonus_dmg} onchange={(e) => setItem(item.id, (i) => (i.bonus_dmg = int(e.currentTarget.value, -10, 10, 0)))} /></label>
+          {/if}
+          {#if item.armor}
+            {#if item.armor.category !== 'shield'}
+              <label>{t('inv.category')} <select value={item.armor.category} onchange={(e) => setItem(item.id, (i) => i.armor && (i.armor.category = e.currentTarget.value as 'light' | 'medium' | 'heavy'))}>
+                <option value="light">{t('inv.light')}</option><option value="medium">{t('inv.medium')}</option><option value="heavy">{t('inv.heavy')}</option></select></label>
+            {/if}
+            <label>{t('gm.ac')} <input type="number" min="0" max="30" value={item.armor.base} aria-label={t('inv.baseAc')}
+              onchange={(e) => setItem(item.id, (i) => i.armor && (i.armor.base = int(e.currentTarget.value, 0, 30, 10)))} /></label>
+            {#if item.armor.category !== 'shield'}
+              <label title={t('inv.dexCapTitle')}>{t('inv.dexMax')} <input type="number" min="0" max="10" value={item.armor.dex_cap ?? ''}
+                onchange={(e) => setItem(item.id, (i) => i.armor && (i.armor.dex_cap = e.currentTarget.value === '' ? null : int(e.currentTarget.value, 0, 10, 2)))} /></label>
+              <label class="check"><input type="checkbox" checked={item.armor.stealth_dis}
+                onchange={(e) => setItem(item.id, (i) => i.armor && (i.armor.stealth_dis = e.currentTarget.checked))} /> {t('inv.stealthDis')}</label>
+            {/if}
+            <label>{t('inv.bonusAc')} <input type="number" value={item.bonus_ac} onchange={(e) => setItem(item.id, (i) => (i.bonus_ac = int(e.currentTarget.value, -10, 10, 0)))} /></label>
+          {/if}
+          <label class="check"><input type="checkbox" checked={item.requires_attunement}
+            onchange={(e) => setItem(item.id, (i) => (i.requires_attunement = e.currentTarget.checked))} /> {t('inv.needsAttune')}</label>
+        </div>
       {/if}
       {#if item.by_hand}<p class="small hand">✋ {t('card.byHand', { text: item.by_hand })}</p>{/if}
       {#if item.ref && store.ruleTexts[item.ref]}
@@ -296,6 +392,45 @@
 </div>
 
 <style>
+  .linked {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+  }
+  .custom {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 6px;
+    padding: 6px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+  }
+  .custom label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .custom label.check {
+    flex-direction: row;
+    align-items: center;
+  }
+  .custom .wide {
+    grid-column: 1 / -1;
+  }
+  .custom .props {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .custom .pair {
+    display: flex;
+    gap: 4px;
+  }
+  .custom input {
+    min-width: 0;
+  }
   .inventory {
     display: flex;
     flex-direction: column;

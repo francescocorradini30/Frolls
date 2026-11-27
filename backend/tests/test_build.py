@@ -106,6 +106,45 @@ def test_pending_choices() -> None:
     assert "abilities" in ids
 
 
+def test_asi_partial_picks_stay_pending_without_errors() -> None:
+    """B14-B16: one increase picked is not an error; a feat or two increases close it."""
+    build = b.quick_build("fighter", 4)
+    build.choices["asi:fighter:4"] = ["str", ""]
+    assert not [e for e in b.validate(build) if e["choice_id"] == "asi:fighter:4"]
+    assert "asi:fighter:4" in {p["id"] for p in b.pending(build)}
+    build.choices["asi:fighter:4"] = ["str", "str"]
+    assert "asi:fighter:4" not in {p["id"] for p in b.pending(build)}
+    assert b.apply_build(Sheet(), build).abilities.str == min(20, b._abilities(build)["str"])
+    build.choices["asi:fighter:4"] = ["srd-2024_alert"]
+    assert b.validate(build) == [] and b.pending(build) == []
+    assert any(f.ref == "srd-2024_alert" for f in b.apply_build(Sheet(), build).features)
+    build.choices["asi:fighter:4"] = ["srd-2024_boon-of-fate"]
+    assert {e["choice_id"] for e in b.validate(build)} == {"asi:fighter:4"}
+
+
+def test_asi_feats_include_origin_feats_and_styles_for_fighters() -> None:
+    """B13: origin and general feats (not the ASI feat itself); fighting styles only with
+    the Fighting Style feature."""
+    fighter = {c.id: c for c in b.choices(b.quick_build("fighter", 4))}["asi:fighter:4"]
+    keys = {o["key"] for o in fighter.options}
+    assert {"srd-2024_grappler", "srd-2024_alert", "srd-2024_skilled", "srd-2024_archery"} <= keys
+    assert b.ASI_FEAT not in keys
+    wizard = {c.id: c for c in b.choices(b.quick_build("wizard", 4))}["asi:wizard:4"]
+    assert "srd-2024_archery" not in {o["key"] for o in wizard.options}
+
+
+def test_catalog_lineages_say_what_they_give() -> None:
+    """B07: notes and spells by level for each lineage."""
+    species = {s["key"]: s for s in compendium.catalog()["species"]}
+    lineages = {lin["key"]: lin for lin in species["srd-2024_elf"]["lineages"]}
+    assert {"level": 3, "name": "Faerie Fire"} in lineages["drow"]["spells"]
+    dragon = species["srd-2024_dragonborn"]["lineages"][0]
+    assert "Cone" in dragon["notes"] and "Resistance" in dragon["notes"]
+    giant = species["srd-2024_goliath"]["lineages"][0]
+    assert giant["notes"]
+    assert compendium.texts(["srd-2024_fireball"])["srd-2024_fireball"]
+
+
 def test_rebuild_keeps_damage_inventory_and_custom_features() -> None:
     sheet = built("fighter", 3)
     sheet.hp.current -= 7

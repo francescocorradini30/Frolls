@@ -56,6 +56,8 @@ def _texts() -> dict[str, str]:
     for kind in ("feat", "item"):
         for key, e in entries(kind).items():
             out[key] = e.get("text", "")
+    for key, e in entries("spell").items():
+        out[key] = e["spell"].get("description", "")
     for key, (_, text) in _traits().items():
         out[key] = text
     return out
@@ -137,7 +139,11 @@ def catalog() -> dict[str, Any]:
         for c in entries("class").values()
     ]
     species = [
-        _strip(s, "traits") | {"traits": [_strip(t, "text") for t in s["traits"]]}
+        _strip(s, "traits", "lineages")
+        | {
+            "traits": [_strip(t, "text") for t in s["traits"]],
+            "lineages": [_lineage(lin) for lin in s["lineages"]],
+        }
         for s in entries("species").values()
     ]
     feats = [_strip(f, "text") for f in entries("feat").values()]
@@ -165,6 +171,20 @@ def catalog() -> dict[str, Any]:
             if key in entries("item")
         },
     }
+
+
+def _lineage(lin: dict[str, Any]) -> dict[str, Any]:
+    """A lineage for the wizard: its notes and the spells it gives, by character level."""
+    from app.rules5e import class_rules as rules
+
+    data = rules.LINEAGES.get(lin["key"])
+    if data is None:
+        return lin
+    _, _, cantrips, by_level, notes = data
+    spells = [{"level": 1, "name": n} for n in cantrips] + [
+        {"level": lv, "name": n} for lv, n in sorted(by_level.items())
+    ]
+    return lin | {"notes": notes or lin["notes"], "spells": spells}
 
 
 @cache

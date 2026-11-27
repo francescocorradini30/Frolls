@@ -769,8 +769,23 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
+| 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet, GM subclasses and backgrounds) | Bugs B01–B31 from the owner's tests (dev log backlog). |
 
 ## Next
+
+**Stage 13b done (v0.14.3)**: ASI choices are `build.asi_state` done/partial/wrong (partial =
+increases still to pick, `""` entries allowed; pending until done, no error), feat options
+`_asi_feats` (general without `ASI_FEAT`, origin, fighting styles with Fighting Style);
+catalog lineages carry `notes` and `spells` (from `LINEAGES`, goliath powers as notes);
+`compendium.texts` has spell descriptions; `char.leveled` answers a level up (die, roll,
+average, Con, HP gained); `item.give.to_character_id` (GM only). Client: `BuildChoices.svelte`
+(shared by the wizard and `LevelUp.svelte`, details of the focused option), wizard species
+before background, Save in every rebuild step, pending dots per step; custom item fields in
+`InventoryTab`; `store.openNonce` restores a minimized sheet. **Next: stage 13c** (B04
+hand-made sheet settings, B05/B06 ability calculator modelled on the official one, B08
+subclasses with GM parameters, B09 backgrounds: SRD 5.2 has only 4, so GM homebrew
+backgrounds/species/feats in the wizard) on the owner's go.
+
 
 The rules depth plan (stages 0–11) is complete; stage 12a drew the auras on the map.
 Possible follow-ups, on the owner's go: the remaining "manual" items and spells as new

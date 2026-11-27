@@ -106,4 +106,12 @@ export const rules = {
   'reset.day': 'day',
   'damage.healing': 'healing',
   'damage.temp': 'temp HP',
+  'weaponProp.finesse': 'finesse',
+  'weaponProp.light': 'light',
+  'weaponProp.heavy': 'heavy',
+  'weaponProp.thrown': 'thrown',
+  'weaponProp.two_handed': 'two-handed',
+  'weaponProp.reach': 'reach',
+  'weaponProp.ammunition': 'ammunition',
+  'weaponProp.loading': 'loading',
 }

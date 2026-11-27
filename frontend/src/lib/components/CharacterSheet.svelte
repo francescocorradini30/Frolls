@@ -5,6 +5,7 @@
   import { store } from '../state/game.svelte'
   import { initials } from '../util/ids'
   import { pickFile, uploadImage } from '../util/upload'
+  import LevelUp from './LevelUp.svelte'
   import Sheet5e from './Sheet5e.svelte'
   import SheetPlay from './SheetPlay.svelte'
   import StatBlock from './StatBlock.svelte'
@@ -32,10 +33,11 @@
   let minimized = $state(false)
 
   let levelUp = $state(false)
-  let levelClass = $state(start.sheet?.build?.classes?.[0]?.key ?? '')
-  let levelHp = $state<'average' | 'roll'>('average')
+  let levelButton = $state<HTMLButtonElement>()
+  // Opened again from the journal (or anywhere) while minimized: back to a window.
   $effect(() => {
-    if (levelUp) void store.loadCatalog()
+    void store.openNonce
+    untrack(() => (minimized = false))
   })
 
   // Play (click to roll and act) or Edit (every field), remembered per character.
@@ -189,7 +191,7 @@
       {/if}
       {#if character.sheet.build?.classes?.length}
         <button class="btn small" class:ready={levelBlock === '' && store.option('advancement') !== 'free'}
-          onclick={() => (levelUp = !levelUp)} disabled={!!levelBlock} title={levelBlock || t('cs.levelUp')}>{t('cs.levelUp')}</button>
+          bind:this={levelButton} onclick={() => (levelUp = !levelUp)} disabled={!!levelBlock} title={levelBlock || t('cs.levelUp')}>{t('cs.levelUp')}</button>
         <button class="btn small" onclick={() => (store.wizardFor = character.id)} title={t('cs.rebuildTitle')}>{t('cs.rebuild')}</button>
       {:else}
         <button class="btn small" onclick={() => (store.wizardFor = character.id)} title={t('cs.buildTitle')}>{t('cs.build')}</button>
@@ -220,26 +222,7 @@
   {/if}
 
   {#if levelUp && character.sheet?.build?.classes?.length}
-    {@const hpRule = store.option<string>('hp_on_level')}
-    <div class="levelup">
-      <label>{t('cs.class')}
-        <select bind:value={levelClass} aria-label={t('cs.classAria')}>
-          {#each character.sheet.build.classes as c (c.key)}<option value={c.key}>{c.key.replace('srd-2024_', '')} {c.level} → {c.level + 1}</option>{/each}
-          {#each (store.catalog?.classes ?? []).filter((c) => !character.sheet?.build.classes.some((x) => x.key === c.key)) as c (c.key)}
-            <option value={c.key}>{c.name} 1 (new class)</option>
-          {/each}
-        </select></label>
-      {#if store.isGm || hpRule === 'choice'}
-        <label><input type="radio" bind:group={levelHp} value="average" /> {t('cs.avgHp')}</label>
-        <label><input type="radio" bind:group={levelHp} value="roll" /> {t('cs.rollHp')}</label>
-      {:else}<span class="muted">{t('cs.hpRule', { rule: hpRule === 'roll' ? t('cs.rollHp') : t('cs.avgHp') })}</span>{/if}
-      <button class="btn small primary" onclick={() => {
-        const hp = store.isGm || hpRule === 'choice' ? levelHp : (hpRule as 'average' | 'roll')
-        store.levelUp(character.id, levelClass || character.sheet!.build.classes[0].key, hp, {})
-        levelUp = false
-      }}>{t('cs.levelUp')}</button>
-      <span class="muted">{t('cs.afterLevel')}</span>
-    </div>
+    <LevelUp {character} onClose={() => { levelUp = false; levelButton?.focus() }} />
   {/if}
   {#if tab === 'sheet' && character.sheet}
     <div class="body">
@@ -409,15 +392,6 @@
     border-radius: 999px;
     padding: 2px 8px;
     cursor: pointer;
-  }
-  .levelup {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-2);
   }
   .icon-btn.on {
     color: var(--accent);

@@ -955,8 +955,14 @@ class SheetsMixin(ServerBase):
         player = conn.player
         assert player is not None and self.capture is not None
         giver = self._owned_character(player, msg.from_character_id, None)
-        target = self._get_object(msg.to_token_id)
-        receiver = self.characters.get(target.props.get("represents") or "")
+        if msg.to_token_id:
+            target = self._get_object(msg.to_token_id)
+            receiver = self.characters.get(target.props.get("represents") or "")
+        else:
+            # Straight to a journal entry: the GM only (players see only their own).
+            if not player.is_gm:
+                raise GameError("give it to a token with a character sheet")
+            receiver = self.characters.get(msg.to_character_id or "")
         if receiver is None or receiver.sheet is None:
             raise GameError("give it to a token with a character sheet")
         if receiver.id == giver.id:

@@ -46,4 +46,12 @@ export const wizard = {
   'wiz.skills': (p: { list: string }) => `Skills: ${p.list}`,
   'wiz.attacks': 'Attacks',
   'wiz.pickClass': 'Pick a class to see your character.',
+  'wiz.and': 'and',
+  'wiz.or': 'or',
+  'wiz.pendingGo': (p: { list: string }) => `Still to choose: ${p.list}. Click to go there.`,
+  'wiz.traits': (p: { name: string }) => `${p.name} traits`,
+  'wiz.save': 'Save',
+  'wiz.create': 'Create',
+  'wiz.asiIncrease': 'Increase abilities',
+  'wiz.asiHint': '+1 to two abilities, or the same one twice for +2 (max 20)',
 }

@@ -2080,6 +2080,19 @@ await pl.waitForFunction((id) => window.__store.character(id)?.sheet?.xp === 300
 check('an award gives XP and coins to the character', await pl.evaluate((id) => { const sh = window.__store.character(id)?.sheet; return sh?.xp === 300 && sh.currency.gp >= 10 }, miraId))
 await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'free' } }))
 
+// 60b. Level up (B13–B17): one panel with the new level's choices, then the hit die it gave.
+await gm.evaluate((id) => { window.__store.openCharacterId = id }, miraId)
+const miraSheet = gm.getByRole('dialog', { name: 'Character' })
+await miraSheet.locator('header').getByRole('button', { name: 'Level up' }).click()
+const levelPanel = miraSheet.getByTestId('level-up')
+await levelPanel.getByRole('button', { name: 'Level up' }).click({ timeout: 4000 }).catch(() => {})
+const levelResult = levelPanel.getByTestId('level-result')
+await levelResult.waitFor({ timeout: 4000 }).catch(() => {})
+check('level up shows the hit die and the HP gained', /Hit die d10: average 6/.test((await levelResult.textContent().catch(() => '')) ?? ''))
+check('…and the character is level 2', await gm.evaluate((id) => window.__store.character(id)?.sheet?.level === 2, miraId))
+await levelPanel.getByRole('button', { name: 'Close' }).click()
+await gm.keyboard.press('Escape')
+
 // Encounter builder: two goblin warriors fill the budget bar, are placed hidden, then revealed.
 await gm.getByRole('button', { name: 'Table', exact: true }).click()
 await gm.locator('.views button', { hasText: 'Encounter' }).click()

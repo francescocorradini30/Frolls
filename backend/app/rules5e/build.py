@@ -123,6 +123,27 @@ def _feats(category: str) -> list[dict[str, str]]:
     ]
 
 
+# The feat an ASI level gives by default: as a pick it means "increase two scores".
+ASI_FEAT = PREFIX + "ability-score-improvement"
+
+
+def _asi_feats(build: Build) -> list[dict[str, str]]:
+    """Feats a character can take instead of the ability increase: general and origin feats,
+    and fighting styles when one of its classes has the Fighting Style feature."""
+    styled = any(FIGHTING_STYLE_AT.get(short(c.key), 99) <= c.level for c in build.classes)
+    feats = [*_feats("general"), *_feats("origin"), *(_feats("fighting_style") if styled else [])]
+    return [f for f in feats if f["key"] != ASI_FEAT]
+
+
+def asi_state(picked: list[str]) -> str:
+    """An ASI choice: "done" (two increases or one feat), "partial" (increases still to pick,
+    empty entries included) or "wrong"."""
+    entries = [p for p in picked if p]
+    if all(p in ABILITIES for p in entries):
+        return "done" if len(entries) == 2 and len(picked) == 2 else "partial"
+    return "done" if len(picked) == 1 else "wrong"
+
+
 def _spell_opts(class_name: str, level: int) -> list[dict[str, str]]:
     return [
         _opt(s["key"], s["name"], s["school"])
@@ -211,7 +232,7 @@ def choices(build: Build) -> list[Choice]:
             if cl.level >= lv:
                 out.append(
                     Choice(f"asi:{key}:{lv}", "asi_or_feat", "Ability Score Improvement or feat",
-                           lv, 2, _feats("general"))
+                           lv, 2, _asi_feats(build))
                 )  # fmt: skip
         if cl.level >= 19:
             out.append(Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon")))
@@ -254,7 +275,11 @@ def choices(build: Build) -> list[Choice]:
 
 def pending(build: Build) -> list[dict[str, Any]]:
     """The choices not made yet (or made only in part)."""
-    out = [c.as_dict() for c in choices(build) if len(c.picked) < c.count]
+    out = [
+        c.as_dict()
+        for c in choices(build)
+        if (asi_state(c.picked) != "done" if c.kind == "asi_or_feat" else len(c.picked) < c.count)
+    ]
     if build.background and not build.bg_increase:
         out.append(Choice("background:increase", "abilities", "Background ability increase",
                           1, 3).as_dict())  # fmt: skip
@@ -297,10 +322,8 @@ def validate(build: Build) -> list[dict[str, str]]:
     for c in choices(build):
         keys = {o["key"] for o in c.options}
         if c.kind == "asi_or_feat":
-            ok = (len(c.picked) == 2 and all(p in ABILITIES for p in c.picked)) or (
-                len(c.picked) == 1 and c.picked[0] in keys
-            )
-            if c.picked and not ok:
+            state = asi_state(c.picked)
+            if state == "wrong" or (state == "done" and len(c.picked) == 1 and c.picked[0] not in keys):
                 errors.append({"choice_id": c.id, "message": "two ability increases or one feat"})
             continue
         if len(c.picked) > c.count:

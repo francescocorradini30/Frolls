@@ -18,7 +18,7 @@ from app.models import Character, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import inventory
 from app.rules5e.class_rules import XP_TABLE
-from app.rules5e.data import SIZES
+from app.rules5e.data import SIZES, modifier
 from app.rules5e.sheet import Build, Item, Sheet
 
 # Methods each `ability_scores` setting allows.
@@ -263,6 +263,22 @@ class CharactersMixin(ServerBase):
         }
         await self._post_chat(
             player, character.name, "", {"main": None, "inline": inline, "template": template}
+        )
+        # The sender sees what the level gave: the hit die (rolled or average) and the HP.
+        con = modifier(out.abilities.con)
+        conn.send(
+            {
+                "type": "char.leveled",
+                "rid": msg.rid,
+                "character_id": character.id,
+                "level": out.level,
+                "die": int(data["hit_die"]),
+                "roll": hp_roll,
+                "hp_die": out.build.hp_rolls[-1] if out.build.hp_rolls else 0,
+                "con": con,
+                "gained": gained,
+                "hp_max": out.hp.max,
+            }
         )
 
 

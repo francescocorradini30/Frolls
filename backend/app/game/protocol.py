@@ -796,13 +796,14 @@ class PartyAward(_Msg):
 
 
 class ItemGive(_Msg):
-    """Hand `qty` of an item to the character a token represents."""
+    """Hand `qty` of an item to the character a token represents, or (GM) to a character."""
 
     type: Literal["item.give"]
     from_character_id: Id
     item_id: Annotated[str, Field(max_length=36)]
     qty: Annotated[int, Field(ge=1, le=9999)] = 1
-    to_token_id: Id
+    to_token_id: Id | None = None
+    to_character_id: Id | None = None
 
 
 class SheetRest(_Msg):

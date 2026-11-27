@@ -108,4 +108,12 @@ export const rules: typeof en = {
   'reset.day': 'giorno',
   'damage.healing': 'cura',
   'damage.temp': 'PF temp.',
+  'weaponProp.finesse': 'accurata',
+  'weaponProp.light': 'leggera',
+  'weaponProp.heavy': 'pesante',
+  'weaponProp.thrown': 'da lancio',
+  'weaponProp.two_handed': 'a due mani',
+  'weaponProp.reach': 'portata',
+  'weaponProp.ammunition': 'munizioni',
+  'weaponProp.loading': 'ricarica',
 }

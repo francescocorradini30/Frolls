@@ -48,4 +48,12 @@ export const wizard: typeof en = {
   'wiz.skills': (p) => `Abilità: ${p.list}`,
   'wiz.attacks': 'Attacchi',
   'wiz.pickClass': 'Scegli una classe per vedere il tuo personaggio.',
+  'wiz.and': 'e',
+  'wiz.or': 'o',
+  'wiz.pendingGo': (p) => `Ancora da scegliere: ${p.list}. Clicca per andarci.`,
+  'wiz.traits': (p) => `Tratti: ${p.name}`,
+  'wiz.save': 'Salva',
+  'wiz.create': 'Crea',
+  'wiz.asiIncrease': 'Aumenta le caratteristiche',
+  'wiz.asiHint': '+1 a due caratteristiche, o due volte la stessa per +2 (massimo 20)',
 }

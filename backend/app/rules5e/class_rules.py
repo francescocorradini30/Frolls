@@ -1221,12 +1221,55 @@ LINEAGES: dict[str, tuple[str, str, list[str], dict[int, str], str]] = {
         {3: "Hellish Rebuke", 5: "Darkness"},
         "Resistance to Fire.",
     ),
-    "cloud-giant": ("goliath", "Cloud Giant (Cloud's Jaunt)", [], {}, ""),
-    "fire-giant": ("goliath", "Fire Giant (Fire's Burn)", [], {}, ""),
-    "frost-giant": ("goliath", "Frost Giant (Frost's Chill)", [], {}, ""),
-    "hill-giant": ("goliath", "Hill Giant (Hill's Tumble)", [], {}, ""),
-    "stone-giant": ("goliath", "Stone Giant (Stone's Endurance)", [], {}, ""),
-    "storm-giant": ("goliath", "Storm Giant (Storm's Thunder)", [], {}, ""),
+    "cloud-giant": (
+        "goliath",
+        "Cloud Giant (Cloud's Jaunt)",
+        [],
+        {},
+        "Bonus Action: teleport up to 30 ft. to an unoccupied space you can see. "
+        "Proficiency Bonus times per Long Rest.",
+    ),
+    "fire-giant": (
+        "goliath",
+        "Fire Giant (Fire's Burn)",
+        [],
+        {},
+        "When you hit with an attack roll and deal damage, also deal 1d10 Fire damage. "
+        "Proficiency Bonus times per Long Rest.",
+    ),
+    "frost-giant": (
+        "goliath",
+        "Frost Giant (Frost's Chill)",
+        [],
+        {},
+        "When you hit with an attack roll and deal damage, also deal 1d6 Cold damage and "
+        "reduce the target's Speed by 10 ft. until the start of your next turn. "
+        "Proficiency Bonus times per Long Rest.",
+    ),
+    "hill-giant": (
+        "goliath",
+        "Hill Giant (Hill's Tumble)",
+        [],
+        {},
+        "When you hit a Large or smaller creature with an attack roll and deal damage, "
+        "you can give it the Prone condition. Proficiency Bonus times per Long Rest.",
+    ),
+    "stone-giant": (
+        "goliath",
+        "Stone Giant (Stone's Endurance)",
+        [],
+        {},
+        "Reaction when you take damage: roll 1d12, add your Constitution modifier and "
+        "reduce the damage by that total. Proficiency Bonus times per Long Rest.",
+    ),
+    "storm-giant": (
+        "goliath",
+        "Storm Giant (Storm's Thunder)",
+        [],
+        {},
+        "Reaction when a creature within 60 ft. damages you: deal 1d8 Thunder damage to "
+        "it. Proficiency Bonus times per Long Rest.",
+    ),
 }
 DRACONIC_ANCESTRY = {
     "black": "acid",
@@ -1246,7 +1289,8 @@ for _dragon, _type in DRACONIC_ANCESTRY.items():
         f"{_dragon.title()} Dragon",
         [],
         {},
-        f"Breath Weapon and Resistance: {_type.title()}.",
+        f"Breath Weapon ({_type.title()}, 15 ft. Cone or 30 ft. Line, Dexterity save) and "
+        f"Resistance to {_type.title()}.",
     )
 LINEAGE_RESISTANCE = {"abyssal": "poison", "chthonic": "necrotic", "infernal": "fire"}
 LINEAGE_RESISTANCE |= {f"{d}-dragon": t for d, t in DRACONIC_ANCESTRY.items()}

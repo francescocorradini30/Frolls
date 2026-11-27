@@ -240,8 +240,17 @@ export class GameStore {
   /** Journal: all characters for the GM, only the ones I play for a player. */
   characters = $state<Character[]>([])
   folders = $state<JournalFolder[]>([])
+  #openCharacterId = $state<string | null>(null)
+  /** Bumped on every open: a minimized sheet opened again comes back as a window. */
+  openNonce = $state(0)
   /** Character sheet open in the journal window, if any. */
-  openCharacterId = $state<string | null>(null)
+  get openCharacterId(): string | null {
+    return this.#openCharacterId
+  }
+  set openCharacterId(id: string | null) {
+    this.#openCharacterId = id
+    if (id) this.openNonce += 1
+  }
   /** Journal: handouts (all for the GM, the shared ones for a player). */
   handouts = $state<Handout[]>([])
   /** Player characters I may claim (players without a character). */
@@ -1647,8 +1656,9 @@ export class GameStore {
     this.rulesEditor = { kind, key }
   }
 
-  levelUp(characterId: string, classKey: string, hp: 'average' | 'roll', choices: Record<string, string[]>): void {
-    this.send({ type: 'char.level_up', character_id: characterId, class_key: classKey, hp, choices })
+  /** One more level; the answer says what the hit die gave. */
+  levelUp(characterId: string, classKey: string, hp: 'average' | 'roll', choices: Record<string, string[]>) {
+    return this.request({ type: 'char.level_up', character_id: characterId, class_key: classKey, hp, choices }, 'char.leveled')
   }
 
   /** A Spell Scroll's spell: search the compendium, then pick one of the results. */
@@ -1682,8 +1692,12 @@ export class GameStore {
     this.send({ type: 'item.add', character_id: characterId, ref: from.ref ?? null, base: from.base ?? null, item: from.item ?? null, qty })
   }
 
-  giveItem(fromCharacterId: string, itemId: string, qty: number, toTokenId: string): void {
-    this.send({ type: 'item.give', from_character_id: fromCharacterId, item_id: itemId, qty, to_token_id: toTokenId })
+  /** Give an item to the character a token represents, or (GM) straight to a character. */
+  giveItem(fromCharacterId: string, itemId: string, qty: number, to: { token: string } | { character: string }): void {
+    this.send({
+      type: 'item.give', from_character_id: fromCharacterId, item_id: itemId, qty,
+      to_token_id: 'token' in to ? to.token : null, to_character_id: 'character' in to ? to.character : null,
+    })
   }
 
   /** Target mode for an attack (melee reach, ranged range, area of a save action). */

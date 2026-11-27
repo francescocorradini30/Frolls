@@ -267,6 +267,12 @@
     </div>
   {/if}
 
+  {#if sheet.kind === 'pc' && sheet.build?.classes?.length}
+  <section>
+    <h4>{t('s5.attacks')}</h4>
+    <p class="muted" data-testid="pc-attacks-note">{t('s5.pcAttacks')}</p>
+  </section>
+  {:else}
   <section>
     <h4>{t('s5.attacks')}</h4>
     {#each sheet.attacks as a (a.id)}
@@ -363,6 +369,7 @@
     {/each}
     {#if editable}<button class="btn small" onclick={addAttack}>+ Attack</button>{/if}
   </section>
+  {/if}
 
   <section>
     <h4>{t('s5.spellcasting')}</h4>

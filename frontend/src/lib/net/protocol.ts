@@ -444,6 +444,8 @@ export interface SheetAttack {
   name: string
   /** The magic ammunition it shoots (inventory item id): one spent per attack. */
   ammo?: string
+  /** The inventory item it comes from (a weapon), set by the server. */
+  source?: string | null
   /** spell: a creature's action that casts a spell without a slot; other: the GM resolves its text. */
   kind: 'attack' | 'save' | 'spell' | 'other'
   /** kind "spell": compendium spell key and the level it is cast at. */
@@ -1184,7 +1186,7 @@ export interface CompendiumCatalog {
     tools: string
     equipment: { A: [string, number][]; A_gp: number; B_gp: number }
     features: { key: string; name: string; level: number; levels: number[] }[]
-    subclasses: { key: string; name: string }[]
+    subclasses: { key: string; name: string; features?: { key: string; name: string; level: number }[] }[]
   }[]
   species: {
     key: string
@@ -1192,7 +1194,8 @@ export interface CompendiumCatalog {
     sizes: ('small' | 'medium')[]
     speed: number
     traits: { key: string; name: string }[]
-    lineages: { key: string; name: string; notes: string }[]
+    /** `spells`: what the lineage gives, by character level. */
+    lineages: { key: string; name: string; notes: string; spells?: { level: number; name: string }[] }[]
   }[]
   backgrounds: {
     key: string
@@ -1526,11 +1529,11 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'defs.check'; rid?: string; kind: DefKind; key?: string; data: Record<string, unknown> }
   | { type: 'homebrew.remove'; rid?: string; key: string }
   | { type: 'item.add'; character_id?: string | null; token_id?: string | null; ref?: string | null; base?: string | null; item?: SheetItem | null; qty?: number }
-  | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id: string }
+  | { type: 'item.give'; from_character_id: string; item_id: string; qty: number; to_token_id?: string | null; to_character_id?: string | null }
   | { type: 'char.build'; rid?: string; id?: string | null; character_id?: string | null; name?: string | null; avatar?: string | null; build: BuildInput; place?: { page_id: string; x: number; y: number } | null }
   | { type: 'char.build_preview'; rid?: string; character_id?: string | null; build: BuildInput; quick_class?: string | null; quick_level?: number }
   | { type: 'char.roll_abilities'; rid?: string }
-  | { type: 'char.level_up'; character_id: string; class_key: string; hp: 'average' | 'roll'; choices: Record<string, string[]> }
+  | { type: 'char.level_up'; rid?: string; character_id: string; class_key: string; hp: 'average' | 'roll'; choices: Record<string, string[]> }
   | { type: 'compendium.get'; kind: CompendiumKind; key: string }
   | { type: 'compendium.add_monster'; key: string }
   | { type: 'compendium.place'; key: string; page_id: string; x: number; y: number; layer?: 'objects' | 'gm' }
@@ -1661,6 +1664,8 @@ export type ServerMessage = { seq?: number } & (
   | ({ type: 'char.build_preview.result' } & BuildPreview)
   | { type: 'char.roll_abilities.result'; rid?: string; values: number[] }
   | { type: 'char.built'; rid?: string; character_id: string }
+  /** Level up done (to the sender): the hit die rolled (`roll`, null = average) and the HP gained. */
+  | { type: 'char.leveled'; rid?: string; character_id: string; level: number; die: number; roll: number | null; hp_die: number; con: number; gained: number; hp_max: number }
   | { type: 'homebrew.list'; entries: HomebrewEntry[] }
   | { type: 'conditions'; conditions: ConditionDef[] }
   /** The auras on the page, sent again whenever they change. */

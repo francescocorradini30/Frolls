@@ -99,9 +99,57 @@ def test_level_up_and_rebuild(client: TestClient, dice: FixedDice) -> None:
         after = Sheet.model_validate(server.characters["bo"].sheet)
         con = (after.abilities.con - 10) // 2
         assert after.level == 2 and after.hp.max == before.hp.max + 9 + con
+        # B17: the sender sees the die rolled and the hit points gained.
+        done = recv(gm, "char.leveled")
+        assert done["roll"] == 9 and done["die"] == 10 and done["con"] == con
+        assert done["gained"] == 9 + con and done["hp_max"] == after.hp.max
         assert any(r.source == "action_surge" for r in after.resources)
         rebuilt = quick("fighter", 3)
         gm.send_json({"type": "char.build", "rid": "rb", "character_id": "bo", "build": rebuilt})
         recv(gm, "char.built")
         again = Sheet.model_validate(server.characters["bo"].sheet)
         assert again.level == 3 and again.inventory == after.inventory
+
+
+def test_level_up_with_a_feat_and_a_partial_increase(client: TestClient) -> None:
+    """B15: a level with an ASI can be confirmed with the increase still half picked."""
+    with client.websocket_connect(WS) as gm:
+        join(gm, "gm", "Master", gm=True)
+        gm.send_json({"type": "char.build", "rid": "b", "id": "bo", "name": "Bo",
+                      "build": quick("fighter", 3)})  # fmt: skip
+        recv(gm, "char.built")
+        gm.send_json(
+            {"type": "char.level_up", "rid": "l", "character_id": "bo",
+             "class_key": "srd-2024_fighter", "choices": {"asi:fighter:4": ["con", ""]}}
+        )  # fmt: skip
+        done = recv(gm, "char.leveled")
+        assert done["rid"] == "l" and done["level"] == 4 and done["roll"] is None
+        sheet = Sheet.model_validate(server.characters["bo"].sheet)
+        assert "asi:fighter:4" in {p["id"] for p in build5e.pending(sheet.build)}
+        gm.send_json({"type": "char.build_preview", "rid": "p", "character_id": "bo",
+                      "build": sheet.build.model_dump(exclude={"hp_rolls"})
+                      | {"choices": {**sheet.build.choices, "asi:fighter:4": ["srd-2024_alert"]}}})
+        assert recv(gm, "char.build_preview.result")["pending"] == []
+
+
+def test_gm_gives_an_item_to_a_character_without_a_token(client: TestClient) -> None:
+    """B11: the GM can give straight to a journal character; a player needs a token."""
+    with client.websocket_connect(WS) as gm, client.websocket_connect(WS) as pl:
+        join(gm, "gm", "Master", gm=True)
+        join(pl, "p1", "Aria")
+        for cid in ("bo", "cy"):
+            gm.send_json({"type": "char.build", "rid": cid, "id": cid, "name": cid,
+                          "build": quick() | {"equipment": {"class": "A"}}})  # fmt: skip
+            recv(gm, "char.built")
+        item = Sheet.model_validate(server.characters["bo"].sheet).inventory[0]
+        gm.send_json({"type": "item.give", "from_character_id": "bo", "item_id": item.id,
+                      "to_character_id": "cy"})  # fmt: skip
+        recv(gm, "chat")
+        names = [i.name for i in Sheet.model_validate(server.characters["cy"].sheet).inventory]
+        assert names.count(item.name) >= 1
+        gm.send_json({"type": "char.update", "id": "cy", "patch": {"player_id": "p1"}})
+        recv(pl, "journal.upsert")
+        cy = Sheet.model_validate(server.characters["cy"].sheet).inventory[0]
+        pl.send_json({"type": "item.give", "from_character_id": "cy", "item_id": cy.id,
+                      "to_character_id": "bo"})  # fmt: skip
+        assert "token" in recv(pl, "error")["detail"]

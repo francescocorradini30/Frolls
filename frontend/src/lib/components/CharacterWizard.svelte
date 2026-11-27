@@ -4,6 +4,8 @@
   import type { AbilityKey, BuildChoice, BuildInput, Character } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { feetLabel } from '../canvas/rules'
+  import { minimd } from '../util/minimd'
+  import BuildChoices from './BuildChoices.svelte'
   import Dialog from './ui/Dialog.svelte'
 
   /** Character creation (and rebuild): five steps, a live preview from the server. */
@@ -64,6 +66,20 @@
   const points = $derived(draft.base_scores ? ABILITIES.reduce((n, a) => n + (COST[draft.base_scores![a]] ?? 99), 0) : 0)
   const stepChoices = $derived((preview?.choices ?? []).filter((c) => c.id !== 'species:lineage'))
   const pendingCount = $derived(preview?.pending.length ?? 0)
+  /** The step where each pending choice is made. */
+  const stepOf = (id: string) => (id === 'species:lineage' || id === 'background:increase' ? 1 : id === 'abilities' ? 2 : 3)
+  const pendingHere = $derived((preview?.pending ?? []).filter((c) => stepOf(c.id) === step).length)
+  /** Primary abilities in the reader's language ("Strength or Dexterity"). */
+  function primaryOf(text: string): string {
+    const names: Record<string, AbilityKey> = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' }
+    return text.replace(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b/g, (w) => abilityName(names[w.toLowerCase()]))
+      .replace(/\band\b/, t('wiz.and')).replace(/\bor\b/, t('wiz.or'))
+  }
+  // The species' traits and the background's feat: their rules texts for the details.
+  $effect(() => {
+    const refs = [...(species?.traits.map((tr) => tr.key) ?? []), ...(background?.feat ? [background.feat] : [])]
+    if (refs.length) store.loadTexts(refs)
+  })
 
   $effect(() => {
     void store.loadCatalog()
@@ -157,16 +173,15 @@
     draft.base_scores = scores
   }
 
-  function toggle(c: BuildChoice, key: string) {
+  function pick(c: BuildChoice, keys: string[]) {
     if (c.id.endsWith(':subclass')) {
       const i = draft.classes.findIndex((x) => x.key.endsWith(c.id.split(':')[0]))
-      if (i >= 0) draft.classes[i].subclass = draft.classes[i].subclass === key ? '' : key
+      if (i >= 0) draft.classes[i].subclass = keys[0] ?? ''
       return
     }
-    const now = draft.choices[c.id] ?? []
-    const next = now.includes(key) ? now.filter((k) => k !== key) : now.length >= c.count ? (c.count === 1 ? [key] : now) : [...now, key]
-    draft.choices = { ...draft.choices, [c.id]: next }
+    draft.choices = { ...draft.choices, [c.id]: keys }
   }
+  const subclassOf = (id: string) => draft.classes.find((x) => x.key.endsWith(id.split(':')[0]))?.subclass ?? ''
 
   function suggest(c: BuildChoice) {
     const names = c.id.endsWith(':cantrips') ? rec?.cantrips : c.id.endsWith(':spells') ? rec?.spells : c.id.endsWith(':skills') ? null : null
@@ -175,10 +190,6 @@
     if (c.id.endsWith(':skills') && rec) keys = rec.skills.filter((s) => c.options.some((o) => o.key === s))
     keys = [...keys, ...c.options.map((o) => o.key).filter((k) => !keys.includes(k))].slice(0, c.count)
     draft.choices = { ...draft.choices, [c.id]: keys }
-  }
-
-  function setAsi(c: BuildChoice, value: string[]) {
-    draft.choices = { ...draft.choices, [c.id]: value }
   }
 
   function create() {
@@ -210,12 +221,16 @@
 <Dialog title={t('wiz.title')} size="xl" {onClose} onkey={onKey} closeOnBackdrop={false}>
   {#snippet header()}
     <strong>{existing ? t('wiz.rebuild', { name: existing.name }) : t('wiz.new')}</strong>
-    {#if pendingCount}<span class="badge warn" title={t('cs.pendingTitle')}>⚠ {t('cs.pending', { n: pendingCount })}</span>{/if}
+    {#if pendingCount}
+      <button class="badge warn" title={t('wiz.pendingGo', { list: (preview?.pending ?? []).map((c) => c.label).join(', ') })}
+        onclick={() => (step = stepOf(preview!.pending[0].id))}>⚠ {t('cs.pending', { n: pendingCount })}</button>
+    {/if}
   {/snippet}
   <div class="cols">
     <nav class="rail">
       {#each STEPS as s, i (s)}
-        <button class:active={step === i} onclick={() => (step = i)}><span class="num">{i + 1}</span>{s}</button>
+        <button class:active={step === i} onclick={() => (step = i)}><span class="num">{i + 1}</span>{s}
+          {#if (preview?.pending ?? []).some((c) => stepOf(c.id) === i)}<i class="dot" title={t('cs.pendingTitle')}></i>{/if}</button>
       {/each}
     </nav>
 
@@ -232,7 +247,7 @@
           {#each cat.classes as c (c.key)}
             <button class="card" class:on={draft.classes[0].key === c.key} onclick={() => setClass(c.key)}>
               <b>{c.name}</b>
-              <small>d{c.hit_die} · {c.primary}</small>
+              <small>d{c.hit_die} · {primaryOf(c.primary)}</small>
               <small class="muted">{c.caster === 'none' ? t('wiz.martial') : c.caster === 'pact' ? t('wiz.pact') : c.caster === 'full' ? t('wiz.fullCaster') : t('wiz.halfCaster')}</small>
               {#if SIMPLE.includes(c.key)}<span class="tag">{t('wiz.simple')}</span>{/if}
             </button>
@@ -240,6 +255,46 @@
         </div>
 
       {:else if step === 1}
+        <h4>{t('featSrc.species')}</h4>
+        <div class="cards">
+          {#each cat.species as s (s.key)}
+            <button class="card" class:on={draft.species === s.key} onclick={() => { draft.species = s.key; draft.lineage = ''; draft.size = null }}>
+              <b>{s.name}</b>
+              <small>{s.speed} ft · {s.sizes.join(' or ')}</small>
+              <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
+            </button>
+          {/each}
+        </div>
+        {#if species?.lineages.length}
+          <label class="row">{t('wiz.lineage')}
+            <select value={draft.lineage} aria-label={t('wiz.lineage')} onchange={(e) => (draft.lineage = e.currentTarget.value)}>
+              <option value="">—</option>
+              {#each species.lineages as l (l.key)}<option value={l.key}>{l.name}{l.notes ? ` — ${l.notes}` : ''}</option>{/each}
+            </select></label>
+          {@const lin = species.lineages.find((l) => l.key === draft.lineage)}
+          {#if lin}
+            <div class="details" data-testid="lineage-details">
+              <b>{lin.name}</b>{#if lin.notes}<span> · {lin.notes}</span>{/if}
+              {#if lin.spells?.length}<ul>{#each lin.spells as sp (sp.level + sp.name)}<li><small class="muted">{t('wiz.levelN', { n: sp.level })}</small> {sp.name}</li>{/each}</ul>{/if}
+            </div>
+          {/if}
+        {/if}
+        {#if species}
+          <details class="details">
+            <summary>{t('wiz.traits', { name: species.name })}</summary>
+            {#each species.traits as tr (tr.key)}
+              <p><b>{tr.name}.</b></p>{#if store.ruleTexts[tr.key]}<div class="md">{@html minimd(store.ruleTexts[tr.key])}</div>{/if}
+            {/each}
+          </details>
+        {/if}
+        {#if species && species.sizes.length > 1}
+          <label class="row">{t('s5.size')}
+            <select value={draft.size ?? species.sizes[species.sizes.length - 1]} aria-label={t('s5.size')}
+              onchange={(e) => (draft.size = e.currentTarget.value as 'small' | 'medium')}>
+              {#each species.sizes as z (z)}<option value={z}>{z}</option>{/each}
+            </select></label>
+        {/if}
+
         <h4>{t('featSrc.background')}</h4>
         <div class="cards">
           {#each cat.backgrounds as b (b.key)}
@@ -264,32 +319,13 @@
               <button class="btn small" onclick={recommendedIncrease}>{t('wiz.recommended')}</button>
             </span>
           </div>
+          {#if store.ruleTexts[background.feat]}
+            <details class="details">
+              <summary>{featName(background.feat)}{background.feat_option ? ` (${background.feat_option})` : ''}</summary>
+              <div class="md">{@html minimd(store.ruleTexts[background.feat])}</div>
+            </details>
+          {/if}
         {/if}
-        <h4>{t('featSrc.species')}</h4>
-        <div class="cards">
-          {#each cat.species as s (s.key)}
-            <button class="card" class:on={draft.species === s.key} onclick={() => { draft.species = s.key; draft.lineage = ''; draft.size = null }}>
-              <b>{s.name}</b>
-              <small>{s.speed} ft · {s.sizes.join(' or ')}</small>
-              <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
-            </button>
-          {/each}
-        </div>
-        {#if species?.lineages.length}
-          <label class="row">{t('wiz.lineage')}
-            <select value={draft.lineage} aria-label={t('wiz.lineage')} onchange={(e) => (draft.lineage = e.currentTarget.value)}>
-              <option value="">—</option>
-              {#each species.lineages as l (l.key)}<option value={l.key}>{l.name}{l.notes ? ` — ${l.notes}` : ''}</option>{/each}
-            </select></label>
-        {/if}
-        {#if species && species.sizes.length > 1}
-          <label class="row">{t('s5.size')}
-            <select value={draft.size ?? species.sizes[species.sizes.length - 1]} aria-label={t('s5.size')}
-              onchange={(e) => (draft.size = e.currentTarget.value as 'small' | 'medium')}>
-              {#each species.sizes as z (z)}<option value={z}>{z}</option>{/each}
-            </select></label>
-        {/if}
-
       {:else if step === 2}
         <div class="tabs">
           {#each methods as m (m)}
@@ -333,48 +369,7 @@
         </div>
 
       {:else if step === 3}
-        {#each stepChoices as c (c.id)}
-          {@const picked = c.id.endsWith(':subclass') ? [draft.classes.find((x) => x.key.endsWith(c.id.split(':')[0]))?.subclass ?? ''].filter(Boolean) : (draft.choices[c.id] ?? [])}
-          <div class="choice">
-            <div class="choice-head">
-              <b>{c.label}</b><small class="muted">{t('wiz.levelN', { n: c.level })}</small>
-              {#if c.kind !== 'asi_or_feat'}<small class:warn={picked.length < c.count}>{picked.length}/{c.count}</small>{/if}
-              {#if c.id.endsWith(':cantrips') || c.id.endsWith(':spells') || c.id.endsWith(':skills')}
-                <button class="link" onclick={() => suggest(c)}>{t('wiz.suggested')}</button>
-              {/if}
-            </div>
-            {#if c.kind === 'asi_or_feat'}
-              {@const v = draft.choices[c.id] ?? []}
-              {@const isFeat = v.length === 1}
-              <div class="row">
-                <label><input type="radio" checked={!isFeat} onchange={() => setAsi(c, [])} /> +2 / +1 +1</label>
-                {#if !isFeat}
-                  {#each [0, 1] as i (i)}
-                    <select value={v[i] ?? ''} aria-label={t('wiz.increaseN', { n: i + 1 })}
-                      onchange={(e) => { const n = [...v]; n[i] = e.currentTarget.value; setAsi(c, n.filter(Boolean)) }}>
-                      <option value="">—</option>{#each ABILITIES as a (a)}<option value={a}>{NAMES[a]}</option>{/each}
-                    </select>
-                  {/each}
-                {/if}
-                <label><input type="radio" checked={isFeat} onchange={() => setAsi(c, [c.options[0]?.key ?? ''])} /> {t('wiz.feat')}</label>
-                {#if isFeat}
-                  <select value={v[0]} aria-label={t('wiz.feat')} onchange={(e) => setAsi(c, [e.currentTarget.value])}>
-                    {#each c.options as o (o.key)}<option value={o.key}>{o.name}</option>{/each}
-                  </select>
-                {/if}
-              </div>
-            {:else}
-              <div class="chips">
-                {#each c.options as o (o.key)}
-                  <button class="chip" class:on={picked.includes(o.key)} title={o.hint} onclick={() => toggle(c, o.key)}>{o.name}</button>
-                {/each}
-              </div>
-            {/if}
-            {#each (preview?.errors ?? []).filter((x) => x.choice_id === c.id) as err (err.message)}<p class="warn">{err.message}</p>{/each}
-          </div>
-        {:else}
-          <p class="muted">{t('wiz.nothing')}</p>
-        {/each}
+        <BuildChoices choices={stepChoices} picks={draft.choices} {subclassOf} errors={preview?.errors ?? []} onpick={pick} onsuggest={suggest} />
 
       {:else}
         {#if !existing}
@@ -394,12 +389,19 @@
         <label class="row">{t('common.name')} <input bind:value={name} maxlength="120" placeholder="Mira Thorne" aria-label={t('wiz.name')} /></label>
         {#if !existing}<label class="row"><input type="checkbox" bind:checked={place} /> {t('wiz.place')}</label>{/if}
         <div class="row end">
-          <button class="btn primary" onclick={create} disabled={!!preview?.errors.length}>{existing ? 'Rebuild' : 'Create'}</button>
+          <button class="btn primary" onclick={create} disabled={!!preview?.errors.length}
+            title={preview?.errors[0]?.message ?? ''}>{existing ? t('wiz.save') : t('wiz.create')}</button>
         </div>
       {/if}
       <div class="nav">
         <button class="btn small" disabled={step === 0} onclick={() => (step -= 1)}>{t('wiz.back')}</button>
-        {#if step < 4}<button class="btn small" onclick={() => (step += 1)}>{step === 3 && pendingCount ? t('wiz.skip') : t('wiz.next')}</button>{/if}
+        <span class="row">
+          {#if existing && step < 4}
+            <button class="btn small primary" onclick={create} disabled={!!preview?.errors.length}
+              title={preview?.errors[0]?.message ?? ''}>{t('wiz.save')}</button>
+          {/if}
+          {#if step < 4}<button class="btn small" onclick={() => (step += 1)}>{pendingHere ? t('wiz.skip') : t('wiz.next')}</button>{/if}
+        </span>
       </div>
     </section>
 
@@ -572,42 +574,29 @@
     width: 24px;
     cursor: pointer;
   }
-  .choice {
-    padding: 8px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--danger);
   }
-  .choice-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
+  .details {
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 0.82rem;
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .chip {
-    border: 1px solid var(--border);
-    background: none;
-    color: var(--text-muted);
-    border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 0.8rem;
+  .details summary {
     cursor: pointer;
   }
-  .chip.on {
-    border-color: var(--accent);
-    background: var(--surface-3);
-    color: var(--text);
+  .details ul {
+    margin: 4px 0 0;
+    padding-left: 16px;
   }
-  .link {
+  .badge.warn {
     border: none;
     background: none;
-    color: var(--accent-3);
     cursor: pointer;
-    padding: 0;
   }
   .pack {
     display: flex;
