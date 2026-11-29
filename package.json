@@ -1,7 +1,7 @@
 {
   "name": "frolls",
   "private": true,
-  "version": "0.14.4",
+  "version": "0.14.5",
   "scripts": {
     "dev": "\"backend/.venv/Scripts/python\" scripts/dev.py",
     "backup": "\"backend/.venv/Scripts/python\" scripts/backup.py",
