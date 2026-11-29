@@ -57,6 +57,28 @@ def stable_id(prefix: str, key: str) -> str:
     return f"{prefix}-{hashlib.sha1(key.encode()).hexdigest()[:16]}"
 
 
+def entry(kind: str, key: str) -> dict[str, Any] | None:
+    """A species, background or feat: the game's own (homebrew) or the SRD's."""
+    own = defs.origin(kind, key)
+    if own is not None:
+        return dict(own)
+    return compendium.get(kind, key)  # type: ignore[arg-type]
+
+
+def feat_entries() -> list[dict[str, Any]]:
+    """Every feat: the SRD's, then the game's own."""
+    return [*compendium.entries("feat").values(), *(dict(f) for f in defs.origins("feat"))]
+
+
+def class_data(key: str) -> dict[str, Any] | None:
+    """A class with the game's own subclasses after the SRD's."""
+    data = compendium.get("class", key)
+    own = [dict(s) for s in defs.origins("subclass") if s.get("class") == key]
+    if data is None or not own:
+        return data
+    return data | {"subclasses": [*data["subclasses"], *own]}
+
+
 def ctx(sheet: Sheet) -> rules.Ctx:
     levels = {short(c.key): c.level for c in sheet.build.classes}
     total = sum(levels.values()) or sheet.level
@@ -74,7 +96,7 @@ def weapon_training(sheet: Sheet) -> str | None:
     """The first class's weapon training, None for hand-made sheets (trained with all)."""
     if not sheet.build.classes:
         return None
-    data = compendium.get("class", sheet.build.classes[0].key)
+    data = class_data(sheet.build.classes[0].key)
     picked = {k for keys in sheet.build.choices.values() for k in keys}
     for key, training in rules.WEAPON_TRAINING_OPTIONS.items():
         if key in picked:
@@ -118,7 +140,7 @@ def _skill_opts(keys: list[str]) -> list[dict[str, str]]:
 def _feats(category: str) -> list[dict[str, str]]:
     return [
         _opt(f["key"], f["name"], f.get("prerequisite", ""))
-        for f in compendium.entries("feat").values()
+        for f in feat_entries()
         if f["category"] == category
     ]
 
@@ -177,7 +199,7 @@ def choices(build: Build) -> list[Choice]:
     out: list[Choice] = []
     picked = build.choices
     for i, cl in enumerate(build.classes):
-        data = compendium.get("class", cl.key)
+        data = class_data(cl.key)
         if data is None:
             continue
         key = short(cl.key)
@@ -254,7 +276,7 @@ def choices(build: Build) -> list[Choice]:
                 Choice(f"{key}:spells", "pick", f"{data['name']} prepared spells", 1, prepared,
                        options)
             )  # fmt: skip
-    species = compendium.get("species", build.species) if build.species else None
+    species = entry("species", build.species) if build.species else None
     if species and species["lineages"]:
         out.append(
             Choice("species:lineage", "pick", f"{species['name']} lineage", 1, 1,
@@ -293,15 +315,15 @@ def validate(build: Build) -> list[dict[str, str]]:
     """Errors in the choices: unknown keys, too many picks, wrong ability increases."""
     errors: list[dict[str, str]] = []
     for cl in build.classes:
-        if compendium.get("class", cl.key) is None:
+        if class_data(cl.key) is None:
             errors.append({"choice_id": "class", "message": f"unknown class {cl.key}"})
     if len({c.key for c in build.classes}) != len(build.classes):
         errors.append({"choice_id": "class", "message": "a class can appear only once"})
     if sum(c.level for c in build.classes) > 20:
         errors.append({"choice_id": "class", "message": "the total level is at most 20"})
-    if build.species and compendium.get("species", build.species) is None:
+    if build.species and entry("species", build.species) is None:
         errors.append({"choice_id": "species", "message": "unknown species"})
-    background = compendium.get("background", build.background) if build.background else None
+    background = entry("background", build.background) if build.background else None
     if build.background and background is None:
         errors.append({"choice_id": "background", "message": "unknown background"})
     if background and build.bg_increase:
@@ -394,7 +416,7 @@ def ability_parts(sheet: Sheet) -> dict[str, dict[str, int | None]] | None:
 
 def _skills(build: Build) -> dict[str, int]:
     out: dict[str, int] = {}
-    background = compendium.get("background", build.background) if build.background else None
+    background = entry("background", build.background) if build.background else None
     picks = list(background["skills"]) if background else []
     for cid, keys in build.choices.items():
         if cid.endswith(":skills") or cid in ("human:skill", "custom:skills"):
@@ -414,7 +436,7 @@ def _feat_origins(build: Build) -> list[tuple[str, str, str]]:
     """(feat key, source, origin) of every feat the build gives; the origin (the choice id,
     or "background") names the feat's own choices ("<origin>:ability")."""
     out: list[tuple[str, str, str]] = []
-    background = compendium.get("background", build.background) if build.background else None
+    background = entry("background", build.background) if build.background else None
     if background and background["feat"]:
         out.append((background["feat"], "background", "background"))
     for cid, keys in build.choices.items():
@@ -437,7 +459,7 @@ def _feat_increases(build: Build) -> list[tuple[str, str, Choice]]:
         inc = feature_def(key).ability_increase
         if inc is None:
             continue
-        name = (compendium.get("feat", key) or {}).get("name") or feature_def(key).name or key
+        name = (entry("feat", key) or {}).get("name") or feature_def(key).name or key
         parts = origin.split(":")
         level = 19 if origin.endswith(":boon") else int(parts[2]) if origin.startswith("asi:") else 1
         options = [_opt(a, ABILITY_NAMES[a]) for a in (inc.abilities or ABILITIES)]
@@ -546,7 +568,7 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
         feats.extend(_feature_cards(key, name, source, level, feature_def(key)))
 
     for cl in build.classes:
-        data = compendium.get("class", cl.key)
+        data = class_data(cl.key)
         if data is None:
             continue
         for f in data["features"]:
@@ -566,11 +588,11 @@ def _auto_features(sheet: Sheet) -> list[Feature]:
             for k in build.choices.get(f"{short(cl.key)}:{rule.id}", []):
                 if k in names:
                     add(k, names[k], "class", rule.level)
-    species = compendium.get("species", build.species) if build.species else None
+    species = entry("species", build.species) if build.species else None
     for t in species["traits"] if species else []:
         add(t["key"], t["name"], "species", 0)
     for key, source in _feat_keys(build):
-        feat = compendium.get("feat", key)
+        feat = entry("feat", key)
         if feat:
             add(key, feat["name"], source, 0)
     return feats
@@ -626,6 +648,15 @@ def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
             entry = _spell_by_name(name)
             if entry:
                 out.append(_spell_from(entry, sheet.build.lineage, True))
+    # The game's own species (by character level) and subclasses (by class level).
+    own = [(defs.origin("species", sheet.build.species), level)]
+    own += [(defs.origin("subclass", cl.subclass), cl.level) for cl in sheet.build.classes]
+    for data, at in own:
+        for row in (data or {}).get("spells") or []:
+            for key in row["spells"] if at >= row["level"] else []:
+                found = spell_entry(key)
+                if found and all(s.ref != key for s in out):
+                    out.append(_spell_from(found, str(data["key"]), True))  # type: ignore[index]
     picked = [short(k) for keys in sheet.build.choices.values() for k in keys]
     for cl in sheet.build.classes:
         # Class, subclass and options picked (Circle of the Land: the land).
@@ -670,13 +701,13 @@ def _built(sheet: Sheet) -> Sheet:
             data["abilities"][ability] = max(data["abilities"][ability], score)
     sheet = Sheet.model_validate(data)
     c = ctx(sheet)
-    first = compendium.get("class", build.classes[0].key) or {}
+    first = class_data(build.classes[0].key) or {}
     names = []
     for cl in build.classes:
-        cd = compendium.get("class", cl.key)
+        cd = class_data(cl.key)
         names.append(f"{cd['name'] if cd else short(cl.key).title()} {cl.level}")
-    species = compendium.get("species", build.species) if build.species else None
-    background = compendium.get("background", build.background) if build.background else None
+    species = entry("species", build.species) if build.species else None
+    background = entry("background", build.background) if build.background else None
     level = min(20, c.level)
     lineage = rules.LINEAGES.get(build.lineage)
 
@@ -695,7 +726,7 @@ def _built(sheet: Sheet) -> Sheet:
     rolls = list(build.hp_rolls[: level - 1])
     dice: list[int] = []
     for cl in build.classes:
-        cd = compendium.get("class", cl.key)
+        cd = class_data(cl.key)
         dice += [int(cd["hit_die"]) if cd else 8] * cl.level
     rolls += [d // 2 + 1 for d in dice[1 + len(rolls) : level]]
     hp_max = max(
@@ -726,8 +757,8 @@ def _built(sheet: Sheet) -> Sheet:
 
     # Spellcasting: first caster class's ability, slot maximums, Pact Magic.
     caster = next(
-        (compendium.get("class", cl.key) for cl in build.classes
-         if (compendium.get("class", cl.key) or {}).get("spell_ability")),
+        (class_data(cl.key) for cl in build.classes
+         if (class_data(cl.key) or {}).get("spell_ability")),
         None,
     )  # fmt: skip
     if caster:
@@ -874,7 +905,7 @@ def quick_build(
     rec = rules.RECOMMENDED[key]
     priority, bg_short, skills, cantrips, spells = rec
     background = background or PREFIX + bg_short
-    bg = compendium.get("background", background) or {}
+    bg = entry("background", background) or {}
     bg_abilities = list(bg.get("abilities") or [])
     order = [a for a in priority if a in bg_abilities]
     increase = {order[0]: 2, order[1]: 1} if len(order) >= 2 else {}
@@ -966,7 +997,7 @@ def level_up(
         cl = build.classes[-1]
     else:
         cl.level += 1
-    data = compendium.get("class", class_key)
+    data = class_data(class_key)
     die = int(data["hit_die"]) if data else 8
     rolls = list(build.hp_rolls)
     # Missing earlier rolls count as averages.

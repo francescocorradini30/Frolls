@@ -56,7 +56,18 @@ class CharactersMixin(ServerBase):
         if not player.is_gm and (build.ability_bonus or build.ability_override):
             if self.option_or("ability_scores", "standard") != "any":
                 raise GameError("only the GM changes the computed scores in this game")
+        keys = [build.species, build.background, *(c.subclass for c in build.classes)]
+        self._no_hidden(player, keys + [k for ks in build.choices.values() for k in ks])
         return build
+
+    def _no_hidden(self, player: Player, keys: list[str]) -> None:
+        """A player can't pick the GM's hidden subclasses, species, backgrounds or feats."""
+        if player.is_gm:
+            return
+        for key in keys:
+            h = self.homebrew.get(key)
+            if h is not None and not self._sees_homebrew(player, h):  # type: ignore[attr-defined]
+                raise GameError("not an option here")
 
     def _built_sheet(self, base: Sheet, build: Build, size: str | None) -> tuple[Sheet, list]:
         errors = build5e.validate(build)
@@ -230,7 +241,7 @@ class CharactersMixin(ServerBase):
         rule = self.option_or("hp_on_level", "average")
         if not player.is_gm and rule != "choice" and msg.hp != rule:
             raise GameError("hit points this game: {rule}", rule=rule)
-        data = compendium.get("class", msg.class_key)
+        data = build5e.class_data(msg.class_key)
         if data is None:
             raise GameError("unknown class")
         hp_roll = None
@@ -239,6 +250,7 @@ class CharactersMixin(ServerBase):
             result = chat.roll_to_dict(dice_roll(f"1d{data['hit_die']}"))
             inline.append(result)
             hp_roll = int(result["total"])
+        self._no_hidden(player, [k for ks in msg.choices.values() for k in ks])
         out = build5e.level_up(sheet, msg.class_key, hp_roll, msg.choices)
         if errors := build5e.validate(out.build):
             raise GameError(errors[0]["message"])
@@ -287,7 +299,7 @@ class CharactersMixin(ServerBase):
 
 
 def compendium_sizes(build: Build) -> list[str]:
-    species = compendium.get("species", build.species) if build.species else None
+    species = build5e.entry("species", build.species) if build.species else None
     return list(species["sizes"]) if species else []
 
 
@@ -304,9 +316,9 @@ def equip_new(sheet: Sheet, build: Build, picks: dict[str, str]) -> Sheet:
     gold = 0
     sources = []
     if build.classes:
-        sources.append(("class", compendium.get("class", build.classes[0].key)))
+        sources.append(("class", build5e.class_data(build.classes[0].key)))
     if build.background:
-        sources.append(("background", compendium.get("background", build.background)))
+        sources.append(("background", build5e.entry("background", build.background)))
     for which, data in sources:
         if not data:
             continue
@@ -323,7 +335,7 @@ def equip_new(sheet: Sheet, build: Build, picks: dict[str, str]) -> Sheet:
                 item = Item(id=str(uuid.uuid4()), name=key[:80], kind="gear", qty=qty)
             items = inventory.stack(items, item)
     training = (
-        set((compendium.get("class", build.classes[0].key) or {}).get("armor", []))
+        set((build5e.class_data(build.classes[0].key) or {}).get("armor", []))
         if build.classes
         else set()
     )

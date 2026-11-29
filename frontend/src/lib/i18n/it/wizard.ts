@@ -72,6 +72,7 @@ export const wizard: typeof en = {
   'wiz.or': 'o',
   'wiz.pendingGo': (p) => `Ancora da scegliere: ${p.list}. Clicca per andarci.`,
   'wiz.traits': (p) => `Tratti: ${p.name}`,
+  'wiz.homebrew': 'Creato dal GM per questa partita',
   'wiz.save': 'Salva',
   'wiz.create': 'Crea',
   'wiz.asiIncrease': 'Aumenta le caratteristiche',

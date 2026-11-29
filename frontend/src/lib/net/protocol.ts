@@ -1062,9 +1062,11 @@ export interface SheetDerived {
   forms?: Record<string, FormOption[]>
 }
 
-export type HomebrewKind = 'item' | 'spell' | 'monster' | 'effect' | 'feature' | 'condition'
+/** Subclasses, species, backgrounds and feats a game adds to the SRD's (wizard and level up). */
+export type OriginKind = 'subclass' | 'species' | 'background' | 'feat'
+export type HomebrewKind = 'item' | 'spell' | 'monster' | 'effect' | 'feature' | 'condition' | OriginKind
 /** What the rules editor edits. */
-export type DefKind = 'item' | 'spell' | 'effect' | 'feature' | 'condition'
+export type DefKind = 'item' | 'spell' | 'effect' | 'feature' | 'condition' | OriginKind
 
 /** A homebrew entry of the game (players get only the visible ones). `override`: the game's
  * version of an SRD entry (same key). Effects say what the effect dialog needs. */
@@ -1076,6 +1078,9 @@ export interface HomebrewEntry {
   override?: boolean
   concentration?: boolean
   save?: boolean
+  /** Subclasses, species, backgrounds and feats: the entry in the wizard catalog's shape
+   * (a subclass names its `class`). */
+  entry?: Record<string, unknown> & { key: string; name: string; class?: string }
 }
 
 /** A row of the rules editor's list. */
@@ -1206,11 +1211,12 @@ export interface CompendiumCatalog {
     tools: string
     equipment: { A: [string, number][]; A_gp: number; B_gp: number }
     features: { key: string; name: string; level: number; levels: number[] }[]
-    subclasses: { key: string; name: string; features?: { key: string; name: string; level: number }[] }[]
+    subclasses: { key: string; name: string; homebrew?: boolean; features?: { key: string; name: string; level: number }[] }[]
   }[]
   species: {
     key: string
     name: string
+    homebrew?: boolean
     sizes: ('small' | 'medium')[]
     speed: number
     traits: { key: string; name: string }[]
@@ -1220,6 +1226,7 @@ export interface CompendiumCatalog {
   backgrounds: {
     key: string
     name: string
+    homebrew?: boolean
     abilities: AbilityKey[]
     feat: string
     feat_option: string
@@ -1227,7 +1234,7 @@ export interface CompendiumCatalog {
     tool: string
     equipment: { A: [string, number][]; A_gp: number; B_gp: number }
   }[]
-  feats: { key: string; name: string; category: string; prerequisite: string }[]
+  feats: { key: string; name: string; category: string; prerequisite: string; homebrew?: boolean }[]
   recommended: Record<string, { abilities: AbilityKey[]; background: string; skills: string[]; cantrips: string[]; spells: string[] }>
   xp: number[]
   item_names: Record<string, string>

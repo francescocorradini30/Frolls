@@ -126,7 +126,8 @@ def test_check_list_schemas_and_permissions(client: TestClient) -> None:
         join(pl, "p1", "Aria")
         gm.send_json({"type": "defs.schemas", "rid": "x"})
         schemas = recv(gm, "defs.schemas")["schemas"]
-        assert set(schemas) == {"spell", "effect", "feature", "item", "condition"}
+        assert set(schemas) == {"spell", "effect", "feature", "item", "condition", "subclass",
+                                "species", "background", "feat"}  # fmt: skip
         assert "key" not in schemas["condition"]["properties"]
         assert "preset" not in schemas["effect"]["properties"]
         assert "id" not in schemas["item"]["properties"]
@@ -194,7 +195,9 @@ def test_editor_texts_have_italian() -> None:
     from app.rules5e.sheet import FeatureDef, Item, SpellDef
 
     seen: set[str] = set()
-    for model in (SpellDef, EffectDef, FeatureDef, Item, ConditionDef):
+    from app.rules5e.origins import MODELS
+
+    for model in (SpellDef, EffectDef, FeatureDef, Item, ConditionDef, *MODELS.values()):
         editor_docs.annotate(model.model_json_schema(), "en", seen)
     seen |= set(editor_docs.VALUES.values())
     missing = sorted(t for t in seen if any(c.isalpha() for c in t) and t not in CATALOGS["it"])

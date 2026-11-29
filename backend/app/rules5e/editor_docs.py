@@ -15,6 +15,16 @@ from app.i18n import tr
 
 # Field name -> label, where the name alone doesn't read well.
 LABELS: dict[str, str] = {
+    "class_name": "Class",
+    "sizes": "Sizes",
+    "traits": "Traits",
+    "feat": "Origin feat",
+    "feat_option": "Feat option",
+    "gold_with_pack": "Gold with pack A",
+    "gold_instead": "Gold instead (B)",
+    "prereq_level": "Level needed",
+    "repeatable": "Repeatable",
+    "prerequisite": "Prerequisite",
     "abilities": "Abilities",
     "ability": "Ability",
     "actions": "Standard actions",
@@ -177,6 +187,34 @@ LABELS: dict[str, str] = {
 
 # "Model.field" (or a bare field name) -> help text.
 HELP: dict[str, str] = {
+    # Subclasses, species, backgrounds, feats (`origins.py`)
+    "SubclassDef.class_name": "The class this subclass belongs to: it appears in that class's subclass choice.",
+    "SubclassDef.text": "What the subclass is about, shown in the wizard.",
+    "SubclassDef.features": "The features it gives, each from a class level.",
+    "SubclassDef.spells": "Spells always prepared, from a class level.",
+    "LevelFeature.level": "The class level that gives this feature.",
+    "LevelFeature.feature": "What the feature does: name, text, use, passive effect.",
+    "LevelSpells.level": "The level from which these spells are always prepared.",
+    "LevelSpells.spells": "Compendium keys of the spells (srd-2024_…).",
+    "SpeciesDef.sizes": "The sizes a member can be (the player picks one).",
+    "SpeciesDef.speed": "Walking speed in feet.",
+    "SpeciesDef.text": "What the species is about, shown in the wizard.",
+    "SpeciesDef.traits": "The traits every member has: each one is a feature.",
+    "SpeciesDef.spells": "Spells always prepared, from a character level.",
+    "BackgroundDef.abilities": "The three scores the player can raise (+2 and +1, or +1 to all three).",
+    "BackgroundDef.feat": "Compendium key of the origin feat it gives (srd-2024_… or a homebrew feat).",
+    "BackgroundDef.feat_option": "The feat's option, when it has one (Magic Initiate: Cleric).",
+    "BackgroundDef.skills": "The skill proficiencies it gives.",
+    "BackgroundDef.tool": "The tool proficiency it gives (a name).",
+    "BackgroundDef.text": "What the background is about, shown in the wizard.",
+    "BackgroundDef.equipment": "Pack A: the items (compendium keys) and how many.",
+    "BackgroundDef.gold_with_pack": "Gold that comes with pack A.",
+    "BackgroundDef.gold_instead": "Option B: this much gold instead of the pack.",
+    "EquipmentItem.item": "Compendium key of the item (srd-2024_…); other text = a plain object with that name.",
+    "FeatDef.category": "Where the feat can be picked: origin (backgrounds, Human), general (ASI levels), fighting style, epic boon (level 19).",
+    "FeatDef.prerequisite": "Shown next to the name (not checked).",
+    "FeatDef.prereq_level": "The character level it needs (shown only).",
+    "FeatDef.repeatable": "Can be taken more than once.",
     # Modifiers and filters
     "Modifier.kind": "What the modifier changes: rolls, AC, damage taken or dealt, conditions, speed, healing.",
     "Modifier.value": "The number it adds (bonus, AC, damage, feet of speed, critical range, DC).",

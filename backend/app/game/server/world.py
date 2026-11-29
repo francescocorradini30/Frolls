@@ -119,7 +119,12 @@ class WorldMixin(ServerBase):
     async def on_compendium_texts(self, conn: Connection, msg: p.CompendiumTexts) -> None:
         texts = compendium.texts(msg.refs)
         for ref in msg.refs:
-            h = self.homebrew.get(ref)
+            h = self.homebrew.get(ref.split("~")[0])
+            if h is not None and "~" in ref:
+                # A feature written inside a homebrew subclass or species.
+                if conn.player and self._sees_homebrew(conn.player, h):
+                    texts[ref] = str((self.defs.features.get(ref) or {}).get("text") or "")
+                continue
             if h is not None and conn.player and self._sees_homebrew(conn.player, h):
                 text = h.data.get("notes") or h.data.get("description") or h.data.get("text")
                 texts[ref] = text or texts.get(ref, "")

@@ -75,7 +75,7 @@ export function shapeOf(n: JsonSchema, root: JsonSchema): Shape {
 /** A new value for a node: its default, else the first allowed value. */
 export function defaultOf(node: JsonSchema, root: JsonSchema): unknown {
   const { node: n, nullable } = unwrap(node, root)
-  if (n.default !== undefined) return structuredClone(n.default)
+  if (n.default !== undefined) return JSON.parse(JSON.stringify(n.default)) // the schema may be reactive (a proxy)
   if (nullable) return null
   const shape = shapeOf(n, root)
   switch (shape.kind) {

@@ -2,6 +2,7 @@
 """Italian server texts, keyed by the English template."""
 
 IT: dict[str, str] = {
+    "not an option here": "non è un'opzione possibile qui",
     # Chat and macros
     "Unknown command: /{command}": "Comando sconosciuto: /{command}",
     "Empty message": "Messaggio vuoto",

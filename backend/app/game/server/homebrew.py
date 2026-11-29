@@ -25,10 +25,11 @@ from app.rules5e import conditions as cond5e
 from app.rules5e import describe as describe5e
 from app.rules5e import editor_docs, inventory
 from app.rules5e import effects as effects5e
+from app.rules5e import origins as origins5e
 from app.rules5e.effects import EffectDef
 from app.rules5e.sheet import FeatureDef, Item, Sheet, Spell, SpellDef
 
-KINDS = {"item", "spell", "monster", "effect", "feature", "condition"}
+KINDS = {"item", "spell", "monster", "effect", "feature", "condition", *origins5e.KINDS}
 # Spell fields that say where a spell on a sheet comes from, kept when its definition changes.
 SPELL_OWN = (
     "id",
@@ -116,7 +117,28 @@ def validated(kind: str, data: dict[str, Any], key: str = "") -> dict[str, Any]:
         return EffectDef.model_validate(data).model_dump()
     if kind == "feature":
         return FeatureDef.model_validate(data).model_dump()
+    if kind in origins5e.KINDS:
+        return origins5e.validated(kind, data)
     return Sheet.model_validate({**data, "kind": "npc"}).model_dump()
+
+
+def uses_origin(sheet: Sheet, key: str) -> bool:
+    """Whether a built sheet uses a subclass, species, background or feat."""
+    b = sheet.build
+    return (
+        key in (b.species, b.background)
+        or any(c.subclass == key for c in b.classes)
+        or any(key in keys for keys in b.choices.values())
+    )
+
+
+def sub_of(h: Homebrew) -> str:
+    """What the rules editor's list shows under a new entry's name."""
+    if h.kind == "subclass":
+        return str(h.data.get("class_name", "")).title()
+    if h.kind == "feat":
+        return str(h.data.get("category", "")).replace("_", " ")
+    return ""
 
 
 def errors_of(e: ValidationError) -> list[dict[str, Any]]:
@@ -142,6 +164,7 @@ def schemas(locale: str | None = None) -> dict[str, dict[str, Any]]:
         "feature": _schema(FeatureDef, locale=locale),
         "condition": _schema(cond5e.ConditionDef, {"key", "name"}, locale),
         "item": _schema(Item, ITEM_OWN, locale),
+        **{k: _schema(m, locale=locale) for k, m in origins5e.MODELS.items()},
     }
 
 
@@ -180,6 +203,8 @@ def entry(h: Homebrew) -> dict[str, Any]:
         }
     if h.kind in ("effect", "feature", "condition"):
         return base | {"data": h.data}
+    if h.kind in origins5e.KINDS:
+        return base | origins5e.as_entry(h.kind, h.key, h.name, h.data) | {"data": h.data}
     sheet = h.data
     return base | {
         "cr": sheet.get("cr", "1"),
@@ -241,6 +266,11 @@ class HomebrewMixin(ServerBase):
                 # What the effect dialog needs.
                 row["concentration"] = bool(h.data.get("concentration"))
                 row["save"] = any(t.get("save") for t in h.data.get("triggers") or [])
+            elif h.kind in origins5e.KINDS:
+                # What the character wizard shows (`CompendiumCatalog`).
+                row["entry"] = origins5e.catalog_entry(
+                    origins5e.as_entry(h.kind, h.key, h.name, h.data)
+                )
             out.append(row)
         return out
 
@@ -330,7 +360,7 @@ class HomebrewMixin(ServerBase):
     async def _refresh_sheets(self, kind: str, key: str) -> None:
         """The sheets that have this spell, feature or item (from their class, given by the
         GM, in the inventory) take its current definition."""
-        if kind not in ("spell", "feature", "item"):
+        if kind not in ("spell", "feature", "item", *origins5e.KINDS):
             return
         h = self.homebrew.get(key)
         for character in list(self.characters.values()):
@@ -338,7 +368,10 @@ class HomebrewMixin(ServerBase):
             if not raw:
                 continue
             sheet = Sheet.model_validate(raw)
-            if kind == "item":
+            if kind in origins5e.KINDS:
+                if not uses_origin(sheet, key):
+                    continue
+            elif kind == "item":
                 rules = (h.data if h else None) or srd_data("item", key)
                 if rules is None or not any(i.ref == key for i in sheet.inventory):
                     continue
@@ -390,6 +423,8 @@ class HomebrewMixin(ServerBase):
             rows = list(compendium.features().values())
         elif msg.kind == "condition":
             rows = [{"key": k, "name": d.name, "sub": ""} for k, d in cond5e.CONDITIONS.items()]
+        elif msg.kind in origins5e.KINDS:
+            rows = []
         elif msg.kind == "spell":
             rows = [{"key": e["key"], "name": e["name"], "sub": str(e["level"])}
                     for e in compendium.entries("spell").values()]  # fmt: skip
@@ -401,7 +436,7 @@ class HomebrewMixin(ServerBase):
             h = self.homebrew.get(r["key"])
             out.append(r | {"name": h.name, "edited": True} if h else r)
         news = [
-            {"key": h.key, "name": h.name, "sub": "", "homebrew": True}
+            {"key": h.key, "name": h.name, "sub": sub_of(h), "homebrew": True}
             for h in self.homebrew.values()
             if h.kind == msg.kind and is_new(h.key)
         ]

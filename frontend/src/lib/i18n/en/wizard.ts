@@ -70,6 +70,7 @@ export const wizard = {
   'wiz.or': 'or',
   'wiz.pendingGo': (p: { list: string }) => `Still to choose: ${p.list}. Click to go there.`,
   'wiz.traits': (p: { name: string }) => `${p.name} traits`,
+  'wiz.homebrew': 'Made for this game by the GM',
   'wiz.save': 'Save',
   'wiz.create': 'Create',
   'wiz.asiIncrease': 'Increase abilities',

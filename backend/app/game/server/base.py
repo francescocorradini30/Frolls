@@ -60,6 +60,7 @@ from app.models import (
     RollableTable,
 )
 from app.rules5e import defs as defs5e
+from app.rules5e import origins as origins5e
 from app.rules5e.data import SKILLS
 from app.rules5e.sheet import SHEET_VERSION, Sheet
 
@@ -459,11 +460,16 @@ class ServerBase:
         for h in self.homebrew.values():
             if h.kind in by_kind:
                 by_kind[h.kind][h.key] = h.data
+        found, inline = origins5e.collect(
+            [(h.kind, h.key, h.name, h.data) for h in self.homebrew.values()]
+        )
+        by_kind["feature"].update(inline)
         self.defs = defs5e.Defs(
             spells=by_kind["spell"],
             features=by_kind["feature"],
             effects=by_kind["effect"],
             conditions=by_kind["condition"],
+            origins=found,
         )
         defs5e.replace(self.defs)
 

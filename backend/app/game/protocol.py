@@ -699,9 +699,14 @@ class CharLevelUp(_Msg):
     ] = {}
 
 
-HomebrewKind = Literal["item", "spell", "monster", "effect", "feature", "condition"]
+HomebrewKind = Literal[
+    "item", "spell", "monster", "effect", "feature", "condition",
+    "subclass", "species", "background", "feat",
+]  # fmt: skip
 # What the rules editor edits (monsters are edited as sheets).
-DefKind = Literal["item", "spell", "effect", "feature", "condition"]
+DefKind = Literal[
+    "item", "spell", "effect", "feature", "condition", "subclass", "species", "background", "feat"
+]  # fmt: skip
 
 
 class HomebrewSave(_Msg):

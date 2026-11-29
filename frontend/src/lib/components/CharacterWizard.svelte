@@ -81,9 +81,11 @@
     return text.replace(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b/g, (w) => abilityName(names[w.toLowerCase()]))
       .replace(/\band\b/, t('wiz.and')).replace(/\bor\b/, t('wiz.or'))
   }
-  // The species' traits and the background's feat: their rules texts for the details.
+  // The species' traits and the background's feat: their rules texts for the details (and the
+  // game's own species and backgrounds: their descriptions).
   $effect(() => {
-    const refs = [...(species?.traits.map((tr) => tr.key) ?? []), ...(background?.feat ? [background.feat] : [])]
+    const refs = [...(species?.traits.map((tr) => tr.key) ?? []), ...(background?.feat ? [background.feat] : []),
+      ...(species?.homebrew ? [species.key] : []), ...(background?.homebrew ? [background.key] : [])]
     if (refs.length) store.loadTexts(refs)
   })
 
@@ -285,7 +287,7 @@
         <div class="cards">
           {#each cat.species as s (s.key)}
             <button class="card" class:on={draft.species === s.key} onclick={() => { draft.species = s.key; draft.lineage = ''; draft.size = null }}>
-              <b>{s.name}</b>
+              <b>{#if s.homebrew}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{s.name}</b>
               <small>{s.speed} ft · {s.sizes.join(' or ')}</small>
               <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
             </button>
@@ -308,6 +310,7 @@
         {#if species}
           <details class="details">
             <summary>{t('wiz.traits', { name: species.name })}</summary>
+            {#if species.homebrew && store.ruleTexts[species.key]}<div class="md">{@html minimd(store.ruleTexts[species.key])}</div>{/if}
             {#each species.traits as tr (tr.key)}
               <p><b>{tr.name}.</b></p>{#if store.ruleTexts[tr.key]}<div class="md">{@html minimd(store.ruleTexts[tr.key])}</div>{/if}
             {/each}
@@ -325,13 +328,16 @@
         <div class="cards">
           {#each cat.backgrounds as b (b.key)}
             <button class="card" class:on={draft.background === b.key} onclick={() => { draft.background = b.key; draft.bg_increase = {} }}>
-              <b>{b.name}</b>
+              <b>{#if b.homebrew}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{b.name}</b>
               <small>{b.abilities.map((a) => abilityShort(a)).join(' · ')}</small>
               <small class="muted">{featName(b.feat)}{b.feat_option ? ` (${b.feat_option})` : ''} · {b.skills.map(skillLabel).join(', ')}</small>
             </button>
           {/each}
         </div>
         {#if background}
+          {#if background.homebrew && store.ruleTexts[background.key]}
+            <div class="details md" data-testid="background-text">{@html minimd(store.ruleTexts[background.key])}</div>
+          {/if}
           <div class="row">
             <span>{t('wiz.increase')}</span>
             <span class="picks">

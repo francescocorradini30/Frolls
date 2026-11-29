@@ -31,7 +31,7 @@
   // Characters with a 5e sheet I may change: where a spell can go.
   const sheets = $derived(store.characters.filter((c) => c.sheet && store.canEditCharacter(c)))
 
-  const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑', condition: '🩹' } as const
+  const ICON = { item: '🎒', spell: '✨', monster: '🐉', effect: '🌀', feature: '⚑', condition: '🩹', subclass: '🎓', species: '🧝', background: '📜', feat: '⭐' } as const
   // How much Frolls resolves of a spell (spell audit).
   const AUTO = { full: '●', partial: '◐', manual: '○', narrative: '¶' } as const
 

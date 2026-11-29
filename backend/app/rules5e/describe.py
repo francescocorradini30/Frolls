@@ -920,4 +920,43 @@ def describe(kind: str, data: dict[str, Any]) -> Lines:
         return item(Item.model_validate({**data, "id": "x"}))
     if kind == "condition":
         return condition(ConditionDef.model_validate({"key": "x", "name": "x", **data}))
+    if kind == "feat":
+        return feature(FeatureDef.model_validate(
+            {k: v for k, v in data.items() if k in FeatureDef.model_fields}
+        ))
+    if kind in ("subclass", "species", "background"):
+        return origin(kind, data)
     return []
+
+
+def origin(kind: str, data: dict[str, Any]) -> Lines:
+    """A subclass's features by level, a species's traits, a background's parts."""
+    from app.rules5e import origins
+
+    d = origins.MODELS[kind].model_validate(data)
+    out: Lines = []
+    if isinstance(d, origins.SubclassDef):
+        for f in sorted(d.features, key=lambda f: f.level):
+            name = f.feature.name or L("Feature")
+            out.append({"t": L("Level {level}: {name}", level=f.level, name=name), "d": 0})
+            out += [line | {"d": line["d"] + 1} for line in feature(f.feature)]
+    elif isinstance(d, origins.SpeciesDef):
+        out.append({"t": L("Speed {speed}", speed=Feet(d.speed)), "d": 0})
+        for t in d.traits:
+            out.append({"t": L("Trait: {name}", name=t.name or L("Feature")), "d": 0})
+            out += [line | {"d": line["d"] + 1} for line in feature(t)]
+    elif isinstance(d, origins.BackgroundDef):
+        out.append({"t": L("Ability scores: {abilities}",
+                           abilities=_list([_ability(a) for a in d.abilities])), "d": 0})
+        if d.skills:
+            skills = _list([skill_name(s) for s in d.skills])
+            out.append({"t": L("Skill proficiencies: {skills}", skills=skills), "d": 0})
+        if d.feat:
+            out.append({"t": L("Origin feat: {feat}", feat=d.feat), "d": 0})
+    if kind != "background":
+        for row in getattr(d, "spells", []):
+            out.append({"t": L("From level {level}: {n} spells always prepared",
+                               level=row.level, n=len(row.spells)), "d": 0})
+    if not out:
+        out.append({"t": L("Only a text: nothing automatic"), "d": 0})
+    return out

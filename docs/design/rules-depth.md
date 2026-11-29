@@ -769,9 +769,26 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 10 | Spell audit (10a audit and cantrips ✅; 10b level 1 ✅; 10c level 2 ✅; 10d level 3 ✅; 10e levels 4–5 ✅; 10f levels 6–9 ✅) ✅ | All 339 SRD spells classified (full / partial / manual), data filled, one test per automated spell. |
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
-| 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses and backgrounds) | Bugs B01–B31 from the owner's tests (dev log backlog). |
+| 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses, species, backgrounds, feats ✅) | Bugs B01–B31 from the owner's tests (dev log backlog). |
 
 ## Next
+
+**Stage 13d done (v0.14.5)**: the game's own subclasses, species, backgrounds and feats
+(homebrew kinds `subclass`, `species`, `background`, `feat`; new entries only, `hb-…` keys).
+Models in `rules5e/origins.py` (`SubclassDef` class + features by level + always-prepared
+spells, `SpeciesDef` sizes/speed/traits/spells, `BackgroundDef` abilities/feat/skills/tool/
+equipment/gold, `FeatDef` = `FeatureDef` + category/prerequisite); `origins.collect` turns the
+rows into `defs.Defs.origins` (compendium-shaped entries with `kind`) and registers the features
+written inside them as `<key>~<i>` in `defs.features`. `build.entry(kind, key)`,
+`build.feat_entries()` and `build.class_data(key)` (SRD subclasses then the game's) replace the
+direct compendium lookups, so choices, validation, `normalize`, `quick_build` and `level_up`
+treat them like the SRD ones; `_auto_spells` adds their spells. Server: `homebrew.list` rows
+carry `entry` (wizard catalog shape), `uses_origin` rebuilds the sheets on save, players can't
+pick hidden entries (`_no_hidden`), `compendium.texts` reads inline feature texts; editor
+schemas, help texts (Italian too) and `describe.origin`. Client: `store.catalog` =
+`withHomebrew(baseCatalog, homebrew)`, rules editor tabs Subclasses/Species/Backgrounds/Feats,
+🏠 marks and descriptions in the wizard. SRD subclasses stay editable feature by feature.
+**Next: owner's go** (B01 and B26 to confirm; then the MVP list).
 
 **Stage 13c done (v0.14.4)**: scores follow the rules in one place, `build.ability_parts(sheet)`
 (base, background, ASI up to 20, feats up to their `max`, items up to 20 or the score they

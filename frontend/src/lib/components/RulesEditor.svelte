@@ -21,7 +21,14 @@
     { kind: 'effect', label: () => t('ed.effects') },
     { kind: 'item', label: () => t('ed.items') },
     { kind: 'condition', label: () => t('ed.conditions') },
+    { kind: 'subclass', label: () => t('ed.subclasses') },
+    { kind: 'species', label: () => t('ed.species') },
+    { kind: 'background', label: () => t('ed.backgrounds') },
+    { kind: 'feat', label: () => t('ed.feats') },
   ]
+
+  /** New-only kinds (no SRD list): subclasses and origins. */
+  const ORIGINS: DefKind[] = ['subclass', 'species', 'background', 'feat']
 
   // svelte-ignore state_referenced_locally
   let kind = $state<DefKind>(startKind)
@@ -84,7 +91,7 @@
 
   function show(entry: DefEntry) {
     current = entry
-    data = structuredClone(entry.data)
+    data = JSON.parse(JSON.stringify(entry.data))
     visible = entry.visible
     preview = entry.preview
     previewStale = false
@@ -235,6 +242,7 @@
         <input bind:this={searchEl} type="search" placeholder={t('ed.search')} aria-label={t('ed.search')} bind:value={query} />
         {#if kind !== 'condition'}<button class="btn small" onclick={() => void makeNew()} disabled={!schemas}>{t('ed.new')}</button>{/if}
       </div>
+      {#if ORIGINS.includes(kind)}<p class="muted hint">{t('ed.originsHint')}</p>{/if}
       <ul class="rows">
         {#each rows as r (r.key)}
           <li>
@@ -290,7 +298,7 @@
           {#if current.homebrew && current.kind !== 'feature'}
             <label class="check"><input type="checkbox" bind:checked={visible} onchange={() => (dirty = true)} /> {t('ed.visible')}</label>
           {/if}
-          {#if current.kind === 'spell' || current.kind === 'feature'}
+          {#if current.kind === 'spell' || current.kind === 'feature' || ORIGINS.includes(current.kind)}
             <label class="check"><input type="checkbox" bind:checked={updateSheets} /> {t('ed.updateSheets')}</label>
           {/if}
           <span class="grow"></span>
@@ -338,6 +346,11 @@
     background: var(--gradient-accent);
     color: var(--accent-contrast);
     font-weight: 700;
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.35;
   }
   .search {
     display: flex;

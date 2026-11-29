@@ -110,7 +110,7 @@
     {#if option && !ABILITIES.includes(option.key as AbilityKey) && (c.kind !== 'asi_or_feat' || isFeat(picked))}
       {@const sub = c.id.endsWith(':subclass') ? catalogSubclass(option.key) : undefined}
       <div class="details" data-testid="choice-details">
-        <b>{option.name}</b>{#if option.hint}<small class="muted"> · {option.hint}</small>{/if}
+        <b>{#if option.key.startsWith('hb-')}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{option.name}</b>{#if option.hint}<small class="muted"> · {option.hint}</small>{/if}
         {#if sub?.features?.length}
           <ul>{#each sub.features as f (f.key)}<li><small class="muted">{t('wiz.levelN', { n: f.level })}</small> {f.name}</li>{/each}</ul>
         {/if}

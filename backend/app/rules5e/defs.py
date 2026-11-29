@@ -26,6 +26,9 @@ class Defs:
     features: Data = field(default=_EMPTY)
     effects: Data = field(default=_EMPTY)
     conditions: Data = field(default=_EMPTY)
+    # New subclasses, species, backgrounds and feats in the compendium's shape, with "kind"
+    # (`origins.as_entry`).
+    origins: Data = field(default=_EMPTY)
 
 
 SRD = Defs()
@@ -68,3 +71,14 @@ def effect(key: str) -> Mapping[str, Any] | None:
 def conditions() -> Data:
     """The conditions the GM edited (ConditionDef data by condition key)."""
     return get().conditions
+
+
+def origin(kind: str, key: str) -> Mapping[str, Any] | None:
+    """A game's own subclass, species, background or feat (compendium shape)."""
+    e = get().origins.get(key)
+    return e if e is not None and e.get("kind") == kind else None
+
+
+def origins(kind: str) -> list[Mapping[str, Any]]:
+    """The game's own entries of a kind."""
+    return [e for e in get().origins.values() if e.get("kind") == kind]

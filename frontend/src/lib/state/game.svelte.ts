@@ -307,7 +307,9 @@ export class GameStore {
   auras: Aura[] = []
   /** Character wizard: open (null = closed; '' = a new character, else the one to rebuild). */
   wizardFor = $state<string | null>(null)
-  catalog = $state<CompendiumCatalog | null>(null)
+  /** The SRD catalog as fetched; `catalog` adds the game's own subclasses and origins. */
+  baseCatalog = $state<CompendiumCatalog | null>(null)
+  catalog = $derived(withHomebrew(this.baseCatalog, this.homebrew))
   catalogV = ''
   /** Version the server runs; set from welcome. */
   serverVersion = $state(__APP_VERSION__)
@@ -1613,10 +1615,10 @@ export class GameStore {
 
   /** The wizard catalog, fetched once per version (the browser caches it). */
   async loadCatalog(): Promise<void> {
-    if (this.catalog) return
+    if (this.baseCatalog) return
     try {
       const res = await fetch(`/api/compendium/catalog?v=${encodeURIComponent(this.catalogV)}`)
-      if (res.ok) this.catalog = (await res.json()) as CompendiumCatalog
+      if (res.ok) this.baseCatalog = (await res.json()) as CompendiumCatalog
     } catch {
       this.toast(t('store.catalogFailed'), 'error')
     }
@@ -1982,3 +1984,23 @@ function sortPages(pages: Page[]): Page[] {
 }
 
 export const store = new GameStore()
+
+/** The wizard catalog with the game's own subclasses (after their class's SRD ones),
+ * species, backgrounds and feats, from the homebrew list. */
+function withHomebrew(base: CompendiumCatalog | null, homebrew: HomebrewEntry[]): CompendiumCatalog | null {
+  if (!base) return base
+  const own = (kind: HomebrewEntry['kind']) =>
+    homebrew.filter((h) => h.kind === kind && h.entry).map((h) => ({ ...h.entry, homebrew: true }))
+  const subclasses = own('subclass')
+  if (!homebrew.some((h) => h.entry)) return base
+  return {
+    ...base,
+    classes: base.classes.map((c) => ({
+      ...c,
+      subclasses: [...c.subclasses, ...(subclasses.filter((s) => s.class === c.key) as unknown as CompendiumCatalog['classes'][number]['subclasses'])],
+    })),
+    species: [...base.species, ...(own('species') as unknown as CompendiumCatalog['species'])],
+    backgrounds: [...base.backgrounds, ...(own('background') as unknown as CompendiumCatalog['backgrounds'])],
+    feats: [...base.feats, ...(own('feat') as unknown as CompendiumCatalog['feats'])],
+  }
+}

@@ -1969,6 +1969,26 @@ await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { sho
 await gm.evaluate(() => window.__store.deleteObjects(['au-t']))
 check('the aura goes with its token', await gm.waitForFunction(() => !window.__store.auras.some((a) => a.token_id === 'au-t'), null, { timeout: 4000 }).then(() => true, () => false))
 
+// 60e. Homebrew origins (B08, B09): the rules editor has Subclasses, Species, Backgrounds and
+// Feats; a new subclass form comes from its schema; a visible background reaches the wizard.
+await gm.evaluate(() => window.__store.editRules('subclass'))
+const rules = gm.getByRole('dialog', { name: 'Rules editor' })
+await rules.waitFor({ timeout: 3000 }).catch(() => {})
+check('the rules editor has the Subclasses, Species, Backgrounds and Feats tabs', await rules.getByRole('tab', { name: 'Feats' }).count() === 1 && await rules.getByRole('tab', { name: 'Subclasses' }).getAttribute('aria-selected') === 'true')
+await rules.getByRole('button', { name: '+ New' }).click()
+await gm.waitForTimeout(500)
+const ruleForm = (await rules.textContent().catch(() => '')) ?? ''
+await gm.screenshot({ path: `${OUT}/gm-rules-subclass.png` })
+check('a new subclass form is drawn from its schema (Class field)', ruleForm.includes('Class') && ruleForm.includes('Fighter'), JSON.stringify(ruleForm.slice(280, 340)))
+await gm.keyboard.press('Escape')
+await gm.getByRole('dialog', { name: 'Confirm' }).getByRole('button').last().click({ timeout: 2000 }).catch(() => {})
+await rules.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
+await gm.evaluate(() => {
+  window.__store.saveHomebrew('background', 'Wanderer', { abilities: ['str', 'con', 'wis'], feat: 'srd-2024_alert', skills: ['survival', 'athletics'], text: 'You grew up on the roads.', gold_instead: 50 }, { visible: true })
+})
+await pl.waitForFunction(() => window.__store.homebrew.some((h) => h.kind === 'background' && h.entry), null, { timeout: 4000 }).catch(() => {})
+check('a visible homebrew background reaches the player', await pl.evaluate(() => window.__store.homebrew.some((h) => h.kind === 'background' && h.entry?.name === 'Wanderer')))
+
 // 60. Creation wizard: the player opens it from the journal, uses Quick build for a Fighter,
 // names the character and creates it; the token appears for everyone and Actions shows the weapons.
 await pl.getByRole('button', { name: 'Journal' }).click()
@@ -1977,6 +1997,14 @@ const wizard = pl.getByRole('dialog', { name: 'Character builder' })
 await wizard.waitFor({ timeout: 3000 })
 await wizard.locator('.card', { hasText: 'Fighter' }).first().waitFor({ timeout: 4000 }).catch(() => {})
 await wizard.locator('.card', { hasText: 'Fighter' }).first().click()
+await wizard.locator('.rail button', { hasText: 'Origin' }).click()
+const wanderer = wizard.locator('.card', { hasText: 'Wanderer' })
+await wanderer.waitFor({ timeout: 3000 }).catch(() => {})
+check('the wizard lists the homebrew background with its mark', (await wanderer.textContent().catch(() => ''))?.includes('🏠'))
+await wanderer.click()
+await wizard.getByTestId('background-text').waitFor({ timeout: 3000 }).catch(() => {})
+check('…and shows its description', (await wizard.getByTestId('background-text').textContent().catch(() => ''))?.includes('You grew up on the roads.'))
+await wizard.locator('.card', { hasText: 'Soldier' }).first().click()
 // 60c. Ability calculator (B05, B06): point buy spends 27 points, the summary shows each part.
 await wizard.locator('.rail button', { hasText: 'Abilities' }).click()
 await wizard.locator('.tabs button', { hasText: 'Point buy' }).click()
