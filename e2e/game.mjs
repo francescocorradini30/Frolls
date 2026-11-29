@@ -2023,6 +2023,12 @@ await wizard.getByLabel('Character name').waitFor({ timeout: 4000 }).catch(() =>
 check('Quick build fills every choice and jumps to the last step', await wizard.getByLabel('Character name').isVisible())
 await pl.waitForFunction(() => window.__store.buildPreview?.pending.length === 0 && window.__store.buildPreview?.sheet.classes === 'Fighter 1', null, { timeout: 4000 }).catch(() => {})
 check('the preview shows a Fighter with nothing left to choose', await pl.evaluate(() => window.__store.buildPreview?.pending.length === 0 && window.__store.buildPreview?.sheet.ac >= 16))
+// 60f. Feats' own choices (stage 14a): the human's Skilled feat asks for three skills.
+check('the Skilled feat asks for its three skills and Quick build picks them', await pl.evaluate(() => {
+  const p = window.__store.buildPreview
+  const c = p?.choices.find((x) => x.id === 'human:feat:skills')
+  return c?.label === 'Skilled: skills' && c.count === 3 && (p.build.choices['human:feat:skills'] ?? []).every((s) => p.sheet.skills[s] >= 1) && p.build.choices['human:feat:skills'].length === 3
+}))
 await wizard.getByLabel('Character name').fill('Mira')
 await pl.screenshot({ path: `${OUT}/pl-wizard.png` })
 await wizard.getByRole('button', { name: 'Create' }).click()

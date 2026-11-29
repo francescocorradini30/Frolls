@@ -560,6 +560,21 @@ FEAT_INCREASES: dict[str, dict] = {
     },
 }  # fmt: skip
 
+# Feat key without prefix -> the choices it asks for (FeatAsk dicts).
+FEAT_ASKS: dict[str, list[dict]] = {
+    "magic-initiate": [
+        {"id": "list", "kind": "spell_list", "label": "spell list",
+         "options": ["Cleric", "Druid", "Wizard"]},
+        {"id": "casting", "kind": "ability", "label": "spellcasting ability",
+         "options": ["int", "wis", "cha"]},
+        {"id": "cantrips", "kind": "spells", "label": "cantrips", "count": 2, "level": 0,
+         "list_from": "list"},
+        {"id": "spell", "kind": "spells", "label": "level 1 spell", "level": 1,
+         "list_from": "list", "free": True},
+    ],
+    "skilled": [{"id": "skills", "kind": "skills", "label": "skills", "count": 3}],
+}  # fmt: skip
+
 # Feature key without prefix -> more uses it gives, each one more feature on the sheet:
 # (name, Use dict, resource).
 FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {

@@ -342,6 +342,8 @@ class Spell(SpellDef):
     # What casting it costs this creature, if not its casting time (a priest's Divine Aid:
     # Bless with a Bonus Action).
     cost: Literal["action", "bonus", "reaction"] | None = None
+    # Its own spellcasting ability (a feat's spells: Magic Initiate); None = the sheet's.
+    casting_ability: Ability | None = None
     # Cast from an item (its id, filled by normalize from `Item.spells`): no slot, the item's
     # `item_charges` per casting (each extra one a level higher with `item_upcast`), the
     # item's save DC and attack bonus when it has them.
@@ -731,6 +733,28 @@ class AbilityIncrease(BaseModel):
     max: Annotated[int, Field(ge=1, le=30)] = 20
 
 
+class FeatAsk(BaseModel):
+    """A choice a feat asks for when it is taken (Magic Initiate: a spell list, a
+    spellcasting ability, two cantrips and a level 1 spell; Skilled: three skills)."""
+
+    # Short name, unique in the feat: the choice is "<where the feat comes from>:<id>".
+    id: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,16}$")]
+    # skills: proficiency in them; spell_list: a class whose spell list the feat's spells
+    # come from (a background's feat option picks it); ability: the spellcasting ability of
+    # the feat's spells; spells: spells of `level` from the list, always prepared.
+    kind: Literal["skills", "spell_list", "ability", "spells"]
+    label: Annotated[str, Field(max_length=60)] = ""
+    count: Annotated[int, Field(ge=1, le=6)] = 1
+    # What can be picked: skill keys, class names ("Cleric") or abilities; [] = any.
+    options: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=20)] = []
+    # spells: their level (0 = cantrips) and the `spell_list` ask they come from ("" = any
+    # class in `options`).
+    level: Annotated[int, Field(ge=0, le=9)] = 0
+    list_from: Annotated[str, Field(max_length=16)] = ""
+    # spells: each one cast once without a spell slot, back after a Long Rest.
+    free: bool = False
+
+
 class FeatureDef(BaseModel):
     """What a class feature, species trait or feat does: the definition the GM can edit.
     The class rules give the SRD ones; a game's homebrew overrides them by key."""
@@ -750,6 +774,8 @@ class FeatureDef(BaseModel):
     extras: Annotated[list[FeatureExtra], Field(max_length=8)] = []
     # A feat's ability score increase; the player picks the score when there are several.
     ability_increase: AbilityIncrease | None = None
+    # A feat's own choices, made when it is taken.
+    asks: Annotated[list[FeatAsk], Field(max_length=6)] = []
 
 
 class ClassLevel(BaseModel):

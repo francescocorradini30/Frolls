@@ -305,8 +305,11 @@ def parse_class(c: dict, subclasses: list[dict], index: dict[str, str]) -> dict:
         "features": fix_features(c["key"], features(c["features"])),
         "options": options(c),
         "subclasses": [
-            {"key": s["key"], "name": s["name"],
-             "features": fix_features(s["key"], features(s["features"]))}
+            {
+                "key": s["key"],
+                "name": s["name"],
+                "features": fix_features(s["key"], features(s["features"])),
+            }
             for s in sorted(subclasses, key=lambda s: s["name"])
         ],
     }
@@ -381,15 +384,34 @@ FEAT_CATEGORY = {
 
 def parse_feat(f: dict) -> dict:
     text = "\n\n".join([f["desc"]] * bool(f["desc"]) + [b["desc"] for b in f["benefits"]])
-    level = re.search(r"Level (\d+)", f.get("prerequisite") or "")
     return {
         "key": f["key"],
         "name": f["name"],
         "category": FEAT_CATEGORY.get(f["type"], "general"),
         "repeatable": "more than once" in text,
-        "prereq_level": int(level.group(1)) if level else 0,
+        **feat_prereq(f.get("prerequisite") or ""),
         "prerequisite": f.get("prerequisite") or "",
         "text": clean(text),
+    }
+
+
+ABILITY_WORDS = {
+    "Strength": "str", "Dexterity": "dex", "Constitution": "con",
+    "Intelligence": "int", "Wisdom": "wis", "Charisma": "cha",
+}  # fmt: skip
+
+
+def feat_prereq(text: str) -> dict:
+    """A feat's prerequisite as data: "Level 4+, Strength or Dexterity 13+", "Spellcasting
+    Feature"."""
+    level = re.search(r"Level (\d+)", text)
+    score = re.search(r"((?:\w+ or )*\w+) (\d+)\+", text.replace("Level ", "Level_"))
+    abilities = [ABILITY_WORDS.get(w, "") for w in score.group(1).split(" or ")] if score else []
+    return {
+        "prereq_level": int(level.group(1)) if level else 0,
+        "prereq_abilities": abilities if all(abilities) else [],
+        "prereq_score": int(score.group(2)) if score else 0,
+        "prereq_spellcasting": "Spellcasting" in text or "Pact Magic" in text,
     }
 
 

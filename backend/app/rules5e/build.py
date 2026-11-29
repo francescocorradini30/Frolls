@@ -25,6 +25,7 @@ from app.rules5e.data import ABILITIES, ABILITY_NAMES, SKILLS, modifier, profici
 from app.rules5e.sheet import (
     Build,
     ClassLevel,
+    FeatAsk,
     Feature,
     FeatureDef,
     PactSlots,
@@ -137,23 +138,65 @@ def _skill_opts(keys: list[str]) -> list[dict[str, str]]:
     return [_opt(k, k.replace("_", " ").title(), SKILLS[k].upper()) for k in keys]
 
 
-def _feats(category: str) -> list[dict[str, str]]:
+def _feats(category: str, build: Build | None = None, level: int = 99) -> list[dict[str, str]]:
+    """Feats of a category; with a build, only those whose prerequisite it meets at this
+    level."""
     return [
         _opt(f["key"], f["name"], f.get("prerequisite", ""))
         for f in feat_entries()
-        if f["category"] == category
+        if f["category"] == category and (build is None or meets(f, build, level))
     ]
+
+
+def _scores_at(build: Build, level: int) -> dict[str, int] | None:
+    """Scores before the choices of this level: base, background and earlier Ability Score
+    Improvements (None = no scores yet)."""
+    if build.base_scores is None:
+        return None
+    scores = build.base_scores.model_dump()
+    for a, n in build.bg_increase.items():
+        scores[a] += n
+    for cid, picked in build.choices.items():
+        parts = cid.split(":")
+        if (
+            len(parts) == 3 and parts[0] == "asi" and int(parts[2]) < level
+            and len(picked) == 2 and all(p in ABILITIES for p in picked)
+        ):  # fmt: skip
+            for a in picked:
+                scores[a] = min(20, scores[a] + 1)
+    return scores
+
+
+def meets(feat: dict[str, Any], build: Build, level: int = 99) -> bool:
+    """A feat's prerequisite: character level, a score (one of the abilities at least
+    `prereq_score`) and the Spellcasting or Pact Magic feature."""
+    total = sum(c.level for c in build.classes)
+    if build.classes and int(feat.get("prereq_level") or 0) > total:
+        return False
+    if feat.get("prereq_spellcasting") and not any(
+        (class_data(c.key) or {}).get("spell_ability") for c in build.classes
+    ):
+        return False
+    abilities, need = feat.get("prereq_abilities") or [], int(feat.get("prereq_score") or 0)
+    scores = _scores_at(build, level)
+    if abilities and need and scores is not None:
+        return any(scores.get(a, 0) >= need for a in abilities)
+    return True
 
 
 # The feat an ASI level gives by default: as a pick it means "increase two scores".
 ASI_FEAT = PREFIX + "ability-score-improvement"
 
 
-def _asi_feats(build: Build) -> list[dict[str, str]]:
+def _asi_feats(build: Build, level: int = 99) -> list[dict[str, str]]:
     """Feats a character can take instead of the ability increase: general and origin feats,
     and fighting styles when one of its classes has the Fighting Style feature."""
     styled = any(FIGHTING_STYLE_AT.get(short(c.key), 99) <= c.level for c in build.classes)
-    feats = [*_feats("general"), *_feats("origin"), *(_feats("fighting_style") if styled else [])]
+    feats = [
+        *_feats("general", build, level),
+        *_feats("origin", build, level),
+        *(_feats("fighting_style", build, level) if styled else []),
+    ]
     return [f for f in feats if f["key"] != ASI_FEAT]
 
 
@@ -254,10 +297,12 @@ def choices(build: Build) -> list[Choice]:
             if cl.level >= lv:
                 out.append(
                     Choice(f"asi:{key}:{lv}", "asi_or_feat", "Ability Score Improvement or feat",
-                           lv, 2, _asi_feats(build))
+                           lv, 2, _asi_feats(build, lv))
                 )  # fmt: skip
         if cl.level >= 19:
-            out.append(Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon")))
+            out.append(
+                Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon", build, 19))
+            )
         cantrips = _count(data["table"], "Cantrips", cl.level)
         everything = {k for keys in picked.values() for k in keys}
         cantrips += len(everything & rules.EXTRA_CANTRIP_OPTIONS) if cantrips else 0
@@ -286,6 +331,7 @@ def choices(build: Build) -> list[Choice]:
         out.append(Choice("human:skill", "pick", "Skillful", 1, 1, _skill_opts(list(SKILLS))))
         out.append(Choice("human:feat", "pick", "Versatile: origin feat", 1, 1, _feats("origin")))
     out += [c for _, _, c in _feat_increases(build)]
+    out += [c for _, _, _, c in _feat_asks(build) if c is not None]
     for c in out:
         c.picked = list(picked.get(c.id, []))
         if c.id == "species:lineage" and build.lineage:
@@ -346,13 +392,24 @@ def validate(build: Build) -> list[dict[str, str]]:
         keys = {o["key"] for o in c.options}
         if c.kind == "asi_or_feat":
             state = asi_state(c.picked)
-            if state == "wrong" or (state == "done" and len(c.picked) == 1 and c.picked[0] not in keys):
+            if state == "wrong" or (
+                state == "done" and len(c.picked) == 1 and c.picked[0] not in keys
+            ):
                 errors.append({"choice_id": c.id, "message": "two ability increases or one feat"})
             continue
         if len(c.picked) > c.count:
             errors.append({"choice_id": c.id, "message": f"pick at most {c.count}"})
         if any(p not in keys for p in c.picked):
             errors.append({"choice_id": c.id, "message": "not an option here"})
+    # A feat taken more than once (Magic Initiate): a different spell list each time.
+    lists: dict[str, set[str]] = {}
+    for key, origin, ask, _ in _feat_asks(build):
+        value = _ask_value(build, key, origin, ask)
+        if ask.kind == "spell_list" and value:
+            if value in lists.setdefault(key, set()):
+                errors.append({"choice_id": f"{origin}:{ask.id}",
+                               "message": "a different spell list each time"})  # fmt: skip
+            lists[key].add(value)
     return errors
 
 
@@ -370,7 +427,12 @@ def ability_parts(sheet: Sheet) -> dict[str, dict[str, int | None]] | None:
     base = build.base_scores.model_dump()
     asi = dict.fromkeys(ABILITIES, 0)
     for cid, picked in sorted(build.choices.items()):
-        if cid.startswith("asi:") and len(picked) == 2 and all(p in ABILITIES for p in picked):
+        if (
+            cid.count(":") == 2
+            and cid.startswith("asi:")
+            and len(picked) == 2
+            and all(p in ABILITIES for p in picked)
+        ):
             for a in picked:
                 asi[a] += 1
     feats: list[tuple[str, int, int]] = []
@@ -421,6 +483,9 @@ def _skills(build: Build) -> dict[str, int]:
     for cid, keys in build.choices.items():
         if cid.endswith(":skills") or cid in ("human:skill", "custom:skills"):
             picks += keys
+    for _, _, ask, choice in _feat_asks(build):
+        if ask.kind == "skills" and choice is not None:
+            picks += build.choices.get(choice.id, [])
     for k in picks:
         if k in SKILLS:
             out[k] = 1
@@ -442,7 +507,12 @@ def _feat_origins(build: Build) -> list[tuple[str, str, str]]:
     for cid, keys in build.choices.items():
         if cid.endswith(":style") or cid.endswith(":boon") or cid == "human:feat":
             out += [(k, "feat", cid) for k in keys]
-        elif cid.startswith("asi:") and len(keys) == 1 and keys[0] not in ABILITIES:
+        elif (
+            cid.count(":") == 2
+            and cid.startswith("asi:")
+            and len(keys) == 1
+            and keys[0] not in ABILITIES
+        ):
             out.append((keys[0], "feat", cid))
     return out
 
@@ -452,6 +522,93 @@ def _feat_keys(build: Build) -> list[tuple[str, str]]:
     return [(key, source) for key, source, _ in _feat_origins(build)]
 
 
+def _origin_level(origin: str) -> int:
+    """The level of the choice that gave a feat."""
+    parts = origin.split(":")
+    return 19 if origin.endswith(":boon") else int(parts[2]) if origin.startswith("asi:") else 1
+
+
+def _feat_name(key: str) -> str:
+    return (entry("feat", key) or {}).get("name") or feature_def(key).name or key
+
+
+def _caster_classes() -> list[str]:
+    return [c["name"] for c in compendium.entries("class").values() if c.get("spell_ability")]
+
+
+def _fixed_list(build: Build, origin: str, ask: FeatAsk) -> str:
+    """The spell list a background's feat option sets (Acolyte: Magic Initiate, Cleric)."""
+    if origin != "background" or ask.kind != "spell_list":
+        return ""
+    background = entry("background", build.background) if build.background else None
+    option = (background or {}).get("feat_option") or ""
+    return option if option in (ask.options or _caster_classes()) else ""
+
+
+def _ask_value(build: Build, key: str, origin: str, ask: FeatAsk) -> str:
+    """The single value picked for a feat's spell list or ability ("" = not yet)."""
+    fixed = _fixed_list(build, origin, ask)
+    if fixed:
+        return fixed
+    picked = build.choices.get(f"{origin}:{ask.id}", [])
+    return picked[0] if picked else ""
+
+
+def _feat_asks(build: Build) -> list[tuple[str, str, FeatAsk, Choice | None]]:
+    """(feat key, origin, ask, its choice) of every choice the build's feats ask for; the
+    choice is None when a background's feat option already makes it. Spells wait for the
+    spell list they come from."""
+    out: list[tuple[str, str, FeatAsk, Choice | None]] = []
+    for key, _, origin in _feat_origins(build):
+        fd = feature_def(key)
+        if not fd.asks:
+            continue
+        level = _origin_level(origin)
+        values = {a.id: _ask_value(build, key, origin, a) for a in fd.asks}
+        for ask in fd.asks:
+            if _fixed_list(build, origin, ask):
+                out.append((key, origin, ask, None))
+                continue
+            if ask.kind == "spell_list":
+                opts = [_opt(n, n) for n in ask.options or _caster_classes()]
+            elif ask.kind == "skills":
+                opts = _skill_opts([s for s in ask.options or SKILLS if s in SKILLS])
+            elif ask.kind == "ability":
+                opts = [
+                    _opt(a, ABILITY_NAMES[a]) for a in ask.options or ABILITIES if a in ABILITIES
+                ]
+            else:
+                classes = [values.get(ask.list_from, "")] if ask.list_from else ask.options
+                if not any(classes):
+                    continue
+                found = {o["key"]: o for c in classes if c for o in _spell_opts(c, ask.level)}
+                opts = list(found.values())
+            label = f"{_feat_name(key)}: {ask.label or ask.id}"
+            out.append((key, origin, ask, Choice(f"{origin}:{ask.id}", "pick", label, level,
+                                                 ask.count, opts)))  # fmt: skip
+    return out
+
+
+def _feat_spells(build: Build) -> list[tuple[str, str, FeatAsk, str, str]]:
+    """(feat key, origin, ask, spell key, spellcasting ability) of every spell picked for a
+    feat."""
+    out = []
+    asks = _feat_asks(build)
+    for key, origin, ask, choice in asks:
+        if ask.kind != "spells" or choice is None:
+            continue
+        ability = next(
+            (_ask_value(build, k, o, a) for k, o, a, _ in asks
+             if o == origin and k == key and a.kind == "ability"),
+            "",
+        )  # fmt: skip
+        allowed = {o["key"] for o in choice.options}
+        for spell in build.choices.get(choice.id, []):
+            if spell in allowed:
+                out.append((key, origin, ask, spell, ability))
+    return out
+
+
 def _feat_increases(build: Build) -> list[tuple[str, str, Choice]]:
     """(feat key, origin, its ability choice) of every feat that raises a score."""
     out = []
@@ -459,9 +616,8 @@ def _feat_increases(build: Build) -> list[tuple[str, str, Choice]]:
         inc = feature_def(key).ability_increase
         if inc is None:
             continue
-        name = (entry("feat", key) or {}).get("name") or feature_def(key).name or key
-        parts = origin.split(":")
-        level = 19 if origin.endswith(":boon") else int(parts[2]) if origin.startswith("asi:") else 1
+        name = _feat_name(key)
+        level = _origin_level(origin)
         options = [_opt(a, ABILITY_NAMES[a]) for a in (inc.abilities or ABILITIES)]
         out.append(
             (key, origin, Choice(f"{origin}:ability", "pick", f"{name}: ability score increase",
@@ -484,6 +640,7 @@ def srd_feature(key: str) -> FeatureDef:
                 for name, use_, resource in rules.FEATURE_EXTRAS.get(short(key), [])
             ],
             "ability_increase": rules.FEAT_INCREASES.get(short(key)),
+            "asks": rules.FEAT_ASKS.get(short(key), []),
         }
     )
 
@@ -669,7 +826,54 @@ def _auto_spells(sheet: Sheet, level: int) -> list[Spell]:
                     entry = _spell_by_name(name)
                     if entry and all(s.ref != entry["key"] for s in out):
                         out.append(_spell_from(entry, key, True))
+    # Feats' spells (Magic Initiate), with the feat's spellcasting ability.
+    for key, origin, _, ref, ability in _feat_spells(sheet.build):
+        found = spell_entry(ref)
+        if found is None or "spell" not in found:
+            continue
+        spell = _spell_from(found, key, True)
+        out.append(
+            spell.model_copy(update={"id": _feat_spell_id(origin, ref),
+                                     "casting_ability": ability or None})
+        )  # fmt: skip
     return out
+
+
+def _feat_spell_id(origin: str, ref: str) -> str:
+    return stable_id("s", f"feat:{origin}:{ref}")
+
+
+def _feat_casts(build: Build) -> tuple[list[Resource], list[Feature]]:
+    """A feat's spells cast once without a slot (Magic Initiate): a resource back after a
+    Long Rest and a feature that casts the spell; `used` = the resources before."""
+    resources: list[Resource] = []
+    cards: list[Feature] = []
+    for key, origin, ask, ref, _ in _feat_spells(build):
+        found = spell_entry(ref)
+        if not ask.free or found is None or "spell" not in found:
+            continue
+        source = f"feat:{origin}:{short(ref)}"[:80]
+        name = f"{_feat_name(key)}: {found['name']}"[:120]
+        timing = found["spell"].get("casting_time")
+        cost = {"bonus": "bonus", "reaction": "reaction"}.get(timing, "action")
+        resources.append(
+            Resource(id=stable_id("r", source), name=name, max=1, used=0, reset="long",
+                     source=source)
+        )  # fmt: skip
+        use = Use.model_validate({"kind": "spell", "spell": _feat_spell_id(origin, ref),
+                                  "cost": cost})  # fmt: skip
+        cards.append(
+            Feature(id=stable_id("f", source), ref=key, name=name, source="feat", level=0,
+                    auto=True, use=use, resource_id=stable_id("r", source), cost=cost)
+        )  # fmt: skip
+    return resources, cards
+
+
+def _class_spells(build: Build, cid: str) -> bool:
+    """A class's cantrips or prepared spells choice ("wizard:spells"; not a feat's)."""
+    parts = cid.split(":")
+    classes = {short(c.key) for c in build.classes}
+    return len(parts) == 2 and parts[0] in classes and parts[1] in ("cantrips", "spells")
 
 
 def _chosen_spells(sheet: Sheet) -> list[Spell]:
@@ -678,7 +882,7 @@ def _chosen_spells(sheet: Sheet) -> list[Spell]:
     have = {s.ref for s in sheet.spells if s.ref}
     out = []
     for cid, keys in sheet.build.choices.items():
-        if cid.endswith(":cantrips") or cid.endswith(":spells"):
+        if _class_spells(sheet.build, cid):
             for k in keys:
                 entry = spell_entry(k)
                 if entry and k not in have:
@@ -731,8 +935,13 @@ def _built(sheet: Sheet) -> Sheet:
     rolls += [d // 2 + 1 for d in dice[1 + len(rolls) : level]]
     hp_max = max(
         1,
-        die + sum(rolls) + con * level + rules.hp_bonus(c) + sheet.overrides.hp_max_bonus
-        + sheet.hp.bonus + item_hp(sheet.model_copy(update={"level": level})),
+        die
+        + sum(rolls)
+        + con * level
+        + rules.hp_bonus(c)
+        + sheet.overrides.hp_max_bonus
+        + sheet.hp.bonus
+        + item_hp(sheet.model_copy(update={"level": level})),
     )
     data["hp"]["max"] = hp_max
     data["hp"]["current"] = min(data["hp"]["current"], hp_max)
@@ -787,10 +996,14 @@ def _built(sheet: Sheet) -> Sheet:
             Resource(id=stable_id("r", key), name=name, max=min(mx, 999), used=used,
                      reset=reset, source=key, short_regain=short_regain).model_dump()
         )  # fmt: skip
+    feat_resources, feat_cards = _feat_casts(build)
+    for r in feat_resources:
+        r.used = min(r.max, have.get(r.source, {}).get("used", 0))
+        resources.append(r.model_dump())
     data["resources"] = resources[:50]
 
     # Features: automatic ones rebuilt, custom ones kept.
-    auto = _auto_features(sheet)
+    auto = _auto_features(sheet) + feat_cards
     data["features"] = [f.model_dump() for f in auto] + [
         f for f in data["features"] if not f.get("auto")
     ]
@@ -875,8 +1088,15 @@ def item_powers(sheet: Sheet) -> Sheet:
             spells.append(Spell.model_validate(data))
         if item.use is not None and item.use.on:
             features.append(
-                Feature(id=item.id, ref=item.ref, name=item.name, source="item",
-                        resource_id=item.id, use=item.use, cost=item.use.cost)  # fmt: skip
+                Feature(
+                    id=item.id,
+                    ref=item.ref,
+                    name=item.name,
+                    source="item",
+                    resource_id=item.id,
+                    use=item.use,
+                    cost=item.use.cost,
+                )  # fmt: skip
             )
     return sheet.model_copy(update={"spells": spells[:200], "features": features[:150]})
 
@@ -921,7 +1141,8 @@ def quick_build(
     seen: set[str] = set()
     # Twice: the subclass's own choices appear once the subclass is picked.
     for _ in range(2):
-        for c in [c for c in choices(build) if c.id not in seen]:
+        asked = {c.id for *_, c in _feat_asks(build) if c is not None}
+        for c in [c for c in choices(build) if c.id not in seen and c.id not in asked]:
             seen.add(c.id)
             keys = [o["key"] for o in c.options]
             if c.id.endswith(":skills"):
@@ -965,13 +1186,27 @@ def quick_build(
     build.choices = picks
     # Options that give one more cantrip (Magician) count only once picked: top up.
     for c in choices(build):
-        if c.id.endswith(":cantrips") and len(picks.get(c.id, [])) < c.count:
+        if _class_spells(build, c.id) and len(picks.get(c.id, [])) < c.count:
             have = picks.get(c.id, [])
             picks[c.id] = (have + [o["key"] for o in c.options if o["key"] not in have])[: c.count]
     # Feats that raise a score (Epic Boons): the class's first ability when allowed.
     for _, _, c in _feat_increases(build):
         keys = [o["key"] for o in c.options]
         picks[c.id] = [next((a for a in priority if a in keys), keys[0])]
+    # Feats' own choices (Skilled, Magic Initiate): twice, spells follow the spell list.
+    for _ in range(2):
+        build.choices = picks
+        for _, _, ask, c in _feat_asks(build):
+            if c is None or c.id in picks or not c.options:
+                continue
+            keys = [o["key"] for o in c.options]
+            if ask.kind == "skills":
+                have = set(_skills(build))
+                picks[c.id] = [k for k in keys if k not in have][: c.count]
+            elif ask.kind == "ability":
+                picks[c.id] = [next((a for a in priority if a in keys), keys[0])]
+            else:
+                picks[c.id] = keys[: c.count]
     build.choices = picks
     # Expertise must be in proficient skills: fix after the skills are known.
     proficient = set(_skills(build))

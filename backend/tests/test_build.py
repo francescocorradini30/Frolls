@@ -60,8 +60,12 @@ def test_background_species_and_lineage() -> None:
     assert build.lineage == "drow"
     sheet = b.apply_build(Sheet(), build)
     assert sheet.species == "Elf (Drow)" and sheet.background == "Sage"
-    names = {s.name for s in sheet.spells if s.auto}
+    names = {s.name for s in sheet.spells if s.auto and s.source == "drow"}
     assert names == {"Dancing Lights", "Faerie Fire", "Darkness"}
+    # Sage: Magic Initiate (Wizard), two cantrips and a level 1 spell from that list.
+    initiate = [s for s in sheet.spells if s.source == "srd-2024_magic-initiate"]
+    assert sorted(s.level for s in initiate) == [0, 0, 1]
+    assert all(s.casting_ability == "int" for s in initiate)
     assert all(s.always_prepared for s in sheet.spells if s.auto)
     # Sage: Arcana and History, plus Magic Initiate as a feat.
     assert sheet.skills["arcana"] >= 1 and sheet.skills["history"] >= 1

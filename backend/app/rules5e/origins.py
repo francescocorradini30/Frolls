@@ -95,6 +95,11 @@ class FeatDef(FeatureDef):
     category: FeatCategory = "general"
     prerequisite: Annotated[str, Field(max_length=120)] = ""
     prereq_level: Annotated[int, Field(ge=0, le=20)] = 0
+    # One of these scores at least `prereq_score` (Grappler: Strength or Dexterity 13).
+    prereq_abilities: Annotated[list[Ability], Field(max_length=6)] = []
+    prereq_score: Annotated[int, Field(ge=0, le=30)] = 0
+    # Needs the Spellcasting or Pact Magic feature (Boon of Spell Recall).
+    prereq_spellcasting: bool = False
     repeatable: bool = False
 
 
@@ -176,6 +181,9 @@ def as_entry(kind: str, key: str, name: str, data: dict[str, Any]) -> dict[str, 
         "category": data.get("category", "general"),
         "prerequisite": data.get("prerequisite", ""),
         "prereq_level": data.get("prereq_level", 0),
+        "prereq_abilities": data.get("prereq_abilities") or [],
+        "prereq_score": data.get("prereq_score", 0),
+        "prereq_spellcasting": bool(data.get("prereq_spellcasting")),
         "repeatable": bool(data.get("repeatable")),
     }
 

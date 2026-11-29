@@ -1468,7 +1468,9 @@ class ActionsMixin(ServerBase):
             {"id": f.id, "name": f.name}
             | ({"cost": "reaction"} if f.use.cost == "reaction" else {})
             for f in sheet.features
-            if f.use is not None and f.use.on == "save_failed" and self._has_uses(sheet, f)
+            if f.use is not None
+            and f.use.on == "save_failed"
+            and self._has_uses(sheet, f)
             and (f.use.attack is None or f.use.attack.matches(roll))
         ] + self._boost_effects(obj, mods5e.Roll("save", ability))
 
@@ -2211,6 +2213,7 @@ class ActionsMixin(ServerBase):
             base = spell.cast_level or spell.level
             slot = max(base, slot_level or 0) if spell.item_upcast else base
             sheet = sheet.model_copy(update={"spellcasting": _item_casting(sheet, spell)})
+        sheet = _own_casting(sheet, spell)
         name = caster.props.get("name") if caster else character.name
         # Effects the caster had before: casting ends those it breaks (Invisibility).
         had = {e.id for e in self._effects(caster)} if caster else set()
@@ -2223,7 +2226,7 @@ class ActionsMixin(ServerBase):
         meta = None
         if metamagic:
             meta = await self._metamagic(character, sheet, spell, metamagic, retype)
-            sheet = Sheet.model_validate(character.sheet)
+            sheet = _own_casting(Sheet.model_validate(character.sheet), spell)
             if meta.retype:
                 spell = spell.model_copy(update={"damage_type": meta.retype})
         if spell.damage_choice and not (meta and meta.retype):
@@ -2238,7 +2241,7 @@ class ActionsMixin(ServerBase):
             warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
         elif spell.level > 0 and not (ritual and spell.ritual) and not free:
             await self._spend_slot(character, spell, slot, caster)
-            sheet = Sheet.model_validate(character.sheet)
+            sheet = _own_casting(Sheet.model_validate(character.sheet), spell)
         if caster is not None:
             cost = {"bonus": "bonus", "reaction": "reaction"}.get(spell.casting_time, "action")
             if spell.cost:
@@ -2288,7 +2291,7 @@ class ActionsMixin(ServerBase):
         if spell.lowers_max:
             card["lowers_max"] = spell.name
             self.capture.lowers_max = spell.name
-        mods =effects5e.sourced(self._modded(caster, sheet)) if caster else []
+        mods = effects5e.sourced(self._modded(caster, sheet)) if caster else []
         dc = sheet5e.spell_dc(sheet) or 10
         raised, why = mods5e.dc_bonus(mods, mods5e.Roll("save", **info))
         if raised and spell.save:
@@ -2447,7 +2450,8 @@ class ActionsMixin(ServerBase):
                 }
                 if beacon:
                     row["notes"] = [
-                        L("{source}: the dice give their maximum", source=beacon), *out.notes
+                        L("{source}: the dice give their maximum", source=beacon),
+                        *out.notes,
                     ]
                 self._row_health(t, row)
                 card["rows"].append(row)
@@ -2491,9 +2495,7 @@ class ActionsMixin(ServerBase):
             card["rows"].append(self._rolled_row(inline, parts, meta))
         if spell.cures:
             for t in {t.id: t for t in targets}.values():
-                card["rows"].append(
-                    await self._cure(t, spell.cures, spell.name, spell.cure_limit)
-                )
+                card["rows"].append(await self._cure(t, spell.cures, spell.name, spell.cure_limit))
         if spell.dispels:
             for t in {t.id: t for t in targets}.values():
                 card["rows"].append(
@@ -3341,9 +3343,7 @@ class ActionsMixin(ServerBase):
         self._mark_once(target, used)
         return [(amount, type_) for amount, type_ in out]
 
-    async def _use_up(
-        self, attacker: MapObject | None, target: MapObject, tags: list[str]
-    ) -> None:
+    async def _use_up(self, attacker: MapObject | None, target: MapObject, tags: list[str]) -> None:
         """End the effects whose `spent` modifier this attack roll used: the attacker's
         (Vicious Mockery's Disadvantage) and the target's against it (Guiding Bolt)."""
         roll = mods5e.Roll("attack", attack=frozenset(tags))
@@ -3351,8 +3351,7 @@ class ActionsMixin(ServerBase):
         for obj, against in ((attacker, False), (target, True)):
             for e in self._effects(obj):
                 if any(
-                    m.spent and m.against == against and m.filter.matches(roll)
-                    for m in e.modifiers
+                    m.spent and m.against == against and m.filter.matches(roll) for m in e.modifiers
                 ):
                     ended.setdefault(obj.id, []).append(e.id)  # type: ignore[union-attr]
         if ended:
@@ -3513,7 +3512,9 @@ class ActionsMixin(ServerBase):
                     tsheet = self._sheet_for_token(target)
                     parts = resolve.roll_parts(
                         sheet5e.damage_parts(
-                            sheet, attack, (tsheet.creature_type if tsheet else "").lower(),
+                            sheet,
+                            attack,
+                            (tsheet.creature_type if tsheet else "").lower(),
                             int(r.get("natural") or 0),
                         ),
                         False,
@@ -3645,8 +3646,10 @@ class ActionsMixin(ServerBase):
         natural = rolls5e.natural(d20)
         crit = natural is not None and natural >= sheet.crit_range
         damage = resolve.roll_parts(
-            sheet5e.damage_parts(sheet, attack, None, natural or 0), crit,
-            self.option_or("crit_rule", "double"), roll,
+            sheet5e.damage_parts(sheet, attack, None, natural or 0),
+            crit,
+            self.option_or("crit_rule", "double"),
+            roll,
         )
         return {
             "token_id": None,
@@ -3932,6 +3935,16 @@ def _use_up(data: dict[str, Any], item: dict[str, Any]) -> None:
     item["qty"] -= 1
     if item["qty"] <= 0:
         data["inventory"] = [i for i in data["inventory"] if i["id"] != item["id"]]
+
+
+def _own_casting(sheet: Sheet, spell: Spell) -> Sheet:
+    """The sheet a feat's spell is cast with (Magic Initiate): the feat's spellcasting
+    ability."""
+    ability = getattr(spell, "casting_ability", None)
+    if not ability or getattr(spell, "item", ""):
+        return sheet
+    own = sheet.spellcasting.model_copy(update={"ability": ability, "dc": None, "attack": None})
+    return sheet.model_copy(update={"spellcasting": own})
 
 
 def _item_casting(sheet: Sheet, spell: Spell) -> sheet5e.Spellcasting:
