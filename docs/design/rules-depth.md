@@ -773,6 +773,18 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 
 ## Next
 
+**Stage 14a done (v0.14.6)**: feats' own choices as data, `FeatureDef.asks` = `FeatAsk`
+(`skills`, `spell_list`, `ability`, `spells` with `level`, `list_from`, `free`); SRD values in
+`class_rules.FEAT_ASKS` (Magic Initiate: list, spellcasting ability, two cantrips, a level 1
+spell cast once free per Long Rest; Skilled: three skills). Choices are `<origin>:<id>`
+(`build._feat_asks`; spells appear once the list is picked; a background's `feat_option` sets
+the list). `_feat_spells` adds always-prepared spells with `Spell.casting_ability` (used by
+`_own_casting` in `_cast`), `_feat_casts` a Long Rest resource and a feature with `Use.kind`
+"spell"; the same list twice is an error. Prerequisites as data: `FeatDef.prereq_abilities`,
+`prereq_score`, `prereq_spellcasting` (importer `feat_prereq`); `build.meets` filters the
+options with the scores before that choice (`_scores_at`). **Next: going online** (owner's
+Tailscale login needed) on the owner's go.
+
 **Stage 13d done (v0.14.5)**: the game's own subclasses, species, backgrounds and feats
 (homebrew kinds `subclass`, `species`, `background`, `feat`; new entries only, `hb-…` keys).
 Models in `rules5e/origins.py` (`SubclassDef` class + features by level + always-prepared
