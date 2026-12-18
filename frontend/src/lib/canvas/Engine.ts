@@ -548,7 +548,10 @@ export class Engine {
         } else this.store.placeArea(aimed.point, aimed.dir, this.areaTargets(t, actor, aimed.shape))
         return
       }
-      if (target && (t.area || target.obj.id !== t.actorId)) this.store.clickTarget(target.obj.id, e.shiftKey || !!t.area)
+      // Spells, features and items may include the caster (Bless: up to three creatures); weapons
+      // never hit their wielder.
+      const self = t.action.kind === 'spell' || t.action.kind === 'feature' || t.action.kind === 'item'
+      if (target && (t.area || self || target.obj.id !== t.actorId)) this.store.clickTarget(target.obj.id, e.shiftKey || !!t.area)
       return
     }
 
@@ -1422,7 +1425,7 @@ export class Engine {
     }
     const ring = (o: MapObject, color: string, width: number, alpha = 1) =>
       g.circle(o.x, o.y, Math.max(o.width, o.height) / 2 + 5 / this.zoom).stroke({ color, width: width / this.zoom, alpha })
-    const picked = t.targets.length ? t.targets : this.store.lastTargetsOf(t.actorId)
+    const picked = t.targets.length || t.selfDefault ? t.targets : this.store.lastTargetsOf(t.actorId)
     for (const id of picked) {
       const o = this.store.objects.get(id)
       if (o) ring(o, canvasColors.targetPick, t.targets.length ? 3 : 2, t.targets.length ? 1 : 0.45)

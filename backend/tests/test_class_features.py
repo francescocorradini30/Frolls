@@ -67,7 +67,9 @@ def effect_names(token_id: str) -> list[str]:
 
 def test_passive_feature_switches_off_with_a_condition(client: TestClient) -> None:
     sheet = built("barbarian", 2)
-    assert [e.name for e in passive_effects(Sheet.model_validate(sheet))] == ["Danger Sense"]
+    # Danger Sense, and Savage Attacker from the Soldier background.
+    names = [e.name for e in passive_effects(Sheet.model_validate(sheet))]
+    assert names == ["Danger Sense", "Savage Attacker"]
     with client.websocket_connect(WS) as gm:
         setup(gm, "barbarian", 2)
         assert "Danger Sense" in [e.name for e in server._modded(server.objects["b"])]

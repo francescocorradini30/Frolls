@@ -7,6 +7,7 @@ IT_EDITOR: dict[str, str] = {
     # --- Summary (describe.py) ---------------------------------------------------------
     "0 before {levels}": "0 prima di {levels}",
     "A Metamagic option, picked when casting a spell": "Un'opzione di Metamagia, scelta quando si lancia un incantesimo",
+    "A hit rolls its damage twice and keeps the higher roll": "Un colpo tira i danni due volte e tiene il risultato più alto",
     "A missed or saved cantrip still deals half damage": "Un trucchetto mancato o superato col TS infligge comunque metà danni",
     "AC can't be lower than {value}": "La CA non può essere inferiore a {value}",
     "Adds {formula} to a failed save or attack roll": "Aggiunge {formula} a un tiro salvezza o tiro per colpire fallito",
@@ -511,6 +512,7 @@ IT_EDITOR: dict[str, str] = {
     "One more target": "Un bersaglio in più",
     "Pact Magic slots": "Slot della Magia del patto",
     "Potent cantrip": "Trucchetto potente",
+    "Damage rolled twice": "Danni tirati due volte",
     "Ranged": "A distanza",
     "Reach": "Portata",
     "Reaction": "Reazione",

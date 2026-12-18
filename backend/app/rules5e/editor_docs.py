@@ -495,6 +495,7 @@ VALUES: dict[str, str] = {
     "heal_max": "Maximum healing",
     "heal_self": "Healer regains",
     "potent": "Potent cantrip",
+    "damage_twice": "Damage rolled twice",
     "dc_bonus": "Spell save DC bonus",
     "boost": "Die on a failed roll",
     "ward": "No damage from",

@@ -887,9 +887,11 @@ class Sheet(BaseModel):
 
 def class_levels(sheet: Sheet) -> dict[str, int]:
     """What effect variables are read from: class levels ("fighter"), "level", the
-    ability modifiers ("cha") and the spellcasting ability modifier ("spell")."""
+    proficiency bonus ("pb"), the ability modifiers ("cha") and the spellcasting ability
+    modifier ("spell")."""
     out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
     out["level"] = sheet.level
+    out["pb"] = proficiency(sheet)
     out |= {a: ability_mod(sheet, a) for a in ABILITIES}
     if sheet.spellcasting.ability:
         out["spell"] = out[sheet.spellcasting.ability]
@@ -1102,7 +1104,18 @@ def spell_attack(sheet: Sheet) -> int | None:
 
 
 def initiative(sheet: Sheet) -> int:
-    return ability_mod(sheet, "dex") + sheet.initiative_bonus
+    """Dexterity modifier, the sheet's own bonus and features that raise initiative only
+    (Alert); bonuses to every Dexterity check come with the roll's other modifiers."""
+    from app.rules5e.effects import roll_mods
+    from app.rules5e.modifiers import Roll
+
+    only = [
+        e
+        for e in passive_effects(sheet)
+        if any("initiative" in m.filter.rolls for m in e.modifiers)
+    ]
+    extra = roll_mods(only, Roll("initiative", "dex")).bonus if only else 0
+    return ability_mod(sheet, "dex") + sheet.initiative_bonus + extra
 
 
 def derive(raw: dict[str, Any]) -> dict[str, Any]:

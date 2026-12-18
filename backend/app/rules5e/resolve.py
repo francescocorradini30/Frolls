@@ -92,6 +92,8 @@ class AttackResult:
     # it one (Paralyzed), for a roll made again (Protection).
     crit_on: int = 20
     auto_crit: bool = False
+    # On a miss: the once-per-turn damage `hit_parts` include (Sneak Attack).
+    hit_once: list[str] = field(default_factory=list)
 
     @property
     def hit(self) -> bool:
@@ -113,11 +115,19 @@ def target_ac(target: Combatant, cover: int, roll: mods5e.Roll | None = None) ->
     return effects5e.armor_class(target.sheet.ac, target.effects, bare, roll) + cover
 
 
+def melee_at(attack_: Attack, distance: int) -> bool:
+    """Whether the attack is a melee one at this distance: a melee-only attack always, one
+    that is melee or ranged (a thrown spear, Arcane Burst) only within its reach."""
+    if attack_.range_normal is None:
+        return True
+    return attack_.reach is not None and distance <= attack_.reach
+
+
 def out_of_reach(actor: Combatant, attack_: Attack, target: Combatant, cell: float) -> Msg | None:
     """Why the target can't be hit at all from here: beyond a melee attack's reach or a
     ranged attack's long range."""
     distance = geometry.distance_ft(actor.box, target.box, cell)
-    if attack_.melee or (attack_.reach is not None and distance <= attack_.reach):
+    if melee_at(attack_, distance):
         reach = attack_.reach or 5
         if distance > reach:
             return L(
@@ -143,9 +153,7 @@ def attack(
     extra_adv: list[str] = []
     extra_dis: list[str] = []
 
-    melee = attack_.melee
-    if attack_.reach is not None and distance <= attack_.reach:
-        melee = True
+    melee = melee_at(attack_, distance)
     if far := out_of_reach(actor, attack_, target, ctx.cell):
         warnings.append(far)
     if not melee:
@@ -237,6 +245,7 @@ def attack(
 
     damage: list[DamageRoll] = []
     once: list[str] = []
+    hit_once: list[str] = []
     hit_parts: list[tuple[str, str]] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled", "miss"):
         parts = sheet5e.damage_parts(sheet, attack_, _type(target), natural or 0)
@@ -260,12 +269,19 @@ def attack(
         if outcome in ("miss", "critical hit"):
             hit_parts = parts
         if outcome == "miss":
-            once = []
+            hit_once, once = once, []
         else:
             damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
+            twice = mods5e.damage_twice(effects5e.sourced(actor.effects), rolled, ctx.spent)
+            if damage and twice:
+                again = roll_parts(parts[:1], outcome == "critical hit", ctx.crit_rule, ctx.roll)
+                if again[0].total > damage[0].total:
+                    damage[0] = again[0]
+                reasons.append(L("damage rolled twice, the higher kept: {source}", source=twice))
+                once.append(twice)
     return AttackResult(
         target.id, d20, natural, total, ac, outcome, reasons, warnings, damage, distance, once,
-        sorted(roll_.attack), hit_parts, crit_on, auto_crit,
+        sorted(roll_.attack), hit_parts, crit_on, auto_crit, hit_once,
     )  # fmt: skip
 
 

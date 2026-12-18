@@ -115,6 +115,9 @@ ModKind = Literal[
     # A d20 of the filter's rolls below `value` counts as `value` (Periapt of Wound Closure:
     # death saving throws of 9 or lower are a 10).
     "d20_min",
+    # A hit of the filter rolls the attack's own damage twice and keeps the higher roll
+    # (Savage Attacker, with `once` "turn").
+    "damage_twice",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -518,6 +521,17 @@ def damage_extra(
         if once:
             used.add(once)
     return out
+
+
+def damage_twice(mods: Sourced, roll: Roll, spent: frozenset[str] = frozenset()) -> str | None:
+    """Name of what rolls a hit's own damage twice (the higher roll counts), if anything;
+    one that comes once per turn is skipped when its name is in `spent`."""
+    for name, m in mods:
+        if m.kind != "damage_twice" or m.against or not m.filter.matches(roll):
+            continue
+        if not (m.once and name in spent):
+            return name
+    return None
 
 
 def evasion(mods: Sourced, roll: Roll) -> str | None:

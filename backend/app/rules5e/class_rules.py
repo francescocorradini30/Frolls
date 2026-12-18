@@ -602,16 +602,18 @@ FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
     "cleric_channel-divinity": [
         ("Divine Spark: heal",
          {"kind": "heal", "formula": "{dice}d8+@wis", "vars": {"dice": _CANTRIP_DICE},
-          "cost": "action"},
+          "cost": "action", "range_ft": 30},
          "channel_divinity"),
         ("Divine Spark: harm",
          {"kind": "save", "save": "con", "dc_ability": "wis", "formula": "{dice}d8+@wis",
-          "damage_type": "radiant", "vars": {"dice": _CANTRIP_DICE}, "cost": "action"},
+          "damage_type": "radiant", "vars": {"dice": _CANTRIP_DICE}, "cost": "action",
+          "range_ft": 30},
          "channel_divinity"),
         ("Turn Undead",
          {"kind": "save", "save": "wis", "dc_ability": "wis", "creature_types": ["undead"],
           "formula": "{sear}d8", "damage_type": "radiant", "half_on_save": False,
           "vars": {"sear": {"of": "wis", "min": 1, "gate": {"cleric": 5}}}, "cost": "action",
+          "range_ft": 30,
           "effects": [{"to": "targets", "effect": {
               "name": "Turned", "duration": "1 minute or until it takes damage", "rounds": 10,
               "modifiers": [{"kind": "condition", "types": ["frightened", "incapacitated"]}]}}]},
@@ -621,6 +623,22 @@ FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
 
 # Feature key without prefix -> what it always does (rules5e.effects.EffectDef).
 FEATURE_PASSIVES: dict[str, dict] = {
+    # Alert (origin feat): Proficiency Bonus added to Initiative.
+    # Savage Attacker (origin feat): once per turn, a weapon hit rolls its damage dice twice
+    # and uses the higher roll.
+    "savage-attacker": {
+        "name": "Savage Attacker",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_twice", "once": "turn",
+                       "filter": {"rolls": ["attack"], "attacks": ["weapon"]}}],
+    },
+    "alert": {
+        "name": "Alert",
+        "rounds": None,
+        "modifiers": [{"kind": "roll_bonus", "value": 1, "scale": "pb",
+                       "filter": {"rolls": ["initiative"]}}],
+        "vars": {"pb": {"of": "pb"}},
+    },
     "barbarian_danger-sense": {
         "name": "Danger Sense",
         "rounds": None,

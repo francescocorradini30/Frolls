@@ -96,6 +96,7 @@ IT_GAME: dict[str, str] = {
     "death save failure": "fallimento al tiro salvezza contro la morte",
     # Why a roll has advantage or disadvantage
     "out of reach ({distance}, reach {reach})": "fuori portata ({distance}, portata {reach})",
+    "{name} is out of range ({distance}, range {range})": "{name} è fuori gittata ({distance}, gittata {range})",
     "beyond long range ({distance})": "oltre la gittata lunga ({distance})",
     "disadvantage: a hostile creature is next to the attacker": "svantaggio: una creatura ostile è accanto all'attaccante",
     "disadvantage: beyond normal range": "svantaggio: oltre la gittata normale",
@@ -149,6 +150,7 @@ IT_GAME: dict[str, str] = {
     "automatic failure: {source}": "fallimento automatico: {source}",
     "critical: the target is {condition}, within {near}": "critico: il bersaglio è {condition}, entro {near}",
     "critical: {source}": "critico: {source}",
+    "damage rolled twice, the higher kept: {source}": "danni tirati due volte, tenuto il più alto: {source}",
     "can't attack this target: {condition}": "non può attaccare questo bersaglio: {condition}",
     "disadvantage: attacker is {condition}": "svantaggio: l'attaccante è {condition}",
     "advantage: attacker is invisible": "vantaggio: l'attaccante è invisibile",

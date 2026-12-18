@@ -22,7 +22,7 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
 from app.game.server.combat import SPELL_FIELDS
-from app.i18n import L, damage_name, freeze, status_name
+from app.i18n import Feet, L, damage_name, freeze, status_name
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import conditions as cond5e
@@ -312,6 +312,16 @@ class ActionsMixin(ServerBase):
         card = self._new_card(
             player, actor, "attack" if use.kind == "attacks" else "use", title, [], msg.hidden
         )
+        if use.range_ft is not None:
+            # Divine Spark: a creature within 30 feet; farther ones are the GM's call.
+            for t in targets:
+                gap = geometry.distance_ft(self._box(t), self._box(actor), self._cell(actor))
+                if t is not actor and gap > use.range_ft:
+                    card.setdefault("warnings", []).append(L(
+                        "{name} is out of range ({distance}, range {range})",
+                        name=t.props.get("name") or L("the target"), distance=Feet(gap),
+                        range=Feet(use.range_ft),
+                    ))  # fmt: skip
         inline: list[dict[str, Any]] = []
         for t in excluded:
             card["rows"].append(_simple_row(self, t, "affected", effect=L("not affected")))
@@ -616,7 +626,10 @@ class ActionsMixin(ServerBase):
                 options = self._miss_options(actor, row)
                 if options:
                     row["options"] = options
-                    row["on_hit"] = [list(x) for x in result.hit_parts]
+                # What a hit would have dealt, for a miss turned into a hit (an option, the GM).
+                row["on_hit"] = [list(x) for x in result.hit_parts]
+                if result.hit_once:
+                    row["on_hit_once"] = result.hit_once
             _note_ended(row, broken)
             rows.append(row)
         return rows, reasons, warnings
@@ -3498,7 +3511,8 @@ class ActionsMixin(ServerBase):
                     await self._take_back(target, r)
                     r["outcome"] = "miss"
                 else:
-                    sheet = self._sheet_for_token(self.objects.get(card.get("actor_id") or ""))
+                    attacker = self.objects.get(card.get("actor_id") or "")
+                    sheet = self._sheet_for_token(attacker)
                     attack = next(
                         (
                             a
@@ -3507,16 +3521,29 @@ class ActionsMixin(ServerBase):
                         ),
                         None,
                     )
-                    if attack is None:
+                    if attack is None and not r.get("on_hit"):
                         raise GameError("the attack is no longer on the sheet")
                     tsheet = self._sheet_for_token(target)
-                    parts = resolve.roll_parts(
-                        sheet5e.damage_parts(
+                    # The parts the attack roll found (Sneak Attack and other riders included),
+                    # or the weapon's own for older cards.
+                    on_hit = [tuple(x) for x in r.pop("on_hit", []) or []]
+                    if not on_hit and attack is not None:
+                        on_hit = sheet5e.damage_parts(
                             sheet,
                             attack,
                             (tsheet.creature_type if tsheet else "").lower(),
                             int(r.get("natural") or 0),
-                        ),
+                        )
+                    once = list(r.pop("on_hit_once", []) or [])
+                    if attacker is not None and once:
+                        spent = set(self._spent_once(attacker))
+                        if spent & set(once):
+                            # Sneak Attack already dealt this turn: the weapon alone.
+                            on_hit = on_hit[: len(on_hit) - len(once)]
+                        else:
+                            self._mark_once(attacker, once)
+                    parts = resolve.roll_parts(
+                        on_hit,  # type: ignore[arg-type]
                         False,
                         "double",
                         _roll,  # type: ignore[arg-type]
@@ -3526,6 +3553,11 @@ class ActionsMixin(ServerBase):
                     ]
                     r["outcome"] = "hit"
                     await self._hurt(target, r, [(d.total, d.type) for d in parts], False, False)
+                    if attacker is not None and sheet is not None and attack is not None:
+                        if attack.effects:
+                            await self._attack_effects(
+                                attacker, sheet, attack, self.objects[target.id], r
+                            )
             elif msg.damage is not None:
                 taken = int(r.get("taken") or 0)
                 delta = msg.damage - taken

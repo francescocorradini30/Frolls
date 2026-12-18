@@ -146,6 +146,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--surface-2);
     max-height: 55vh;
+    flex-shrink: 0;
     overflow-y: auto;
   }
   .row {

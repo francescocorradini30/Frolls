@@ -243,6 +243,8 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
             if m.per_slot
             else L("Healing someone else, the healer regains {value} hit points", value=value)
         )
+    elif k == "damage_twice":
+        text = L("A hit rolls its damage twice and keeps the higher roll")
     elif k == "potent":
         text = L("A missed or saved cantrip still deals half damage")
     elif k == "dc_bonus":

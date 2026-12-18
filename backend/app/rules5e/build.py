@@ -267,7 +267,7 @@ def choices(build: Build) -> list[Choice]:
             if cl.level >= lv:
                 out.append(
                     Choice(f"{key}:expertise:{lv}", "pick", "Expertise", lv, 2,
-                           _skill_opts(list(SKILLS)))
+                           _expertise_opts(build, f"{key}:expertise:{lv}", list(SKILLS)))
                 )  # fmt: skip
         for rule in rules.CLASS_CHOICES.get(key, []):
             if cl.level < rule.level or (rule.subclass and short(cl.subclass) != rule.subclass):
@@ -281,7 +281,8 @@ def choices(build: Build) -> list[Choice]:
             if rule.skills:
                 out.append(
                     Choice(f"{key}:expertise:{rule.level}", "pick", rule.label, rule.level, 1,
-                           _skill_opts(list(rule.skills)))
+                           _expertise_opts(build, f"{key}:expertise:{rule.level}",
+                                           list(rule.skills)))
                 )  # fmt: skip
                 continue
             count = (
@@ -489,12 +490,23 @@ def _skills(build: Build) -> dict[str, int]:
     for k in picks:
         if k in SKILLS:
             out[k] = 1
+    # Expertise only doubles a skill the character is already proficient in.
     for cid, keys in build.choices.items():
         if ":expertise:" in cid:
             for k in keys:
-                if k in SKILLS:
+                if out.get(k):
                     out[k] = 2
     return out
+
+
+def _expertise_opts(build: Build, cid: str, skills: list[str]) -> list[dict[str, str]]:
+    """Expertise options: skills the character is proficient in, not already doubled by
+    another Expertise choice."""
+    proficient = _skills(build)
+    others = {
+        s for k, v in build.choices.items() if ":expertise:" in k and k != cid for s in v
+    }
+    return _skill_opts([s for s in skills if proficient.get(s) and s not in others])
 
 
 def _feat_origins(build: Build) -> list[tuple[str, str, str]]:

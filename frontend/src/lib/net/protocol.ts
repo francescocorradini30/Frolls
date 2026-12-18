@@ -628,6 +628,7 @@ export interface Modifier {
     | 'heal_max'
     | 'heal_self'
     | 'potent'
+    | 'damage_twice'
     | 'dc_bonus'
     | 'boost'
     | 'ward'

@@ -770,8 +770,23 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
 | 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses, species, backgrounds, feats ✅) | Bugs B01–B31 from the owner's tests (dev log backlog). |
+| 15 | Campaign playtest fixes (15a high ✅; 15b medium; 15c low) | Bugs B32–B51 from the 2026-12-18 campaign playtest. |
 
 ## Next
+
+**Stage 15a done (v0.14.7)**: the high bugs of the campaign playtest. Expertise offers only
+proficient skills not doubled by another Expertise choice (`build._expertise_opts`; `_skills`
+no longer grants proficiency through Expertise). Origin feats as data in `FEATURE_PASSIVES`:
+Alert (`roll_bonus` scaled by the new `pb` variable of `class_levels`, filter `initiative`;
+`sheet.initiative()` adds passives whose filter names initiative, so every initiative path
+counts it) and Savage Attacker (new modifier `damage_twice`, `once` turn: `resolve.attack`
+rolls the first damage part again and keeps the higher). `resolve.melee_at(attack, distance)`:
+a melee-or-ranged attack is ranged beyond its reach (Arcane Burst, thrown spears). Missed rows
+always keep `on_hit` (+ `on_hit_once`), used by the GM's flip to a hit and by miss options
+(Sneak Attack, attack effects). `Use.range_ft` warns on the card for feature uses beyond range
+(Divine Spark, Turn Undead 30 ft). Client: `Targeting.selfDefault`, self-targeting for spells,
+features and items, Level up panel no longer squeezed. **Next: stage 15b** (B32, B33, B35,
+B39, B41, B45, B46, B48, B50) on the owner's go, then 15c (B36, B37, B44, B51).
 
 **Stage 14a done (v0.14.6)**: feats' own choices as data, `FeatureDef.asks` = `FeatAsk`
 (`skills`, `spell_list`, `ability`, `spells` with `level`, `list_from`, `free`); SRD values in

@@ -293,6 +293,10 @@ class PowersMixin(ServerBase):
                     parts.append({"roll": len(roll["inline"]) - 1, "formula": f,
                                   "type": damage_type, "total": int(dealt["total"])})  # fmt: skip
                 r["damage"] = parts
+                attacker = self.objects.get(card.get("actor_id") or "")
+                once = r.pop("on_hit_once", []) or []
+                if attacker is not None and once:
+                    self._mark_once(attacker, once)
                 if parts:
                     await self._hurt(
                         target, r, [(d["total"], d["type"]) for d in parts], False, crit
@@ -306,6 +310,7 @@ class PowersMixin(ServerBase):
                 note = L("{feature}: {result}: still misses", feature=option["name"],
                          result=added)  # fmt: skip
                 r.pop("on_hit", None)
+                r.pop("on_hit_once", None)
                 r.pop("on_hit_effects", None)
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1

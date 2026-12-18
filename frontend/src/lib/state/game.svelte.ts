@@ -130,6 +130,8 @@ export interface Targeting {
   range: { reach: number | null; normal: number | null; long: number | null }
   /** Enter with nothing picked still acts (spells with no target, self). */
   allowNone?: boolean
+  /** Enter with nothing picked means the actor itself (items, features): never the last targets. */
+  selfDefault?: boolean
   /** How many targets the spell allows (shown, never enforced: the GM decides). */
   max?: number
   /** Points of a pool spent (Lay on Hands). */
@@ -1379,7 +1381,7 @@ export class GameStore {
       this.send({ type: 'zone.move', token_id: tg.actorId, effect_id: tg.zoneMove.effectId, x: tg.point.x, y: tg.point.y })
       return
     }
-    const targets = tg.targets.length ? tg.targets : this.lastTargetsOf(tg.actorId)
+    const targets = tg.targets.length || tg.selfDefault ? tg.targets : this.lastTargetsOf(tg.actorId)
     if (!targets.length && !tg.allowNone) {
       this.toast(t('store.clickTarget'))
       return
@@ -1823,8 +1825,13 @@ export class GameStore {
       action: { kind, id },
       label: t('store.useOn', { name: label }),
       multi: use.kind === 'save' || (use.kind === 'attacks' && Number(use.formula) > 1),
-      range: use.kind === 'spell' ? { reach: null, normal: null, long: null } : { reach: 5, normal: null, long: null },
+      range: use.kind === 'spell'
+        ? { reach: null, normal: null, long: null }
+        : use.range_ft && use.range_ft > 5
+          ? { reach: null, normal: use.range_ft, long: null }
+          : { reach: 5, normal: null, long: null },
       allowNone: true,
+      selfDefault: true,
       amount,
       choice: choice || undefined,
     })
