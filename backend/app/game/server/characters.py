@@ -13,6 +13,7 @@ from app.game import chat
 from app.game import protocol as p
 from app.game.serialize import object_dict
 from app.game.server.base import Connection, GameError, ServerBase
+from app.game.server.encounters import spiral
 from app.i18n import L
 from app.models import Character, MapObject, Player
 from app.rules5e import build as build5e
@@ -189,6 +190,7 @@ class CharactersMixin(ServerBase):
         page = self._get_page(place.page_id)
         size = (character.sheet or {}).get("size", "medium")
         side = SIZES.get(size, 1) * page.grid_size
+        x, y = self._free_spot(page.id, page.grid_size, place.x, place.y, SIZES.get(size, 1))
         props: dict[str, Any] = {"name": character.name, "show_name": True}
         props["represents"] = character.id
         if character.player_id:
@@ -200,8 +202,8 @@ class CharactersMixin(ServerBase):
             page_id=page.id,
             kind="token",
             layer="objects",
-            x=place.x,
-            y=place.y,
+            x=x,
+            y=y,
             width=side,
             height=side,
             rotation=0,
@@ -216,6 +218,26 @@ class CharactersMixin(ServerBase):
             s.add(obj)
         self.objects[obj.id] = obj
         self._publish_objects([obj], [], {})
+
+    def _free_spot(
+        self, page_id: str, g: int, x: float, y: float, size: float
+    ) -> tuple[float, float]:
+        """The centre of the free spot nearest to (x, y) where a creature of `size`
+        cells fits, so tokens placed one after another don't stack."""
+        taken: set[tuple[int, int]] = set()
+        for o in self.objects.values():
+            if o.page_id != page_id or o.kind != "token" or o.layer == "map":
+                continue
+            left, top = round((o.x - o.width / 2) / g), round((o.y - o.height / 2) / g)
+            wide, high = max(1, round(o.width / g)), max(1, round(o.height / g))
+            taken |= {(left + i, top + j) for i in range(wide) for j in range(high)}
+        cells = max(1, round(size))
+        cx, cy = round(x / g - cells / 2), round(y / g - cells / 2)
+        for dx, dy in spiral():
+            spot = {(cx + dx + i, cy + dy + j) for i in range(cells) for j in range(cells)}
+            if not spot & taken:
+                return (cx + dx + cells / 2) * g, (cy + dy + cells / 2) * g
+        raise AssertionError("unreachable")
 
     async def on_char_level_up(self, conn: Connection, msg: p.CharLevelUp) -> None:
         player = conn.player
@@ -333,7 +355,7 @@ def equip_new(sheet: Sheet, build: Build, picks: dict[str, str]) -> Sheet:
                 item = inventory.item_from_entry(entry, str(uuid.uuid4()), qty)
             else:
                 item = Item(id=str(uuid.uuid4()), name=key[:80], kind="gear", qty=qty)
-            items = inventory.stack(items, item)
+            items = inventory.stack(items, item, any_kind=True)
     training = (
         set((build5e.class_data(build.classes[0].key) or {}).get("armor", []))
         if build.classes

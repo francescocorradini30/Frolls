@@ -100,7 +100,7 @@ def test_pc_unconscious_then_death_saves(client: TestClient, dice: FixedDice) ->
         dice.face = 5
         gm.send_json({"type": "sheet.roll", "character_id": "hero", "roll": "death_save"})
         fields = dict(recv(gm, "chat")["message"]["roll"]["template"]["fields"])
-        assert fields["Death saves"] == "0 successes, 1 failures"
+        assert fields["Death saves"] == "successes 0, failures 1"
 
         dice.face = 20
         gm.send_json({"type": "sheet.roll", "character_id": "hero", "roll": "death_save"})

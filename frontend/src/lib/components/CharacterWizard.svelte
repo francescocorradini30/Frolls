@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityName, abilityShort, lookup, t } from '../i18n/index.svelte'
+  import { abilityName, abilityShort, lookup, orList, sizeName, t } from '../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { AbilityKey, BuildChoice, BuildInput, Character } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -288,7 +288,7 @@
           {#each cat.species as s (s.key)}
             <button class="card" class:on={draft.species === s.key} onclick={() => { draft.species = s.key; draft.lineage = ''; draft.size = null }}>
               <b>{#if s.homebrew}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{s.name}</b>
-              <small>{s.speed} ft · {s.sizes.join(' or ')}</small>
+              <small>{feetLabel(s.speed, store.measurement === 'metric')} · {orList(s.sizes.map((z) => sizeName(z.toLowerCase())))}</small>
               <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
             </button>
           {/each}
@@ -320,7 +320,7 @@
           <label class="row">{t('s5.size')}
             <select value={draft.size ?? species.sizes[species.sizes.length - 1]} aria-label={t('s5.size')}
               onchange={(e) => (draft.size = e.currentTarget.value as 'small' | 'medium')}>
-              {#each species.sizes as z (z)}<option value={z}>{z}</option>{/each}
+              {#each species.sizes as z (z)}<option value={z}>{sizeName(z.toLowerCase())}</option>{/each}
             </select></label>
         {/if}
 

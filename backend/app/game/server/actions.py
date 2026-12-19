@@ -7,7 +7,6 @@ through the usual helpers inside an action capture = one event = one card = one 
 from __future__ import annotations
 
 import dataclasses
-import re
 from typing import Any
 
 from sqlalchemy import select, update
@@ -1702,7 +1701,8 @@ class ActionsMixin(ServerBase):
             if use.kind in ("halve", "reduce"):
                 note = await self._lessen_hit(target, r, feature, sheet, roll, summary)
             elif use.kind == "ac":
-                bonus = int(_roll(sheet5e.use_formula(use.formula, sheet, use.vars) or "0")["total"])
+                formula = sheet5e.use_formula(use.formula, sheet, use.vars) or "0"
+                bonus = int(_roll(formula)["total"])
                 note = await self._recheck_hit(target, r, bonus, feature.name, summary)
             elif use.kind == "disadvantage":
                 note = await self._impose_disadvantage(target, r, roll, feature.name, summary)
@@ -3227,7 +3227,11 @@ class ActionsMixin(ServerBase):
         """Apply made effects to targets, one card row each."""
         for e in made:
             effect = effects5e.Effect.model_validate(e)
-            await self._add_effect(effect, targets, source)
+            changes = await self._add_effect(effect, targets, source, announce=False)
+            if changes:
+                # Aid: the new hit point maximums.
+                notes = [L("{key}: {value}", key=k, value=v) for k, v in changes]
+                card["notes"] = [*card.get("notes", []), *notes]
             for t in targets:
                 card["rows"].append(
                     {"token_id": t.id, "name": t.props.get("name") or "Token",

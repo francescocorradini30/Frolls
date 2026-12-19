@@ -4,6 +4,15 @@
   import { store } from '../state/game.svelte'
   import { feetLabel } from '../canvas/rules'
   import { ui } from '../state/ui.svelte'
+  import { minimd } from '../util/minimd'
+
+  // Statblock sections, in the order of the SRD.
+  const COSTS = [
+    ['action', 'sb.actions'],
+    ['bonus', 'sb.bonusActions'],
+    ['reaction', 'sb.reactions'],
+    ['legendary', 'sb.legendary'],
+  ] as const
 
   const CRS = ['0', '1/8', '1/4', '1/2', ...Array.from({ length: 30 }, (_, i) => String(i + 1))]
 
@@ -69,8 +78,16 @@
         <div class="scores">
           {#each Object.entries(s.abilities) as [k, v] (k)}<span><small>{abilityShort(k)}</small>{v} ({mod(v)})</span>{/each}
         </div>
-        {#each s.features ?? [] as f (f.id)}<p class="text"><b>{f.name}.</b> {f.text}</p>{/each}
-        {#if s.notes}<p class="text">{s.notes}</p>{/if}
+        {#each s.features ?? [] as f (f.id)}<div class="text md"><b>{f.name}.</b> {@html minimd(f.text)}</div>{/each}
+        {#each COSTS as [cost, title] (cost)}
+          {@const list = (s.attacks ?? []).filter((a) => (a.cost ?? 'action') === cost)}
+          {#if list.length || (cost === 'action' && s.multiattack_note)}
+            <h5>{t(title)}</h5>
+            {#if cost === 'action' && s.multiattack_note}<p class="text"><b>{t('sb.multiattack')}</b> {s.multiattack_note}</p>{/if}
+            {#each list as a (a.id)}<p class="text"><b>{a.name}.</b> {a.notes ?? ''}</p>{/each}
+          {/if}
+        {/each}
+        {#if s.notes}<div class="text md notes">{@html minimd(s.notes)}</div>{/if}
         {#if store.isGm}
           <div class="row">
             <button class="btn small primary" onclick={() => store.send({ type: 'compendium.add_monster', key: entry.key })}>{t('comp.addJournal')}</button>
@@ -297,6 +314,22 @@
     white-space: pre-wrap;
     font-size: 0.82rem;
     line-height: 1.45;
+  }
+  .text.md {
+    white-space: normal;
+  }
+  .md :global(p) {
+    display: inline;
+    margin: 0;
+  }
+  /* The statblock's notes keep their paragraphs (header, HP line, each action). */
+  .notes :global(p) {
+    display: block;
+    margin: 0 0 0.4em;
+  }
+  .entry h5 {
+    margin: 10px 0 2px;
+    color: var(--accent);
   }
   .row {
     display: flex;

@@ -320,9 +320,11 @@ def item_from_entry(
 STACKABLE = ("consumable", "ammo", "gear")
 
 
-def stack(items: list[Item], new: Item) -> list[Item]:
-    """Add `new`, adding to the quantity of an identical stackable item if there is one."""
-    if new.kind in STACKABLE and new.charges is None:
+def stack(items: list[Item], new: Item, any_kind: bool = False) -> list[Item]:
+    """Add `new`, adding to the quantity of an identical stackable item if there is one.
+    `any_kind`: weapons and tools too (starting equipment: the class's and the background's
+    Daggers are one pile)."""
+    if (any_kind or new.kind in STACKABLE) and new.charges is None:
         for i in items:
             if (i.ref, i.name, i.kind) == (new.ref, new.name, new.kind) and i.charges is None:
                 return [

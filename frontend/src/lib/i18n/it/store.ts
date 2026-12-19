@@ -23,6 +23,8 @@ export const store: typeof en = {
   'store.noMetamagic': 'Nessuna Metamagia',
   'store.metamagicOption': (p) => `${p.name} (${p.n} punti stregoneria)`,
   'store.pickSlot': (p) => `${p.name}: slot di quale livello?`,
+  'store.shortRestDice': (p) => `${p.name}: riposo breve. Quanti dadi vita spendere?`,
+  'store.hitDice': (p) => (p.n === 0 ? 'Nessuno' : p.n === 1 ? `1 dado (d${p.die})` : `${p.n} dadi (d${p.die})`),
   'store.noCharges': (p) => `${p.name}: niente più cariche`,
   'store.chargeLevel': (p) => `Livello ${p.n} (${p.charges} cariche)`,
   'store.slotLevel': (p) => `Livello ${p.n} (${p.left} rimasti)`,

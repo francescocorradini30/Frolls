@@ -22,6 +22,8 @@ export const store = {
   'store.noMetamagic': 'No Metamagic',
   'store.metamagicOption': (p: { name: string; n: number }) => `${p.name} (${p.n} Sorcery Points)`,
   'store.pickSlot': (p: { name: string }) => `${p.name}: which spell slot level?`,
+  'store.shortRestDice': (p: { name: string }) => `${p.name}: short rest. How many Hit Point Dice to spend?`,
+  'store.hitDice': (p: { n: number; die: number }) => (p.n === 0 ? 'None' : p.n === 1 ? `1 die (d${p.die})` : `${p.n} dice (d${p.die})`),
   'store.noCharges': (p: { name: string }) => `${p.name}: no charges left`,
   'store.chargeLevel': (p: { n: number; charges: number }) => `Level ${p.n} (${p.charges} charges)`,
   'store.slotLevel': (p: { n: number; left: number }) => `Level ${p.n} (${p.left} left)`,

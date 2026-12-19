@@ -295,9 +295,9 @@
           <button class="btn small" onclick={() => roll('death_save')}>{t('prompt.rollDeathSave')}</button>
         </div>
       {/if}
-      <button class="btn small" onclick={() => store.sheetRest(character.id, 'hit_die')}
-        title={t('s5.hitDieTitle')}>{t('s5.spendHitDie')}</button>
-      <button class="btn small" onclick={() => store.sheetRest(character.id, 'short')}>{t('gm.shortRest')}</button>
+      {#if store.isGm}<button class="btn small" onclick={() => store.sheetRest(character.id, 'hit_die')}
+        title={t('s5.hitDieTitle')}>{t('s5.spendHitDie')}</button>{/if}
+      <button class="btn small" onclick={() => store.shortRest(character.id)}>{t('gm.shortRest')}</button>
       <button class="btn small" onclick={() => store.sheetRest(character.id, 'long')}
         title={t('s5.longRestTitle')}>{t('gm.longRest')}</button>
     </div>

@@ -89,6 +89,8 @@ export const sheet: typeof en = {
   'lvl.reached': (p) => `Livello ${p.level}!`,
   'lvl.rolled': (p) => `Dado vita d${p.die}: tirato ${p.roll}, ${p.con} ${p.ability} = +${p.gained} PF (massimo ${p.max}).`,
   'lvl.average': (p) => `Dado vita d${p.die}: media ${p.value}, ${p.con} ${p.ability} = +${p.gained} PF (massimo ${p.max}).`,
+  'lvl.rolledMore': (p) => `Dado vita d${p.die}: tirato ${p.roll}, ${p.con} ${p.ability}, +${p.more} da altri bonus = +${p.gained} PF (massimo ${p.max}).`,
+  'lvl.averageMore': (p) => `Dado vita d${p.die}: media ${p.value}, ${p.con} ${p.ability}, +${p.more} da altri bonus = +${p.gained} PF (massimo ${p.max}).`,
   'lvl.again': 'Un altro livello',
   'lvl.newClass': (p) => `${p.name} 1 (nuova classe)`,
   'lvl.hpPreview': (p) => `PF massimi circa ${p.max}`,

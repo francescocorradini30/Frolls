@@ -525,12 +525,19 @@ def bonuses(name: str, desc: str, kind: str) -> dict:
     return out
 
 
+def balanced(name: str) -> str:
+    """Open5e's "Holy Symbol, Amulet)" without the stray parenthesis, "Smith's Tools (20 GP)"
+    without the cost (it is `cost_gp`)."""
+    name = re.sub(r"\s*\(\d+ GP\)$", "", name)
+    return name.rstrip(")") if name.count(")") > name.count("(") else name
+
+
 def base_item(it: dict) -> dict:
     cat = it["category"]["key"]
     kind = KIND_BY_CATEGORY.get(cat, "gear")
     entry: dict[str, Any] = {
         "key": it["key"],
-        "name": it["name"],
+        "name": balanced(it["name"]),
         "kind": kind,
         "category": cat,
         "rarity": None,

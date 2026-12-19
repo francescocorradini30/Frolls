@@ -99,7 +99,7 @@ def apply(
         if was_down and h.current > 0:
             h.successes = h.failures = 0
             out.removed |= {"unconscious"}
-            out.notes.append(L("back on their feet"))
+            out.notes.append(L("conscious again (still Prone)"))
         return out
 
     amount, notes = adjust(max(0, amount), damage_type, defenses or Defenses(), half)

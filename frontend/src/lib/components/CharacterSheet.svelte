@@ -207,8 +207,8 @@
     {/if}
     {#if tab === 'sheet' && character.sheet?.kind === 'pc' && editable && !editing}
       <span class="rests">
-        <button class="btn small" title={t('cs.hitDieTitle')} onclick={() => store.sheetRest(character.id, 'hit_die')}>{t('cs.hitDie')}</button>
-        <button class="btn small" onclick={() => store.sheetRest(character.id, 'short')}>{t('gm.shortRest')}</button>
+        {#if store.isGm}<button class="btn small" title={t('cs.hitDieTitle')} onclick={() => store.sheetRest(character.id, 'hit_die')}>{t('cs.hitDie')}</button>{/if}
+        <button class="btn small" onclick={() => store.shortRest(character.id)}>{t('gm.shortRest')}</button>
         <button class="btn small" onclick={() => store.sheetRest(character.id, 'long')}>{t('gm.longRest')}</button>
       </span>
     {/if}

@@ -1521,7 +1521,7 @@ export type ClientMessage = { rid?: string } & (
       target_id?: string | null
       gm_only?: boolean
     }
-  | { type: 'sheet.rest'; character_id: string; kind: 'short' | 'long' | 'hit_die' }
+  | { type: 'sheet.rest'; character_id: string; kind: 'short' | 'long' | 'hit_die'; hit_dice?: number }
   | { type: 'combat.initiative'; token_ids: string[]; group?: boolean }
   | { type: 'turn.use'; id: string; what: TurnAction; used: boolean }
   | {

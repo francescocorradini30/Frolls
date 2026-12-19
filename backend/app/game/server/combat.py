@@ -667,8 +667,14 @@ class CombatMixin(ServerBase):
         await self._add_effect(base, targets, source)
 
     async def _add_effect(
-        self, base: effects5e.Effect, targets: list[MapObject], source: MapObject | None
-    ) -> None:
+        self,
+        base: effects5e.Effect,
+        targets: list[MapObject],
+        source: MapObject | None,
+        announce: bool = True,
+    ) -> list[list[Any]]:
+        """Give the effect to the targets. `announce`: post its own card; a combat card
+        that lists the effect in its rows doesn't. Returns the hit point maximum changes."""
         assert self.game is not None
         ending = base.ending
         # "Until the end of your next turn", cast during your turn: this turn's end doesn't count.
@@ -722,14 +728,18 @@ class CombatMixin(ServerBase):
             if base.drops_concentration and self.objects[t.id].props.get("concentrating"):
                 await self._end_concentration(self.objects[t.id], base.name)
             await self._check_concentration(self.objects[t.id])
+        hp_changes = [
+            [L("Hit point maximum of {name}", name=name), change] for name, change in hp_rows
+        ]
+        if not announce:
+            return hp_changes
         rows: list[list[Any]] = [[L("Targets"), names]]
         if base.duration and base.duration.strip().lower() != "instantaneous":
             rows.append([L("Duration"), base.duration])
         if base.concentration_of:
             rows.append([L("Concentration"), source.props.get("name") or "Token" if source else ""])
-        for name, change in hp_rows:
-            rows.append([L("Hit point maximum of {name}", name=name), change])
-        await self._card(source, f"{base.name}", rows)
+        await self._card(source, f"{base.name}", [*rows, *hp_changes])
+        return hp_changes
 
     @captured("effect.remove", "removed an effect")
     async def on_effect_remove(self, conn: Connection, msg: p.EffectRemove) -> None:

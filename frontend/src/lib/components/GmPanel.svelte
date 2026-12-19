@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { feetLabel } from '../canvas/rules'
   import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
   import { STATUS_ICON, statusLabel } from '../util/statuses'
@@ -185,7 +186,7 @@
               <span class="num">{r.pp}</span>
               <span class="num">{r.ins}</span>
               <span class="num">{r.inv}</span>
-              <span class="num">{r.speed}</span>
+              <span class="num">{feetLabel(r.speed, store.measurement === 'metric')}</span>
             </div>
             <div class="bar">
               <span class="fill" style:width="{Math.min(100, (100 * r.hp.current) / Math.max(1, r.hp.max))}%"></span>

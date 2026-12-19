@@ -818,11 +818,13 @@ class ItemGive(_Msg):
 
 
 class SheetRest(_Msg):
-    """Short or long rest, or spending one hit point die."""
+    """Short or long rest, or spending one hit point die (the GM, outside a rest).
+    `hit_dice`: how many Hit Point Dice a short rest spends."""
 
     type: Literal["sheet.rest"]
     character_id: Id
     kind: Literal["short", "long", "hit_die"]
+    hit_dice: int = Field(0, ge=0, le=20)
 
 
 class CombatApply(_Msg):

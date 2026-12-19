@@ -58,6 +58,11 @@ export function num(value: number, digits = 2): string {
   return value.toLocaleString(state.locale, { maximumFractionDigits: digits })
 }
 
+/** "Small or Medium" / "Piccola o Media": items joined the local way. */
+export function orList(items: string[]): string {
+  return new Intl.ListFormat(state.locale, { type: 'disjunction' }).format(items)
+}
+
 /** Keys of texts without values, for tables of labels. */
 export type PlainKey = { [K in Key]: Catalog[K] extends string ? K : never }[Key]
 

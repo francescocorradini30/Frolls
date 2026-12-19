@@ -729,7 +729,7 @@ class SheetsMixin(ServerBase):
             [L("Roll"), shown],
             *reasons,
             [L("Result"), join(out.notes)],
-            [L("Death saves"), L("{s} successes, {f} failures", s=h.successes, f=h.failures)],
+            [L("Death saves"), L("successes {s}, failures {f}", s=h.successes, f=h.failures)],
         ]
 
     async def _mark_death_save(self, character: Character) -> None:
@@ -755,25 +755,42 @@ class SheetsMixin(ServerBase):
         data = sheet.model_dump()
         fields: list[list[str]] = []
         rolls: list[dict[str, Any]] = []
+        left = (sheet.level if sheet.kind == "pc" else 0) - data["hit_dice"]["spent"]
+        con = sheet5e.ability_mod(sheet, "con")
+        formula = f"1d{sheet.hit_dice.die}{con:+d}" if con else f"1d{sheet.hit_dice.die}"
         if msg.kind == "hit_die":
-            total = sheet.level if sheet.kind == "pc" else 0
-            if data["hit_dice"]["spent"] >= total:
+            # SRD 5.2: Hit Point Dice are spent during a Short Rest; the GM may still give one.
+            if not player.is_gm:
+                raise GameError("Hit Point Dice are spent during a short rest")
+            if left < 1:
                 raise GameError("no hit point dice left")
-            con = sheet5e.ability_mod(sheet, "con")
-            result = chat.roll_to_dict(
-                dice_roll(f"1d{sheet.hit_dice.die}{con:+d}" if con else f"1d{sheet.hit_dice.die}")
-            )
+            result = chat.roll_to_dict(dice_roll(formula))
             rolls.append(result)
-            gained = max(1, int(result["total"]))
             data["hit_dice"]["spent"] += 1
-            data["hp"]["current"] = min(data["hp"]["max"], data["hp"]["current"] + gained)
+            data["hp"]["current"] = min(
+                data["hp"]["max"], data["hp"]["current"] + max(1, int(result["total"]))
+            )
             fields = [
                 [L("Hit point die"), "[[#0]]"],
                 [L("Hit points"), f"{data['hp']['current']}/{data['hp']['max']}"],
             ]
             label = L("Hit point die")
         elif msg.kind == "short":
-            fields = rest5e.short_rest(data)
+            if msg.hit_dice > left:
+                raise GameError("only {n} hit point dice left", n=max(0, left))
+            for i in range(msg.hit_dice):
+                result = chat.roll_to_dict(dice_roll(formula))
+                rolls.append(result)
+                data["hp"]["current"] = min(
+                    data["hp"]["max"], data["hp"]["current"] + max(1, int(result["total"]))
+                )
+                fields.append([L("Hit point die"), f"[[#{i}]]"])
+            data["hit_dice"]["spent"] += msg.hit_dice
+            if msg.hit_dice:
+                fields.append(
+                    [L("Hit points"), f"{data['hp']['current']}/{data['hp']['max']}"]
+                )
+            fields += rest5e.short_rest(data)
             label = L("Short rest")
         else:
             fields, rolls = rest5e.long_rest(data, lambda f: chat.roll_to_dict(dice_roll(f)))

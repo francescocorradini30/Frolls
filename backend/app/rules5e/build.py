@@ -135,7 +135,12 @@ def _opt(key: str, name: str, hint: str = "") -> dict[str, str]:
 
 
 def _skill_opts(keys: list[str]) -> list[dict[str, str]]:
-    return [_opt(k, k.replace("_", " ").title(), SKILLS[k].upper()) for k in keys]
+    return [_opt(k, skill_label(k), SKILLS[k].upper()) for k in keys]
+
+
+def skill_label(key: str) -> str:
+    """"Sleight of Hand" for "sleight_of_hand"."""
+    return " ".join(w if w == "of" else w.capitalize() for w in key.split("_"))
 
 
 def _feats(category: str, build: Build | None = None, level: int = 99) -> list[dict[str, str]]:

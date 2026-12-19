@@ -1768,7 +1768,8 @@ export class GameStore {
       actorId,
       action: { kind: 'spell', id: sp.id, slot },
       label: sp.name,
-      multi: !sp.attack || !!sp.area || max > 1,
+      // One target, attack or not (Guiding Bolt, Healing Word): a click resolves.
+      multi: !!sp.area || max > 1 || (!sp.attack && !max),
       max: max || undefined,
       range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
       allowNone: !sp.attack,
@@ -1820,6 +1821,25 @@ export class GameStore {
     }
     const self = use.target === 'self' || ['standard', 'recover', 'grant', 'convert', 'shape', 'unshape'].includes(use.kind)
     if (self) return this.act(actorId, { kind, id }, [], { amount, choice: choice || undefined })
+    const sheet = this.character(this.objects.get(actorId)?.props.represents)?.sheet
+    const sp = use.kind === 'spell' ? sheet?.spells.find((s) => use.spell && [s.ref, s.id].includes(use.spell)) : undefined
+    if (sp) {
+      // Magic Initiate's free Bane, Favored Enemy: the spell's own targets and area.
+      const max = maxTargets(sp, sp.cast_level ?? sp.level, sheet?.kind === 'pc' ? sheet.level : 0)
+      const feet = sp.range_ft ?? null
+      this.startTargeting({
+        actorId,
+        action: { kind, id },
+        label: t('store.useOn', { name: label }),
+        multi: !!sp.area || max > 1 || (!sp.attack && !max),
+        max: max || undefined,
+        range: { reach: feet != null && feet <= 5 ? 5 : null, normal: feet && feet > 5 ? feet : null, long: null },
+        allowNone: !sp.attack,
+        area: sp.area ? { ...sp.area, fromCaster: feet == null || feet <= 5 } : undefined,
+        choice: choice || undefined,
+      })
+      return
+    }
     this.startTargeting({
       actorId,
       action: { kind, id },
@@ -1861,8 +1881,23 @@ export class GameStore {
     this.send({ type: 'check.request', token_ids: tokenIds, roll, key, dc, mode, passive })
   }
 
-  sheetRest(characterId: string, kind: 'short' | 'long' | 'hit_die'): void {
-    this.send({ type: 'sheet.rest', character_id: characterId, kind })
+  sheetRest(characterId: string, kind: 'short' | 'long' | 'hit_die', hitDice = 0): void {
+    this.send({ type: 'sheet.rest', character_id: characterId, kind, hit_dice: hitDice })
+  }
+
+  /** A short rest, first asking how many Hit Point Dice to spend (if any would help). */
+  async shortRest(characterId: string): Promise<void> {
+    const sheet = this.character(characterId)?.sheet
+    const left = sheet && sheet.kind === 'pc' ? sheet.level - sheet.hit_dice.spent : 0
+    let dice = 0
+    if (sheet && left > 0 && sheet.hp.current < sheet.hp.max) {
+      const options = Array.from({ length: left + 1 }, (_, n) => ({
+        value: String(n), label: t('store.hitDice', { n, die: sheet.hit_dice.die }) }))
+      const v = await ui.choose(t('store.shortRestDice', { name: this.character(characterId)?.name ?? '' }), options)
+      if (v === null) return
+      dice = Number(v)
+    }
+    this.sheetRest(characterId, 'short', dice)
   }
 
   // --- Macros -----------------------------------------------------------------

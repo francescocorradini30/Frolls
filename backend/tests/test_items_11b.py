@@ -89,7 +89,7 @@ def test_wound_closure_turns_a_low_death_save_into_a_10(
         dice.face = 3
         gm.send_json({"type": "sheet.roll", "character_id": "hero", "roll": "death_save"})
         fields = dict(recv(gm, "chat")["message"]["roll"]["template"]["fields"])
-        assert fields["Death saves"] == "1 successes, 0 failures", fields
+        assert fields["Death saves"] == "successes 1, failures 0", fields
 
 
 # --- Spells from items -----------------------------------------------------------------------

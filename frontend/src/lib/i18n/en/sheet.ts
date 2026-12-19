@@ -87,6 +87,8 @@ export const sheet = {
   'lvl.reached': (p: { level: number }) => `Level ${p.level}!`,
   'lvl.rolled': (p: { die: number; roll: number; con: string; ability: string; gained: number; max: number }) => `Hit die d${p.die}: rolled ${p.roll}, ${p.con} ${p.ability} = +${p.gained} HP (max ${p.max}).`,
   'lvl.average': (p: { die: number; value: number; con: string; ability: string; gained: number; max: number }) => `Hit die d${p.die}: average ${p.value}, ${p.con} ${p.ability} = +${p.gained} HP (max ${p.max}).`,
+  'lvl.rolledMore': (p: { die: number; roll: number; con: string; ability: string; more: number; gained: number; max: number }) => `Hit die d${p.die}: rolled ${p.roll}, ${p.con} ${p.ability}, +${p.more} from other bonuses = +${p.gained} HP (max ${p.max}).`,
+  'lvl.averageMore': (p: { die: number; value: number; con: string; ability: string; more: number; gained: number; max: number }) => `Hit die d${p.die}: average ${p.value}, ${p.con} ${p.ability}, +${p.more} from other bonuses = +${p.gained} HP (max ${p.max}).`,
   'lvl.again': 'Another level',
   'lvl.newClass': (p: { name: string }) => `${p.name} 1 (new class)`,
   'lvl.hpPreview': (p: { max: number }) => `HP max about ${p.max}`,

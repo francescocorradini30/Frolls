@@ -96,12 +96,14 @@
 
 <div class="levelup" data-testid="level-up">
   {#if result}
+    {@const base = { die: result.die, con: signed(result.con), ability: abilityShort('con'), gained: result.gained, max: result.hp_max }}
+    {@const more = result.gained - (result.roll ?? result.hp_die) - result.con}
     <p class="result" data-testid="level-result">
       <b>{t('lvl.reached', { level: result.level })}</b>
       {#if result.roll !== null}
-        🎲 {t('lvl.rolled', { die: result.die, roll: result.roll, con: signed(result.con), ability: abilityShort('con'), gained: result.gained, max: result.hp_max })}
+        🎲 {more > 0 ? t('lvl.rolledMore', { ...base, roll: result.roll, more }) : t('lvl.rolled', { ...base, roll: result.roll })}
       {:else}
-        {t('lvl.average', { die: result.die, value: result.hp_die, con: signed(result.con), ability: abilityShort('con'), gained: result.gained, max: result.hp_max })}
+        {more > 0 ? t('lvl.averageMore', { ...base, value: result.hp_die, more }) : t('lvl.average', { ...base, value: result.hp_die })}
       {/if}
     </p>
     <div class="row">

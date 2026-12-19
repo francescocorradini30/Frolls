@@ -159,6 +159,8 @@ IT: dict[str, str] = {
     "item not found": "oggetto non trovato",
     "you can only change the hit points of tokens you control": "puoi cambiare i punti ferita solo dei token che controlli",
     "no hit point dice left": "nessun dado vita rimasto",
+    "Hit Point Dice are spent during a short rest": "i dadi vita si spendono durante un riposo breve",
+    "only {n} hit point dice left": "restano solo {n} dadi vita",
     "pick the base item for {name}": "scegli l'oggetto base per {name}",
     "every character needs a 5e sheet": "ogni personaggio deve avere una scheda 5e",
     "give items to the characters of the award": "dai gli oggetti ai personaggi del premio",
