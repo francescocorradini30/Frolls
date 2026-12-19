@@ -114,4 +114,12 @@ export const rules = {
   'weaponProp.reach': 'reach',
   'weaponProp.ammunition': 'ammunition',
   'weaponProp.loading': 'loading',
+  'mastery.cleave': 'Cleave',
+  'mastery.graze': 'Graze',
+  'mastery.nick': 'Nick',
+  'mastery.push': 'Push',
+  'mastery.sap': 'Sap',
+  'mastery.slow': 'Slow',
+  'mastery.topple': 'Topple',
+  'mastery.vex': 'Vex',
 }

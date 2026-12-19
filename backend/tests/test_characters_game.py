@@ -147,7 +147,10 @@ def test_level_up_with_a_feat_and_a_partial_increase(client: TestClient) -> None
         assert "asi:fighter:4" in {p["id"] for p in build5e.pending(sheet.build)}
         gm.send_json({"type": "char.build_preview", "rid": "p", "character_id": "bo",
                       "build": sheet.build.model_dump(exclude={"hp_rolls"})
-                      | {"choices": {**sheet.build.choices, "asi:fighter:4": ["srd-2024_alert"]}}})
+                      | {"choices": {**sheet.build.choices, "asi:fighter:4": ["srd-2024_alert"],
+                                     # Weapon Mastery: a 4th kind of weapon at level 4.
+                                     "fighter:mastery": [*sheet.build.choices["fighter:mastery"],
+                                                         "srd-2024_maul"]}}})
         assert recv(gm, "char.build_preview.result")["pending"] == []
 
 

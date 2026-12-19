@@ -50,6 +50,8 @@ def _texts() -> dict[str, str]:
     for rule in [r for rs in rules.CLASS_CHOICES.values() for r in rs]:
         for o in rule.options:
             out[o.key] = o.text
+    for prop, text in rules.MASTERY_TEXTS.items():
+        out[f"srd-2024_{rules.MASTERY_PREFIX}{prop}"] = text
     for sp in entries("species").values():
         for t in sp["traits"]:
             out[t["key"]] = t["text"]
@@ -84,6 +86,8 @@ def features() -> dict[str, dict[str, str]]:
     for cls, rs in rules.CLASS_CHOICES.items():
         for o in [o for r in rs for o in r.options]:
             add(o.key, o.name, cls.title())
+    for prop in rules.MASTERY_TEXTS:
+        add(f"srd-2024_{rules.MASTERY_PREFIX}{prop}", prop.title(), "Weapon Mastery")
     for sp in entries("species").values():
         for t in sp["traits"]:
             add(t["key"], t["name"], sp["name"])

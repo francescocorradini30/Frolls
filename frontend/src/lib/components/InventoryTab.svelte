@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityShort, damageType, lookup, num, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, lookup, masteryName, num, t } from '../i18n/index.svelte'
   import type { Character, Sheet, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { feetLabel } from '../canvas/rules'
@@ -233,7 +233,7 @@
   {#if open === item.id}
     <div class="details">
       {#if item.weapon}<p class="muted">{item.weapon.damage} {damageType(item.weapon.damage_type)}{item.weapon.versatile ? ` (${t('inv.twoHanded', { dice: item.weapon.versatile })})` : ''}
-        · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && t('inv.mastery', { name: item.weapon.mastery })].filter(Boolean).join(', ')}
+        · {[...item.weapon.properties.map((p) => p.replace('_', '-')), item.weapon.mastery && sheet.attacks.some((a) => a.source === item.id && a.mastery) && t('inv.mastery', { name: masteryName(item.weapon.mastery) })].filter(Boolean).join(', ')}
         {#if item.weapon.range_normal}· {t('inv.range', { normal: feetLabel(item.weapon.range_normal, store.measurement === 'metric'), long: feetLabel(item.weapon.range_long ?? item.weapon.range_normal, store.measurement === 'metric') })}{/if}</p>{/if}
       {#if item.weapon}
         {@const attacks = attacksOf(item)}

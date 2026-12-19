@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityShort, damageType, lookup, skillName, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, lookup, masteryName, skillName, t } from '../i18n/index.svelte'
   import { ui } from '../state/ui.svelte'
   import type { Character, Effect, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
@@ -75,7 +75,7 @@
       key: `a:${a.id}`,
       glyph: a.kind === 'save' ? '✷' : a.kind === 'spell' ? '✦' : a.kind === 'other' ? '✎' : ranged ? '🏹' : '⚔',
       name: a.name,
-      info: [hit, dmg, a.cost && a.cost !== 'action' && a.cost !== 'legendary' ? (a.cost === 'bonus' ? t('play.bonusAction') : a.cost === 'reaction' ? t('tracker.reaction') : a.cost) : '', limits(a)].filter(Boolean).join(' · '),
+      info: [hit, dmg, a.mastery ? masteryName(a.mastery) : '', costLabel(a.cost), limits(a)].filter(Boolean).join(' · '),
       dim: spent(a),
       run: () => startAttack(a),
     }
@@ -245,7 +245,7 @@
   const potionCost = $derived(store.option<string>('potion_action') === 'action' ? 'action' : 'bonus')
 
   function costLabel(cost: string | undefined): string {
-    return cost === 'bonus' ? t('play.bonusAction') : cost === 'reaction' ? t('tracker.reaction') : cost === 'other' ? t('ab.free') : ''
+    return cost === 'bonus' ? t('play.bonusAction') : cost === 'reaction' ? t('tracker.reaction') : cost === 'other' || cost === 'free' ? t('ab.free') : ''
   }
 
   function useFeature(f: SheetFeature) {

@@ -7,6 +7,7 @@ through the usual helpers inside an action capture = one event = one card = one 
 from __future__ import annotations
 
 import dataclasses
+import math
 from typing import Any
 
 from sqlalchemy import select, update
@@ -606,6 +607,8 @@ class ActionsMixin(ServerBase):
                 self._mark_once(actor, result.once)
             row = self._attack_row(target, result, inline)
             row["tags"] = result.tags
+            # For the features used on the row (Topple's DC, Cleave's weapon).
+            row["attack_id"], row["ability"] = attack.id, attack.ability
             before = self._before(target)
             if result.damage and result.outcome != "rolled":
                 await self._hurt(
@@ -629,6 +632,11 @@ class ActionsMixin(ServerBase):
                 row["on_hit"] = [list(x) for x in result.hit_parts]
                 if result.hit_once:
                     row["on_hit_once"] = result.hit_once
+            if result.hit or result.outcome in ("miss", "critical miss"):
+                await self._auto_uses(
+                    actor, self.objects[target.id], row,
+                    result.hit_parts or [("", attack.damage_type)],
+                )  # fmt: skip
             _note_ended(row, broken)
             rows.append(row)
         return rows, reasons, warnings
@@ -762,6 +770,11 @@ class ActionsMixin(ServerBase):
                 continue
             if u.cost == "bonus" and bonus_used:
                 continue
+            if u.auto or not self._fits(target, u.max_size):
+                continue
+            if u.kind == "follow_up":
+                out += self._follow_up_options(actor, target, row, f)
+                continue
             option = {"id": f.id, "name": f.name, "by": actor.id, "cost": u.cost}
             if u.kind == "spell":
                 # Paladin's Smite: the spell without a slot, at its own level.
@@ -781,6 +794,40 @@ class ActionsMixin(ServerBase):
                 out.append(
                     {"id": sp.id, "name": sp.name, "by": actor.id, "cost": "bonus", "slots": slots}
                 )
+        return out
+
+    def _follow_up_options(
+        self, actor: MapObject, target: MapObject, row: dict[str, Any], feature: sheet5e.Feature
+    ) -> list[dict[str, Any]]:
+        """One option per creature a follow-up attack can reach (Cleave): not on the
+        attacker's side, within `range_ft` of the creature hit and within the reach of the
+        weapon that hit."""
+        sheet = self._sheet_for_token(actor)
+        u = feature.use
+        attacks = sheet.attacks if sheet else []
+        attack = next((a for a in attacks if a.id == row.get("attack_id")), None)
+        if u is None or attack is None:
+            return []
+        cell = self._cell(actor)
+        side = self.disposition(actor)
+        out: list[dict[str, Any]] = []
+        for o in self.objects.values():
+            if o.kind != "token" or o.id in (actor.id, target.id) or o.page_id != actor.page_id:
+                continue
+            if "dead" in (o.props.get("statuses") or []) or o.props.get("card"):
+                continue
+            if self.disposition(o) == side or self._sheet_for_token(o) is None:
+                continue
+            if geometry.distance_ft(self._box(target), self._box(o), cell) > (u.range_ft or 5):
+                continue
+            if geometry.distance_ft(self._box(actor), self._box(o), cell) > (attack.reach or 5):
+                continue
+            n = len(out)
+            out.append(
+                {"id": f"{feature.id[:31]}~{n}", "feature": feature.id, "on": "follow_up",
+                 "name": f"{feature.name} → {o.props.get('name') or 'Token'}"[:80],
+                 "by": actor.id, "cost": u.cost, "at": o.id}
+            )  # fmt: skip
         return out
 
     def _near_hit_options(self, actor: MapObject, target: MapObject) -> list[dict[str, Any]]:
@@ -1382,6 +1429,59 @@ class ActionsMixin(ServerBase):
             row["added"] = sorted(set(row.get("added", [])) | effects5e.gives(effect))
             row["effect"] = effect.name
 
+    async def _auto_uses(
+        self,
+        actor: MapObject,
+        target: MapObject,
+        row: dict[str, Any],
+        parts: list[tuple[str, str]] | None = None,
+    ) -> None:
+        """The attacker's features done at once on its hit or miss, with nothing to click
+        (`Use.auto`): effects (Sap, Vex, Slow) or damage (Graze: of the type of the
+        attack's first damage part, `parts`), on the row."""
+        sheet = self._sheet_for_token(actor)
+        if sheet is None or "dead" in (target.props.get("statuses") or []):
+            return
+        on = "hit" if row.get("outcome") in ("hit", "critical hit") else "miss"
+        roll = mods5e.Roll("attack", attack=frozenset(row.get("tags") or []))
+        spent = self._spent_once(actor)
+        for f in sheet.features:
+            u = f.use
+            if u is None or not u.auto or u.on != on or not self._has_uses(sheet, f):
+                continue
+            if (u.attack and not u.attack.matches(roll)) or (u.once and f.name in spent):
+                continue
+            if not self._fits(target, u.max_size):
+                continue
+            if u.kind == "effect":
+                levels = self._levels(sheet)
+                for to, obj in (("targets", target), ("self", actor)):
+                    for e in self._made(u.effects, to, actor, False, None, levels):
+                        effect = effects5e.Effect.model_validate(e)
+                        await self._add_effect(effect, [self.objects[obj.id]], actor)
+                        if to == "targets":
+                            row["added"] = sorted(
+                                set(row.get("added") or []) | effects5e.gives(effect)
+                            )
+                            row["effect"] = effect.name
+            elif u.kind == "damage":
+                formula = sheet5e.use_formula(u.formula, sheet, u.vars, str(row.get("ability")))
+                total = max(0, int(_roll(formula)["total"])) if formula else 0
+                if not total:
+                    continue
+                kind = u.damage_type or next((str(x[1]) for x in parts or []), "")
+                await self._hurt(self.objects[target.id], row, [(total, kind)], False, False)
+                row["notes"] = [
+                    *row.get("notes", []),
+                    L("{feature}: {n} {type} damage", feature=f.name, n=total,
+                      type=damage_name(kind)),
+                ]  # fmt: skip
+            else:
+                continue
+            if u.once:
+                self._mark_once(actor, [f.name])
+                spent = [*spent, f.name]
+
     def _evasion(self, target: MapObject, save: dict[str, Any]) -> str | None:
         """Name of what gives the target Evasion against this save, if it halves damage."""
         if not save.get("half"):
@@ -1573,6 +1673,9 @@ class ActionsMixin(ServerBase):
         if chosen.get("on") == "ally_hit":
             await self._reaction_attack(conn, msg)
             return
+        if chosen.get("on") == "follow_up":
+            await self._follow_up(conn, msg)
+            return
         if chosen.get("ward"):
             await self._hit_option(player, msg)
             return
@@ -1708,6 +1811,8 @@ class ActionsMixin(ServerBase):
                 note = await self._impose_disadvantage(target, r, roll, feature.name, summary)
             elif use.kind == "save" and use.save:
                 note = await self._option_save(user, target, r, feature, sheet, roll)
+            elif use.kind == "push":
+                note = await self._push(user, target, feature, sheet)
             else:
                 raise GameError("this feature can't be used here")
             notes, cap.fold = cap.fold, None
@@ -2128,7 +2233,7 @@ class ActionsMixin(ServerBase):
         or the lesser ones on a success."""
         use = feature.use
         assert use is not None and use.save is not None
-        dc = _use_dc(use, sheet)
+        dc = _use_dc(use, sheet, r.get("ability"))
         success, text, result = self._roll_save(target, use.save, dc)
         if result is not None:
             roll["inline"] = [*(roll.get("inline") or []), result]
@@ -2159,6 +2264,91 @@ class ActionsMixin(ServerBase):
         return L(
             "{feature}: save DC {dc}, {result}: fails", feature=feature.name, dc=dc, result=text
         )
+
+    async def _push(
+        self, user: MapObject, target: MapObject, feature: sheet5e.Feature, sheet: Sheet
+    ) -> str:
+        """Push the creature hit `formula` feet straight away from the user (Push), along the
+        nearest of the 8 grid directions, whole cells, inside the page."""
+        use = feature.use
+        assert use is not None
+        formula = sheet5e.use_formula(use.formula, sheet, use.vars) or "0"
+        feet = max(0, int(_roll(formula)["total"]))
+        cells = feet // 5
+        obj = self.objects[target.id]
+        dx, dy = obj.x - user.x, obj.y - user.y
+        name = obj.props.get("name") or "Token"
+        if not cells or (dx == 0 and dy == 0):
+            return L("{feature}: {name} is not pushed", feature=feature.name, name=name)
+        angle = math.atan2(dy, dx)
+        sx, sy = round(math.cos(angle)), round(math.sin(angle))
+        cell = self._cell(obj)
+        page = self.pages.get(obj.page_id)
+        x, y = obj.x + sx * cells * cell, obj.y + sy * cells * cell
+        if page is not None:
+            half_w, half_h = obj.width / 2, obj.height / 2
+            x = min(max(x, half_w), page.width * cell - half_w)
+            y = min(max(y, half_h), page.height * cell - half_h)
+        self._touch_object(obj, "x", "y")
+        obj.x, obj.y = x, y
+        return L("{feature}: {name} pushed {feet}", feature=feature.name, name=name, feet=Feet(feet))
+
+    async def _follow_up(self, conn: Connection, msg: p.CombatOption) -> None:
+        """One more attack with the weapon that hit, at a second creature (Cleave): a card
+        of its own, without a positive ability modifier to the damage, no action spent."""
+        player = conn.player
+        assert player is not None
+        row = await self._load_card(msg.card_id)
+        roll = dict(row.roll or {})
+        card = dict(roll["card"])
+        rows = [dict(r) for r in card["rows"]]
+        self._check_live(card)
+        if msg.row is not None and msg.row < len(rows):
+            r = rows[msg.row]
+        else:
+            r = next((x for x in rows if x.get("token_id") == msg.target_id), {})
+        option = next((o for o in r.get("options") or [] if o["id"] == msg.feature_id), None)
+        user = self.objects.get(option["by"]) if option else None
+        foe = self.objects.get(option.get("at") or "") if option else None
+        sheet = self._sheet_for_token(user) if user else None
+        if option is None or user is None or foe is None or sheet is None:
+            raise GameError("this feature can't be used here")
+        name = user.props.get("name") or "Token"
+        if not permissions.controls(player, user):
+            raise GameError("only who controls {name} can do that", name=name)
+        feature = next((f for f in sheet.features if f.id == option.get("feature")), None)
+        attack = next((a for a in sheet.attacks if a.id == r.get("attack_id")), None)
+        if feature is None or feature.use is None or attack is None:
+            raise GameError("this feature can't be used here")
+        if feature.use.once and feature.name in self._spent_once(user):
+            raise GameError("{name} was already used this turn", name=feature.name)
+        second = attack.model_copy(update={"add_modifier": False, "add_negative": True})
+        hidden = bool(card.get("hidden")) and player.is_gm
+        summary = f"{name} uses {feature.name}"
+        async with self._action("combat.option", summary, True) as cap:
+            cap.card_ids.append(row.id)
+            if feature.use.once:
+                self._mark_once(user, [feature.name])
+            inline: list[dict[str, Any]] = []
+            cap.fold = []
+            made, reasons, warnings = await self._resolve_attacks(
+                user, sheet, [(second, foe, 0)], "normal", inline
+            )
+            new = self._new_card(
+                player, user, "attack", f"{feature.name}: {attack.name}", made, hidden
+            )
+            new["reasons"], new["warnings"] = reasons, warnings
+            new["notes"] = cap.fold
+            cap.fold = None
+            await self._post_card(player, name, new, inline, hidden)
+            seq = self.seq + 1
+        r["options"] = [o for o in r.get("options") or [] if o.get("feature") != feature.id]
+        if not r["options"]:
+            r.pop("options")
+            r.pop("before", None)
+        r["notes"] = [*r.get("notes", []), L("{name} uses {option}", name=name,
+                                               option=option["name"])]  # fmt: skip
+        await self._store_turned(row, roll, card, rows, seq)
 
     async def on_combat_roll(self, conn: Connection, msg: p.CombatRoll) -> None:
         """A player rolls the pending save of their token on a card."""
@@ -3401,10 +3591,11 @@ class ActionsMixin(ServerBase):
         roll = mods5e.Roll("attack", attack=frozenset(tags))
         ended: dict[str, list[str]] = {}
         for obj, against in ((attacker, False), (target, True)):
+            other = target if obj is attacker else attacker
             for e in self._effects(obj):
-                if any(
-                    m.spent and m.against == against and m.filter.matches(roll) for m in e.modifiers
-                ):
+                # Filters on who gave the effect (Vex: only the attacker that vexed it).
+                mods = effects5e.toward([e], other.id if other else None)
+                if any(m.spent and m.against == against and m.filter.matches(roll) for _, m in mods):
                     ended.setdefault(obj.id, []).append(e.id)  # type: ignore[union-attr]
         if ended:
             await self._drop_effects(ended, "effects used up")
@@ -3642,7 +3833,7 @@ class ActionsMixin(ServerBase):
         others (Extra Attack) are free; spending twice is recorded as `<what>_extra`, never
         refused (more than `granted_<what>`, from Action Surge, shows as too many)."""
         assert self.game is not None
-        if cost in ("legendary", "other") or self.game.settings.get("round", 0) < 1:
+        if cost in ("legendary", "other", "free") or self.game.settings.get("round", 0) < 1:
             return
         order = [dict(e) for e in self.game.turn_order]
         entry = next((e for e in order if e.get("object_id") == actor.id), None)
@@ -4044,12 +4235,14 @@ def _item_casting(sheet: Sheet, spell: Spell) -> sheet5e.Spellcasting:
     )
 
 
-def _use_dc(use: sheet5e.Use, sheet: Sheet) -> int:
-    """The save DC of a feature: written, or 8 + proficiency + its ability's modifier."""
+def _use_dc(use: sheet5e.Use, sheet: Sheet, attack_ability: str | None = None) -> int:
+    """The save DC of a feature: written, or 8 + proficiency + its ability's modifier (the
+    ability of the attack it is used on, for "attack": Topple)."""
     if use.dc is not None:
         return use.dc
-    if use.dc_ability is not None:
-        return 8 + sheet5e.proficiency(sheet) + sheet5e.ability_mod(sheet, use.dc_ability)
+    ability = attack_ability if use.dc_ability == "attack" else use.dc_ability
+    if ability in ("str", "dex", "con", "int", "wis", "cha", "spell"):
+        return 8 + sheet5e.proficiency(sheet) + sheet5e.ability_mod(sheet, ability)
     return 10
 
 

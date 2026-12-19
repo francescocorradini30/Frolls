@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityName, abilityShort, lookup, num, skillName, t } from '../i18n/index.svelte'
+  import { abilityName, abilityShort, lookup, masteryName, num, skillName, t } from '../i18n/index.svelte'
   import type { AbilityKey, Character, RollMode, Sheet, SheetAttack, SheetFeature, SheetItem, SheetRollKind, SheetSpell, SheetUse } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
@@ -249,7 +249,7 @@
                 {:else}<span class="hit">{t('card.dc', { dc: da?.dc ?? 0 })} {a.save ? abilityShort(a.save) : ''}</span>{/if}
                 {#if da?.damage}<span class="dmg">{da.damage} {a.damage_type}</span>{/if}
                 <span class="range muted">{a.range_normal ? `${dist(a.range_normal)}/${dist(a.range_long ?? a.range_normal)}` : a.reach ? dist(a.reach) : ''}</span>
-                {#if a.mastery}<span class="muted tag">{a.mastery}</span>{/if}
+                {#if a.mastery}<span class="muted tag" title={t('play.masteryTitle')}>{masteryName(a.mastery)}</span>{/if}
               </button>
             {/each}
             {#each usable[cost] as u (u.id)}

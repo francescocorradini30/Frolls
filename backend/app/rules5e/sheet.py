@@ -160,6 +160,9 @@ class Attack(BaseModel):
     damage_type: Text = "slashing"
     # Add the ability modifier to the damage.
     add_modifier: bool = True
+    # Without `add_modifier`, a negative modifier still counts (the Light property's extra
+    # attack, Cleave).
+    add_negative: bool = False
     save: Ability | None = None
     # Fixed save DC from a stat block; otherwise 8 + proficiency + modifier.
     dc: Annotated[int, Field(ge=1, le=40)] | None = None
@@ -172,8 +175,9 @@ class Attack(BaseModel):
     range_normal: Feet | None = None
     range_long: Feet | None = None
     extra_damage: Annotated[list[DamagePart], Field(max_length=4)] = []
-    # What it costs on the turn; legendary actions cost 1-3 uses.
-    cost: Literal["action", "bonus", "reaction", "legendary"] = "action"
+    # What it costs on the turn; legendary actions cost 1-3 uses; "free": nothing (Nick:
+    # the Light extra attack as part of the Attack action).
+    cost: Literal["action", "bonus", "reaction", "legendary", "free"] = "action"
     legendary_cost: Annotated[int, Field(ge=1, le=3)] = 1
     # "Can't take this action again until the start of its next turn".
     once: bool = False
@@ -181,7 +185,8 @@ class Attack(BaseModel):
     recharge: Annotated[int, Field(ge=2, le=6)] | None = None
     uses: Uses | None = None
     area: Area | None = None
-    # Weapon mastery property (stored for later automation).
+    # The weapon's mastery property, only when the wielder has mastered that kind of weapon
+    # (its tag is in `tags` too, which the mastery features filter on).
     mastery: Annotated[str, Field(max_length=20)] | None = None
     # What modifiers and features read: weapon properties (finesse, light, thrown),
     # "unarmed" (an Unarmed Strike, not a weapon attack), "monk" (Martial Arts applies).
@@ -504,11 +509,15 @@ class Use(BaseModel):
     # roll that hit is rolled again with Disadvantage, the lower die counts (Protection).
     # strike: an opportunity attack with the user's melee attack against the creature, its
     # `effects` on that creature if it hits (Sentinel: Halt). succeed: the failed save
-    # succeeds instead (Ring of Evasion; `attack` filters the save).
+    # succeeds instead (Ring of Evasion; `attack` filters the save). push: on a hit, the
+    # creature is pushed `formula` feet straight away (Push mastery; `max_size`).
+    # follow_up: on a melee hit, one more attack roll with the same weapon at a second
+    # creature within `range_ft` (5 ft if unset) of the first and within reach, without a
+    # positive ability modifier to its damage (Cleave).
     kind: Literal[
         "heal", "temp", "damage", "save", "effect", "grant", "reroll", "attacks", "standard",
         "halve", "reduce", "spell", "cure", "recover", "boost", "convert", "metamagic",
-        "shape", "unshape", "ac", "disadvantage", "strike", "succeed",
+        "shape", "unshape", "ac", "disadvantage", "strike", "succeed", "push", "follow_up",
     ]  # fmt: skip
     formula: Formula = ""
     # Numbers by level for `{name}` in the formula (Divine Spark: {dice}d8).
@@ -516,8 +525,9 @@ class Use(BaseModel):
     damage_type: Text = ""
     save: Ability | None = None
     dc: Annotated[int, Field(ge=1, le=40)] | None = None
-    # Without `dc`: 8 + proficiency + this ability's modifier (Stunning Strike: Wisdom).
-    dc_ability: Ability | None = None
+    # Without `dc`: 8 + proficiency + this ability's modifier (Stunning Strike: Wisdom;
+    # "attack": the ability of the attack that hit, Topple).
+    dc_ability: Ability | Literal["attack"] | None = None
     # Effects on the targets (those who fail the save, if there is one) or on the user.
     effects: Annotated[list[Apply], Field(max_length=4)] = []
     cost: Cost = "action"
@@ -576,6 +586,12 @@ class Use(BaseModel):
     limit: Annotated[str, Field(max_length=40)] = ""
     # Only when the resource it fills has no uses left (Wild Resurgence).
     if_empty: bool = False
+    # With `on` "hit" or "miss": done at once, nothing to click (Sap, Vex, Slow, Graze);
+    # kinds "effect" and "damage" ("@attack" in the formula: the attack's ability modifier,
+    # no damage type = the attack's).
+    auto: bool = False
+    # Only creatures of this size or smaller (push).
+    max_size: Size | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -598,6 +614,9 @@ class WeaponData(BaseModel):
     range_normal: Feet | None = None
     range_long: Feet | None = None
     mastery: Annotated[str, Field(max_length=20)] = ""
+    # The kind of weapon it is (base compendium key: a Flame Tongue Longsword is a
+    # Longsword), for Weapon Mastery; "" = the item's own key, or its name.
+    base: Key = ""
 
 
 class ArmorData(BaseModel):
@@ -856,6 +875,9 @@ class Sheet(BaseModel):
     # Attacks per Attack action (Extra Attack), lowest d20 that is a critical hit.
     extra_attack: Annotated[int, Field(ge=1, le=4)] = 1
     crit_range: Annotated[int, Field(ge=18, le=20)] = 20
+    # Kinds of weapons whose mastery property the character can use (base weapon keys);
+    # a built sheet takes them from its Weapon Mastery choices.
+    masteries: Annotated[list[Key], Field(max_length=12)] = []
     multiattack: Annotated[list[MultiattackStep], Field(max_length=6)] = []
     multiattack_note: Text = ""
     legendary_uses: Annotated[int, Field(ge=0, le=5)] = 0
@@ -1098,7 +1120,9 @@ def damage_parts(
 
 
 def damage_formula(sheet: Sheet, attack: Attack) -> str:
-    mod = ability_mod(sheet, attack.ability) if attack.add_modifier else 0
+    mod = ability_mod(sheet, attack.ability) if attack.add_modifier or attack.add_negative else 0
+    if not attack.add_modifier:
+        mod = min(0, mod)
     if not attack.damage.strip():
         return ""
     return f"{attack.damage}{mod:+d}" if mod else attack.damage
@@ -1190,11 +1214,15 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def use_formula(
-    formula: str, sheet: Sheet, tables: dict[str, LevelTable] | None = None
+    formula: str,
+    sheet: Sheet,
+    tables: dict[str, LevelTable] | None = None,
+    attack_ability: str | None = None,
 ) -> str:
     """Fill "@level", "@fighter" (class levels) and "@dex" (ability modifiers) in a Use
-    formula ("1d10+@fighter", "1d10+@dex+@monk"), and `{name}` from its variables (Divine
-    Spark: "{dice}d8+@wis"). Dice counted 0 times drop out; nothing left = ""."""
+    formula ("1d10+@fighter", "1d10+@dex+@monk"), "@attack" (the modifier of the ability
+    `attack_ability` an attack used: Graze), and `{name}` from its variables (Divine Spark:
+    "{dice}d8+@wis"). Dice counted 0 times drop out; nothing left = ""."""
     levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
     if tables:
         values = {k: t.value(class_levels(sheet)) for k, t in tables.items()}
@@ -1205,6 +1233,8 @@ def use_formula(
         word = m.group(1)
         if word in ABILITIES:
             return f"({ability_mod(sheet, word)})"
+        if word == "attack":
+            return f"({ability_mod(sheet, attack_ability)})" if attack_ability else "0"
         return str(sheet.level if word == "level" else levels.get(word, 0))
 
     out = re.sub(r"@([a-z]+)", value, formula)

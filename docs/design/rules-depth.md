@@ -770,9 +770,31 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
 | 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses, species, backgrounds, feats ✅) | Bugs B01–B31 from the owner's tests (dev log backlog). |
-| 15 | Campaign playtest fixes (15a high ✅; 15b medium ✅; 15c low ✅; 15d Weapon Mastery) | Bugs B32–B66 from the 2026-12-18 playtests. |
+| 15 | Campaign playtest fixes (15a high ✅; 15b medium ✅; 15c low ✅; 15d Weapon Mastery ✅; 15e B54–B66) | Bugs B32–B66 from the 2026-12-18 playtests. |
 
 ## Next
+
+**Stage 15d done (v0.14.10)**: Weapon Mastery as data (B35). Class choice `<class>:mastery`
+(`ChoiceRule.weapons` "any" / "melee" / "finesse_light", count from the class table column or
+`count`: Barbarian, Fighter, Paladin, Ranger, Rogue; options = base weapons with a mastery
+property, hint = the property) → `Sheet.masteries` (`build.mastered`). `inventory.weapon_kind`
+(`WeaponData.base`, filled in `items.json` by `srd_characters.weapon_bases` and by the audit's
+`like`; else the item key or the longest base weapon name in its name): only mastered weapons
+get `Attack.mastery` and the mastery tag (new `AttackTag` values, `mods5e.MASTERIES`). The eight
+properties are features `srd-2024_mastery-<prop>` in `FEATURE_USES` (editable like any
+feature), added by `build.mastery_features` for the properties the attacks use, filtered on the
+tag: `Use.auto` = done at once on a hit/miss (`_auto_uses`: Sap, Vex, Slow effects; Graze damage
+`@attack` = the attack's ability modifier, `use_formula(attack_ability=)`), Topple = save option
+with `dc_ability` "attack" (`_use_dc(..., attack_ability)`, rows carry `ability` and
+`attack_id`), Push = `Use.kind` "push" (`_push`: whole cells along the nearest of 8
+directions, `Use.max_size`), Cleave = `Use.kind` "follow_up" (`_follow_up_options`: one option
+per creature in reach within `range_ft` of the one hit, `_follow_up`: a card of its own,
+`Attack.add_negative`). `_use_up` resolves `other` filters (Vex is spent only by the vexer).
+Light property extra attack materialized (`inventory.light_extra`: two Light weapons, bonus
+action, no positive modifier unless Two-Weapon Fighting); Nick makes it `cost` "free" + `once`.
+Client: mastery names translated (`masteryName`), wizard chips with the property and its text,
+inventory shows mastery only when mastered. Not done: Tactical Master (Fighter 9), Slow/Vex
+"deals damage" check. **Next: B54–B66** (playtest 2) on the owner's go.
 
 **Stage 15c done (v0.14.9)**: the low bugs of the campaign playtest (B36, B37, B44, B51).
 Metric units in the wizard's species cards and Table > Party (`feetLabel`), species sizes
@@ -788,8 +810,7 @@ at 0 HP "conscious again (still Prone)", `build.skill_label`, item names without
 "(N GP)" (`srd_characters.balanced`, `items.json` patched in place). Starting equipment stacks
 weapons and tools (`inventory.stack(..., any_kind=True)`). Targeting: one-target spells fire on
 click with or without an attack roll; feature uses of kind "spell" target like the spell
-(Magic Initiate's free Bane: three targets). **Next: stage 15d** (B35 Weapon Mastery as data)
-on the owner's go, then B54–B66.
+(Magic Initiate's free Bane: three targets).
 
 **Stage 15b done (v0.14.8)**: medium bugs and monster import (B32, B33, B39, B41, B45, B46,
 B48, B50, B52, B53, B60, B63); details in CLAUDE.md «Stato» and the dev log.

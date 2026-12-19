@@ -256,4 +256,5 @@ IT: dict[str, str] = {
     "{name} already used the reaction this turn": "{name} ha già usato la reazione in questo turno",
     "{attack}: {why}": "{attack}: {why}",
     "{name} can't move that far: {left} of movement left": "{name} non può muoversi così lontano: restano {left} di movimento",
+    "{name} was already used this turn": "{name} è già stato usato in questo turno",
 }

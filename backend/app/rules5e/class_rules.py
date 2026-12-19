@@ -1085,6 +1085,9 @@ class ChoiceRule:
     subclass: str = ""
     # Picked first by the quick build.
     recommended: tuple[str, ...] = ()
+    # Kinds of weapons instead of options (Weapon Mastery): "any" Simple or Martial,
+    # "melee" Simple or Martial Melee, "finesse_light" with the Finesse or Light property.
+    weapons: str = ""
 
 
 CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
@@ -1187,6 +1190,94 @@ CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
                    skills=("arcana", "history", "investigation", "medicine", "nature",
                            "religion")),
     ],
+}  # fmt: skip
+
+# --- Weapon Mastery -----------------------------------------------------------------------------
+# The kinds of weapons a class masters (choice "<class>:mastery", picks = base weapon keys):
+# how many (a column of the class table, else `count`), which kinds, the quick build's picks.
+for _cls, _count_column, _count, _weapons, _rec in (
+    ("barbarian", "Weapon Mastery", 2, "melee", ("greataxe", "handaxe", "javelin", "maul")),
+    ("fighter", "Weapon Mastery", 3, "any",
+     ("greatsword", "longbow", "flail", "longsword", "javelin", "handaxe")),
+    ("paladin", "", 2, "any", ("longsword", "javelin")),
+    ("ranger", "", 2, "any", ("longbow", "shortsword")),
+    ("rogue", "", 2, "finesse_light", ("shortsword", "dagger")),
+):  # fmt: skip
+    CLASS_CHOICES.setdefault(_cls, []).append(
+        ChoiceRule("mastery", "Weapon Mastery", 1, count=_count, count_column=_count_column,
+                   weapons=_weapons, recommended=tuple(f"srd-2024_{w}" for w in _rec))
+    )  # fmt: skip
+
+# The mastery properties (SRD 5.2) as features (key "srd-2024_mastery-<property>"): a
+# character with a mastered weapon of that property gets the feature, which works only on
+# attacks tagged with it. The GM edits them like any feature.
+MASTERY_TEXTS = {
+    "cleave": "If you hit a creature with a melee attack roll using this weapon, you can make "
+    "a melee attack roll with the weapon against a second creature within 5 feet of the first "
+    "that is also within your reach. On a hit, the second creature takes the weapon's damage, "
+    "but don't add your ability modifier to that damage unless that modifier is negative. You "
+    "can make this extra attack only once per turn.",
+    "graze": "If your attack roll with this weapon misses a creature, you can deal damage to "
+    "that creature equal to the ability modifier you used to make the attack roll. This damage "
+    "is the same type dealt by the weapon, and the damage can be increased only by increasing "
+    "the ability modifier.",
+    "nick": "When you make the extra attack of the Light property, you can make it as part of "
+    "the Attack action instead of as a Bonus Action. You can make this extra attack only once "
+    "per turn.",
+    "push": "If you hit a creature with this weapon, you can push the creature up to 10 feet "
+    "straight away from yourself if it is Large or smaller.",
+    "sap": "If you hit a creature with this weapon, that creature has Disadvantage on its next "
+    "attack roll before the start of your next turn.",
+    "slow": "If you hit a creature with this weapon and deal damage to it, you can reduce its "
+    "Speed by 10 feet until the start of your next turn. If the creature is hit more than once "
+    "by weapons that have this property, the Speed reduction doesn't exceed 10 feet.",
+    "topple": "If you hit a creature with this weapon, you can force the creature to make a "
+    "Constitution saving throw (DC 8 plus the ability modifier used to make the attack roll "
+    "and your Proficiency Bonus). On a failed save, the creature has the Prone condition.",
+    "vex": "If you hit a creature with this weapon and deal damage to the creature, you have "
+    "Advantage on your next attack roll against that creature before the end of your next "
+    "turn.",
+}
+MASTERY_PREFIX = "mastery-"
+
+
+def _mastery(prop: str, use: dict) -> tuple[dict, str]:
+    return ({"cost": "other", "attack": {"attacks": [prop]}, **use}, "")
+
+
+FEATURE_USES |= {
+    MASTERY_PREFIX + "sap": _mastery("sap", {
+        "kind": "effect", "on": "hit", "auto": True,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Sapped", "duration": "until the start of your next turn",
+            "rounds": 1, "when": "start",
+            "modifiers": [{"kind": "disadvantage", "spent": True,
+                           "filter": {"rolls": ["attack"]}}]}}]}),
+    MASTERY_PREFIX + "vex": _mastery("vex", {
+        "kind": "effect", "on": "hit", "auto": True,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Vexed", "duration": "until the end of your next turn",
+            "rounds": 1, "when": "end",
+            "modifiers": [{"kind": "advantage", "against": True, "spent": True,
+                           "filter": {"rolls": ["attack"], "other": "source"}}]}}]}),
+    MASTERY_PREFIX + "slow": _mastery("slow", {
+        "kind": "effect", "on": "hit", "auto": True,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Slowed (mastery)", "duration": "until the start of your next turn",
+            "rounds": 1, "when": "start",
+            "modifiers": [{"kind": "speed_bonus", "value": -10}]}}]}),
+    MASTERY_PREFIX + "graze": _mastery("graze", {
+        "kind": "damage", "on": "miss", "auto": True, "formula": "@attack"}),
+    MASTERY_PREFIX + "topple": _mastery("topple", {
+        "kind": "save", "on": "hit", "save": "con", "dc_ability": "attack", "half_on_save": False,
+        "effects": [{"to": "targets", "effect": {
+            "name": "Toppled", "rounds": None, "statuses": ["prone"]}}]}),
+    MASTERY_PREFIX + "push": _mastery("push", {
+        "kind": "push", "on": "hit", "formula": "10", "max_size": "large"}),
+    MASTERY_PREFIX + "cleave": _mastery("cleave", {
+        "kind": "follow_up", "on": "hit", "once": "turn", "range_ft": 5,
+        "attack": {"attacks": ["cleave", "melee"]}}),
+    # Nick has no use: it changes the cost of the Light extra attack (inventory.py).
 }  # fmt: skip
 
 # Option feature that changes the class's weapon training.

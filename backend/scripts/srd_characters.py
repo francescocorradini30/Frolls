@@ -635,4 +635,36 @@ def parse_items(items_raw: list[dict], magic_raw: list[dict]) -> list[dict]:
     skip = {"Potion of Healing", "Potions of Healing"}
     mundane = [base_item(i) for i in items_raw if i["name"] not in skip]
     out = mundane + potions(items_raw) + collapse(magic_raw)
+    weapon_bases(out)
     return sorted(out, key=lambda i: (i["rarity"] is not None, i["name"]))
+
+
+# Magic weapons whose name doesn't say the kind of weapon they are.
+WEAPON_BASES = {
+    "Dwarven Thrower": "warhammer",
+    "Sun Blade": "longsword",
+    "Rod of Lordly Might": "mace",
+}
+
+
+def weapon_bases(items: list[dict]) -> None:
+    """`weapon.base` of the magic weapons: the kind of weapon (for Weapon Mastery), from the
+    longest base weapon name in their name (staffs are Quarterstaffs). Base weapons are their
+    own kind and don't need it."""
+    bases = {
+        i["name"].lower(): i["key"]
+        for i in items
+        if i.get("weapon") and not i.get("rarity") and not i.get("bases")
+    }
+    for i in items:
+        w = i.get("weapon")
+        if not w or i["key"] in bases.values():
+            continue
+        name = i["name"].lower()
+        found = [n for n in bases if re.search(rf"\b{re.escape(n)}\b", name)]
+        if i["name"] in WEAPON_BASES:
+            w["base"] = PREFIX + WEAPON_BASES[i["name"]]
+        elif found:
+            w["base"] = bases[max(found, key=len)]
+        elif name.startswith("staff of"):
+            w["base"] = PREFIX + "quarterstaff"

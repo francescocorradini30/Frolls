@@ -214,7 +214,7 @@ class PowersMixin(ServerBase):
         out = []
         for f in sheet.features:
             u = f.use
-            if u is None or u.on != "miss" or not self._has_uses(sheet, f):
+            if u is None or u.on != "miss" or u.auto or not self._has_uses(sheet, f):
                 continue
             if u.attack and not u.attack.matches(roll):
                 continue

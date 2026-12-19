@@ -22,6 +22,7 @@ from app import compendium
 from app.rules5e import class_rules as rules
 from app.rules5e import defs, forms, inventory, monster_rules
 from app.rules5e.data import ABILITIES, ABILITY_NAMES, SKILLS, modifier, proficiency_for_level
+from app.rules5e.modifiers import MASTERIES
 from app.rules5e.sheet import (
     Build,
     ClassLevel,
@@ -234,6 +235,33 @@ def _class_options(data: dict[str, Any], rule: rules.ChoiceRule, level: int) -> 
     ]
 
 
+def _weapon_opts(which: str) -> list[dict[str, str]]:
+    """Kinds of weapons for Weapon Mastery (base weapons with a mastery property): "any",
+    "melee" or "finesse_light"; the hint is the mastery property."""
+    out = []
+    for e in compendium.entries("item").values():
+        w = e.get("weapon")
+        if not w or not w.get("mastery") or e.get("rarity") or e.get("bases"):
+            continue
+        if which == "melee" and not w.get("melee"):
+            continue
+        props = w.get("properties") or []
+        if which == "finesse_light" and not ("finesse" in props or "light" in props):
+            continue
+        out.append(_opt(e["key"], e["name"], w["mastery"]))
+    return sorted(out, key=lambda o: o["name"])
+
+
+def mastered(build: Build) -> list[str]:
+    """The kinds of weapons the Weapon Mastery choices of a build picked."""
+    out: list[str] = []
+    for cl in build.classes:
+        key = short(cl.key)
+        if any(r.weapons for r in rules.CLASS_CHOICES.get(key, [])):
+            out += [k for k in build.choices.get(f"{key}:mastery", []) if k not in out]
+    return out[:12]
+
+
 def _count(table: dict[str, list[str]], column: str, level: int) -> int:
     values = table.get(column) or []
     try:
@@ -295,9 +323,14 @@ def choices(build: Build) -> list[Choice]:
                 if rule.counts
                 else _count(data["table"], rule.count_column, cl.level) or rule.count
             )
-            opts = [
-                _opt(o["key"], o["name"], o["hint"]) for o in _class_options(data, rule, cl.level)
-            ]
+            opts = (
+                _weapon_opts(rule.weapons)
+                if rule.weapons
+                else [
+                    _opt(o["key"], o["name"], o["hint"])
+                    for o in _class_options(data, rule, cl.level)
+                ]
+            )
             out.append(Choice(f"{key}:{rule.id}", "pick", rule.label, rule.level, count, opts))
         for lv in rules.asi_levels(key):
             if cl.level >= lv:
@@ -969,6 +1002,7 @@ def _built(sheet: Sheet) -> Sheet:
     data["background"] = background["name"] if background else data["background"]
     data["save_proficiencies"] = list(first.get("saves") or data["save_proficiencies"])
     data["skills"] = _skills(build) or data["skills"]
+    data["masteries"] = mastered(build)
 
     # Hit points: the first class's die at level 1, then the rolls (or the averages).
     die = int(first.get("hit_die") or 8)
@@ -1101,7 +1135,23 @@ def _normalize(sheet: Sheet) -> Sheet:
         if c.lv("monk") and armor is None and shield is None:
             martial = rules.martial_arts_die(c)
     sheet = inventory.materialize(sheet, weapon_training(sheet), unarmored, martial)
-    return item_powers(sheet)
+    return item_powers(mastery_features(sheet))
+
+
+MASTERY_KEY = PREFIX + rules.MASTERY_PREFIX
+
+
+def mastery_features(sheet: Sheet) -> Sheet:
+    """One feature per mastery property the character's attacks can use (the weapon is
+    mastered and equipped), rewritten on every save."""
+    features = [f for f in sheet.features if not (f.auto and f.ref.startswith(MASTERY_KEY))]
+    props = []
+    for a in sheet.attacks:
+        props += [t for t in a.tags if t in MASTERIES and t not in props]
+    for prop in props:
+        key = MASTERY_KEY + prop
+        features += _feature_cards(key, prop.title(), "class", 1, feature_def(key))
+    return sheet.model_copy(update={"features": features[:150]})
 
 
 def item_powers(sheet: Sheet) -> Sheet:

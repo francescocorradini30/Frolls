@@ -428,4 +428,9 @@ IT_GAME: dict[str, str] = {
     "action already used this turn": "azione già usata in questo turno",
     "bonus action already used this turn": "azione bonus già usata in questo turno",
     "reaction already used this turn": "reazione già usata in questo turno",
+    # Weapon Mastery (2026-12-19)
+    "{feature}: {name} pushed {feet}": "{feature}: {name} spinto di {feet}",
+    "{feature}: {name} is not pushed": "{feature}: {name} non viene spinto",
+    "{name} uses {option}": "{name} usa {option}",
+    "{feature}: {n} {type} damage": "{feature}: {n} danni da {type}",
 }

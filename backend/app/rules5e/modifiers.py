@@ -23,10 +23,15 @@ NEAR = Feet(5)
 RollKind = Literal["attack", "check", "save", "initiative", "damage", "heal"]
 Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 # What the attack is: melee or ranged, weapon or spell (an Unarmed Strike is neither), and
-# the weapon's properties; "monk": a Monk weapon or an Unarmed Strike of a Monk.
+# the weapon's properties; "monk": a Monk weapon or an Unarmed Strike of a Monk; the weapon's
+# mastery property, only for a wielder who has mastered that kind of weapon ("sap"…);
+# "light_extra": the extra attack of the Light property.
 AttackTag = Literal[
-    "melee", "ranged", "weapon", "spell", "finesse", "light", "thrown", "unarmed", "monk"
-]
+    "melee", "ranged", "weapon", "spell", "finesse", "light", "thrown", "unarmed", "monk",
+    "cleave", "graze", "nick", "push", "sap", "slow", "topple", "vex", "light_extra",
+]  # fmt: skip
+# Weapon mastery properties (SRD 5.2), as attack tags.
+MASTERIES = ("cleave", "graze", "nick", "push", "sap", "slow", "topple", "vex")
 # Conditions a roll must meet, known once its d20 is rolled (Sneak Attack).
 Need = Literal["advantage", "ally_near_target"]
 Name = Annotated[str, Field(max_length=30)]

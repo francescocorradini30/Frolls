@@ -3,6 +3,7 @@ import type { play as en } from '../en/play'
 export const play: typeof en = {
   'play.needToken': (p) => `Metti un token di ${p.character} su questa pagina per usare ${p.name}`,
   'play.bonusAction': 'Azione bonus',
+  'play.masteryTitle': "Proprietà di maestria dell'arma: funziona con quest'arma (vedi Privilegi)",
   'play.other': 'Altro',
   'play.noSlots': (p) => `Nessuno slot rimasto per ${p.name}`,
   'play.tempHp': 'Punti ferita temporanei',

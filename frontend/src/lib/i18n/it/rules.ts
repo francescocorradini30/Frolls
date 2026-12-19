@@ -116,4 +116,12 @@ export const rules: typeof en = {
   'weaponProp.reach': 'portata',
   'weaponProp.ammunition': 'munizioni',
   'weaponProp.loading': 'ricarica',
+  'mastery.cleave': 'Fendere',
+  'mastery.graze': 'Sfiorare',
+  'mastery.nick': 'Intaccare',
+  'mastery.push': 'Spingere',
+  'mastery.sap': 'Fiaccare',
+  'mastery.slow': 'Rallentare',
+  'mastery.topple': 'Rovesciare',
+  'mastery.vex': 'Irritare',
 }

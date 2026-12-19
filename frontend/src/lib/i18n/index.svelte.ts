@@ -102,6 +102,11 @@ export function sizeName(key: string): string {
   return lookup(`size.${key}`) ?? key.charAt(0).toUpperCase() + key.slice(1)
 }
 
+/** "Sap" / "Fiaccare" for a weapon mastery property ("Sap" or "sap"). */
+export function masteryName(name: string): string {
+  return lookup(`mastery.${name.toLowerCase()}`) ?? name
+}
+
 /** "fire" / "fuoco" for a damage type key; other text comes back as it is. */
 export function damageType(key: string | null | undefined): string {
   return key ? (lookup(`damage.${key}`) ?? key) : ''

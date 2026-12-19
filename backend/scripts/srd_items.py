@@ -475,6 +475,9 @@ def apply_audit(items: list[dict]) -> list[dict]:
             for k in ("weapon", "armor", "kind", "weight"):
                 if base.get(k) is not None:
                     entry[k] = base[k]
+            if base.get("weapon") is not None:
+                # The kind of weapon it is (Weapon Mastery).
+                entry["weapon"] = {**base["weapon"], "base": like}
         patch = fix.pop("weapon_patch", None)
         if fix.get("bases") == "weapons":
             fix["bases"] = by_key[P + "giant-slayer"]["bases"]

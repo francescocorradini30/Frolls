@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityName, t } from '../i18n/index.svelte'
+  import { abilityName, masteryName, t } from '../i18n/index.svelte'
   import type { AbilityKey, BuildChoice } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
@@ -34,9 +34,15 @@
   const isFeat = (v: string[]) => v.length === 1 && !ABILITIES.includes(v[0] as AbilityKey)
   const asiDone = (v: string[]) => (isFeat(v) ? true : v.length === 2 && v.every((x) => ABILITIES.includes(x as AbilityKey)))
 
+  /** Weapon Mastery: the options are kinds of weapons, the hint their mastery property. */
+  const isMastery = (c: BuildChoice) => c.id.endsWith(':mastery')
+  const masteryKey = (hint: string) => `srd-2024_mastery-${hint.toLowerCase()}`
+  const hintOf = (c: BuildChoice, hint: string | undefined) => (hint && isMastery(c) ? masteryName(hint) : hint)
+
   function show(c: BuildChoice, key: string) {
     focus = { ...focus, [c.id]: key }
-    store.loadTexts([key])
+    const hint = c.options.find((o) => o.key === key)?.hint
+    store.loadTexts(isMastery(c) && hint ? [key, masteryKey(hint)] : [key])
   }
 
   function toggle(c: BuildChoice, key: string) {
@@ -102,15 +108,16 @@
     {:else}
       <div class="chips">
         {#each c.options as o (o.key)}
-          <button class="chip" class:on={picked.includes(o.key)} class:shown={shown === o.key} title={o.hint}
-            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key as AbilityKey) : o.name}</button>
+          <button class="chip" class:on={picked.includes(o.key)} class:shown={shown === o.key} title={hintOf(c, o.hint)}
+            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key as AbilityKey) : o.name}{#if isMastery(c) && o.hint}<small class="muted"> · {masteryName(o.hint)}</small>{/if}</button>
         {/each}
       </div>
     {/if}
     {#if option && !ABILITIES.includes(option.key as AbilityKey) && (c.kind !== 'asi_or_feat' || isFeat(picked))}
       {@const sub = c.id.endsWith(':subclass') ? catalogSubclass(option.key) : undefined}
       <div class="details" data-testid="choice-details">
-        <b>{#if option.key.startsWith('hb-')}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{option.name}</b>{#if option.hint}<small class="muted"> · {option.hint}</small>{/if}
+        <b>{#if option.key.startsWith('hb-')}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{option.name}</b>{#if option.hint}<small class="muted"> · {hintOf(c, option.hint)}</small>{/if}
+        {#if isMastery(c) && option.hint && store.ruleTexts[masteryKey(option.hint)]}<div class="md">{@html minimd(store.ruleTexts[masteryKey(option.hint)])}</div>{/if}
         {#if sub?.features?.length}
           <ul>{#each sub.features as f (f.key)}<li><small class="muted">{t('wiz.levelN', { n: f.level })}</small> {f.name}</li>{/each}</ul>
         {/if}

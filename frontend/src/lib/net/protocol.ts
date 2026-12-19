@@ -476,12 +476,16 @@ export interface SheetAttack {
   recharge?: number | null
   uses?: { max: number; reset: 'day' | 'short' | 'long' } | null
   area?: Area | null
+  /** The weapon's mastery property, only when the wielder has mastered that kind of weapon. */
   mastery?: string | null
-  /** Weapon properties, "unarmed", "monk" (Martial Arts applies). */
+  /** Weapon properties, "unarmed", "monk" (Martial Arts applies), the mastery ("sap"…), "light_extra". */
   tags?: string[]
+  /** Without add_modifier, a negative modifier still counts (Light extra attack, Cleave). */
+  add_negative?: boolean
 }
 
-export type ActionCost = 'action' | 'bonus' | 'reaction' | 'legendary'
+/** "free": nothing (Nick: the Light extra attack as part of the Attack action). */
+export type ActionCost = 'action' | 'bonus' | 'reaction' | 'legendary' | 'free'
 export interface DamagePart {
   formula: string
   type: string
@@ -792,6 +796,8 @@ export interface Sheet {
   attacks: SheetAttack[]
   extra_attack?: number
   crit_range?: number
+  /** Kinds of weapons (base keys) whose mastery property the character uses. */
+  masteries?: string[]
   multiattack?: { attack_id: string; count: number }[]
   multiattack_note?: string
   legendary_uses?: number
@@ -868,6 +874,8 @@ export interface SheetUse {
     | 'disadvantage'
     | 'strike'
     | 'succeed'
+    | 'push'
+    | 'follow_up'
   formula: string
   /** Numbers by level for `{name}` in the formula. */
   vars?: Record<string, LevelTable>
@@ -886,7 +894,7 @@ export interface SheetUse {
   on?: '' | 'save_failed' | 'miss' | 'hit_by' | 'hit' | 'hit_near' | 'cast' | 'damaged' | 'attacked_near' | 'ally_hit' | 'disengage'
   range_ft?: number | null
   grants?: Partial<Record<'action' | 'bonus_action' | 'reaction', number>>
-  dc_ability?: AbilityKey | null
+  dc_ability?: AbilityKey | 'attack' | null
   with_tag?: string
   actions?: ('dash' | 'disengage' | 'dodge')[]
   types?: string[]
@@ -912,6 +920,10 @@ export interface SheetUse {
   limit?: string
   /** Only when the resource it fills has no uses left (Wild Resurgence). */
   if_empty?: boolean
+  /** On a hit or a miss: done at once, nothing to click (Sap, Graze). */
+  auto?: boolean
+  /** Only creatures of this size or smaller (Push). */
+  max_size?: string | null
 }
 
 /** A creature a shape-shifting feature allows (derived.forms). */
@@ -973,6 +985,8 @@ export interface SheetItem {
     range_normal: number | null
     range_long: number | null
     mastery: string
+    /** Kind of weapon (base compendium key) for Weapon Mastery; "" = its own key or name. */
+    base?: string
   } | null
   armor: { category: 'light' | 'medium' | 'heavy' | 'shield'; base: number; dex_cap: number | null; str_req: number | null; stealth_dis: boolean } | null
   bonus_hit: number

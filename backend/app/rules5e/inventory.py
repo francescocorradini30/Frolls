@@ -8,15 +8,48 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 
 from app.rules5e.data import modifier
+from app.rules5e.modifiers import MASTERIES
 from app.rules5e.sheet import Attack, Item, Sheet, item_active
 
 MAX_ATTUNED = 3
 # Feature refs that change these numbers (Fighting Style feats).
 ARCHERY = "srd-2024_archery"
 DEFENSE = "srd-2024_defense"
+# The Light extra attack adds the ability modifier to its damage.
+TWO_WEAPON_FIGHTING = "srd-2024_two-weapon-fighting"
+
+
+@cache
+def _base_weapons() -> dict[str, str]:
+    """Base weapon keys by lowercase name (the compendium's mundane weapons)."""
+    from app import compendium
+
+    return {
+        e["name"].lower(): k
+        for k, e in compendium.entries("item").items()
+        if e.get("weapon") and not e.get("rarity") and not e.get("bases")
+    }
+
+
+def weapon_kind(item: Item) -> str:
+    """The kind of weapon an item is (base compendium key), for Weapon Mastery: its own
+    `base`, its key if it is a base weapon, else the longest base weapon name in its name
+    ("Flame Tongue Light Hammer": Light Hammer); "" = unknown."""
+    w = item.weapon
+    if w is None:
+        return ""
+    if w.base:
+        return w.base
+    bases = _base_weapons()
+    if item.ref in bases.values():
+        return item.ref
+    name = item.name.lower()
+    found = [n for n in bases if re.search(rf"\b{re.escape(n)}\b", name)]
+    return bases[max(found, key=len)] if found else ""
 
 
 @dataclass(frozen=True)
@@ -146,6 +179,9 @@ def weapon_attack(
         die = martial_arts
     ranged = "thrown" in w.properties or not w.melee
     tags = [t for t in ("finesse", "light", "thrown") if t in w.properties]
+    mastery = w.mastery if w.mastery and weapon_kind(item) in sheet.masteries else ""
+    if mastery.lower() in MASTERIES:
+        tags.append(mastery.lower())
     return Attack(
         id=f"{item.id[:33]}:2h" if versatile else item.id,
         name=f"{item.name} (two-handed)" if versatile else item.name,
@@ -157,7 +193,7 @@ def weapon_attack(
         reach=(10 if "reach" in w.properties else 5) if w.melee else None,
         range_normal=w.range_normal if ranged else None,
         range_long=w.range_long if ranged else None,
-        mastery=w.mastery or None,
+        mastery=mastery or None,
         source=item.id,
         tags=[*tags, "monk"] if monk else tags,  # type: ignore[list-item]
         extra_damage=item.extra_damage if magic else [],
@@ -184,7 +220,35 @@ def weapon_attacks(
                 )
             if "ammunition" in item.weapon.properties:
                 out += [shot(attack, a) for a in ammo]
-    return out
+    light = [
+        i for i in sheet.inventory
+        if i.equipped and i.weapon is not None and "light" in i.weapon.properties
+    ]  # fmt: skip
+    if sum(max(1, i.qty) for i in light) >= 2:
+        twf = has_feature(sheet, TWO_WEAPON_FIGHTING)
+        out += [
+            light_extra(weapon_attack(sheet, i, training, martial_arts=martial_arts), twf)
+            for i in light
+        ]
+    return out[:50]
+
+
+def light_extra(attack: Attack, two_weapon_fighting: bool) -> Attack:
+    """The Light property's extra attack, with a different Light weapon after the Attack
+    action: a Bonus Action, without a positive ability modifier to its damage (Two-Weapon
+    Fighting adds it). With Nick mastered, part of the Attack action: free, once per turn."""
+    nick = "nick" in attack.tags
+    return attack.model_copy(
+        update={
+            "id": f"{attack.id[:33]}:lx",
+            "name": f"{attack.name} (extra)"[:80],
+            "cost": "free" if nick else "bonus",
+            "once": nick,
+            "add_modifier": two_weapon_fighting,
+            "add_negative": True,
+            "tags": [*attack.tags, "light_extra"],
+        }
+    )
 
 
 def magic_ammo(item: Item) -> bool:

@@ -1,6 +1,7 @@
 export const play = {
   'play.needToken': (p: { character: string; name: string }) => `Put a token of ${p.character} on this page to use ${p.name}`,
   'play.bonusAction': 'Bonus action',
+  'play.masteryTitle': 'Weapon mastery property: works with this weapon (see Features)',
   'play.other': 'Other',
   'play.noSlots': (p: { name: string }) => `No slots left for ${p.name}`,
   'play.tempHp': 'Temporary hit points',
