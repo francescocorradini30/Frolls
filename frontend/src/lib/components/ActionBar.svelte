@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { abilityShort, damageType, lookup, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, lookup, skillName, t } from '../i18n/index.svelte'
+  import { ui } from '../state/ui.svelte'
   import type { Character, Effect, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
   import { store } from '../state/game.svelte'
@@ -20,6 +21,12 @@
 
   const character = $derived<Character | undefined>(store.character(token.props.represents))
   const sheet = $derived(character?.sheet ?? null)
+  /** Dead, unconscious, or a character at 0 hit points: no actions (death saves have their own prompt). */
+  const down = $derived.by(() => {
+    void store.objectsVersion
+    const st = (token.props.statuses ?? []) as string[]
+    return st.includes('dead') || st.includes('unconscious') || (sheet?.kind === 'pc' && sheet.hp.current <= 0)
+  })
   const metric = $derived(store.measurement === 'metric')
 
   const entry = $derived.by<TurnEntry | null>(() => {
@@ -128,8 +135,17 @@
       info: [sp.level ? t('play.lv', { n: sp.level }) : t('s5.cantrip'), what, sp.save ? t('card.save', { ability: abilityShort(sp.save) }) : ''].filter(Boolean).join(' · '),
       pips: sp.level ? [left, slots?.max ?? 0] : undefined,
       dim: sp.level > 0 && left <= 0,
-      run: () => startSpell(sp),
+      run: () => (hasSlot(sp) ? startSpell(sp) : store.toast(t('ab.noSlot', { name: sp.name }), 'error')),
     }
+  }
+
+  /** A slot of the spell's level or higher (or the Pact's) is left to cast it. */
+  function hasSlot(sp: SheetSpell): boolean {
+    if (!sp.level || !sheet) return true
+    const sc = sheet.spellcasting
+    const pact = sc.pact
+    if (pact && pact.level >= sp.level && pact.used < pact.max) return true
+    return Object.entries(sc.slots).some(([lv, x]) => Number(lv) >= sp.level && x.max - x.used > 0)
   }
 
   const slots = $derived.by<Slot[]>(() => {
@@ -185,12 +201,32 @@
       ? [{ id: 'escape', label: `🔓 ${t('ab.escape')}`, target: false, bonus: false,
            hint: escapeDc ? t('ab.escapeHintDc', { dc: escapeDc }) : t('ab.escapeHint') }]
       : []),
+    { id: 'hide', label: `🫥 ${t('ab.hide')}`, target: false, bonus: true, hint: t('ab.hideHint') },
+    { id: 'search', label: `🔍 ${t('ab.search')}`, target: false, bonus: false, hint: t('ab.searchHint') },
+    { id: 'study', label: `📜 ${t('ab.study')}`, target: false, bonus: false, hint: t('ab.studyHint') },
+    { id: 'influence', label: `🗣 ${t('ab.influence')}`, target: false, bonus: false, hint: t('ab.influenceHint') },
+    { id: 'utilize', label: `🔧 ${t('ab.utilize')}`, target: false, bonus: false, hint: t('ab.utilizeHint') },
+    { id: 'magic', label: `✨ ${t('ab.magic')}`, target: false, bonus: false, hint: t('ab.magicHint') },
     { id: 'other', label: `… ${t('play.other')}`, target: false, bonus: false, hint: t('ab.otherHint') },
   ])
 
-  function standard(s: (typeof STANDARD)[number]) {
+  /** Skills of the actions that are a check (mirror of CHECK_ACTIONS in actions.py). */
+  const CHECK_SKILLS: Record<string, string[]> = {
+    search: ['perception', 'insight', 'medicine', 'survival'],
+    study: ['investigation', 'arcana', 'history', 'nature', 'religion'],
+    influence: ['persuasion', 'deception', 'intimidation', 'performance', 'animal_handling'],
+  }
+
+  async function standard(s: (typeof STANDARD)[number]) {
     actionsOpen = false
     const id = asBonus && s.bonus ? `${s.id}:bonus` : s.id
+    const skills = CHECK_SKILLS[s.id]
+    if (skills) {
+      const choice = await ui.choose(t('ab.pickSkill', { action: s.label.replace(/^\S+ /, '') }),
+        skills.map((k) => ({ value: k, label: skillName(k) })))
+      if (choice) store.act(token.id, { kind: 'standard', id }, [], { choice })
+      return
+    }
     if (s.target) {
       store.startTargeting({
         actorId: token.id,
@@ -204,6 +240,9 @@
 
   /** Features used from the bar (Rage, Action Surge); those used on a card stay off. */
   const features = $derived((sheet?.features ?? []).filter((f) => f.use && !f.use.on))
+  /** Items with a use (a Potion of Healing): drunk or given from the bar too. */
+  const items = $derived((sheet?.inventory ?? []).filter((i) => i.use && !i.use.on && i.qty > 0))
+  const potionCost = $derived(store.option<string>('potion_action') === 'action' ? 'action' : 'bonus')
 
   function costLabel(cost: string | undefined): string {
     return cost === 'bonus' ? t('play.bonusAction') : cost === 'reaction' ? t('tracker.reaction') : cost === 'other' ? t('ab.free') : ''
@@ -272,7 +311,9 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if sheet}
+{#if sheet && down}
+  <div class="bar panel" role="toolbar" aria-label={t('sb.actions')}><span class="muted">{t('ab.down', { name: token.props.name ?? '' })}</span></div>
+{:else if sheet}
   <div class="bar panel" role="toolbar" aria-label={t('sb.actions')}>
     {#if entry}
       <div class="economy">
@@ -313,7 +354,7 @@
 
     {#if allSpells.length}
       <div class="pop-wrap">
-        <button class="btn small" onclick={() => (spellsOpen = !spellsOpen)} aria-expanded={spellsOpen}>✦ {t('play.spells')} ▾</button>
+        <button class="btn small" onclick={() => ((spellsOpen = !spellsOpen), (actionsOpen = legendaryOpen = false))} aria-expanded={spellsOpen}>✦ {t('play.spells')} ▾</button>
         {#if spellsOpen}
           <div class="pop panel">
             {#each allSpells as sp (sp.id)}
@@ -330,7 +371,7 @@
     {/if}
 
     <div class="pop-wrap">
-      <button class="btn small" onclick={() => (actionsOpen = !actionsOpen)} aria-expanded={actionsOpen}>⚑ {t('sb.actions')} ▾</button>
+      <button class="btn small" onclick={() => ((actionsOpen = !actionsOpen), (spellsOpen = legendaryOpen = false))} aria-expanded={actionsOpen}>⚑ {t('sb.actions')} ▾</button>
       {#if actionsOpen}
         <div class="pop panel">
           <label class="check bonus-toggle"><input type="checkbox" bind:checked={asBonus} /> {t('ab.asBonus')}</label>
@@ -357,13 +398,22 @@
               <small class="muted">{[costLabel(f.use?.cost), left !== null && r ? `${left}/${r.max}` : ''].filter(Boolean).join(' · ')}</small>
             </button>
           {/each}
+          {#each items as it (it.id)}
+            {@const charges = it.charges ? it.charges.max - it.charges.used : null}
+            <button class="spell" class:dim={charges !== null && charges < 1}
+              onclick={() => ((actionsOpen = false), it.use && store.startUse(token.id, 'item', it.id, it.use, it.name))} title={it.name}>
+              <span class="glyph">🧪</span>
+              <span class="name">{it.name}</span>
+              <small class="muted">{[costLabel(it.ref.startsWith('srd-2024_potion') ? potionCost : it.use?.cost), charges !== null ? t('ab.charges', { n: charges }) : it.qty > 1 ? `×${it.qty}` : ''].filter(Boolean).join(' · ')}</small>
+            </button>
+          {/each}
         </div>
       {/if}
     </div>
 
     {#if legendary.length}
       <div class="pop-wrap">
-        <button class="btn small" onclick={() => (legendaryOpen = !legendaryOpen)} aria-expanded={legendaryOpen}
+        <button class="btn small" onclick={() => ((legendaryOpen = !legendaryOpen), (spellsOpen = actionsOpen = false))} aria-expanded={legendaryOpen}
           title={t('ab.legendaryLeft')}>◆ {legendaryLeft}/{(sheet.legendary_uses ?? 0) + (npc.lair ? 1 : 0)} ▾</button>
         {#if legendaryOpen}
           <div class="pop panel">

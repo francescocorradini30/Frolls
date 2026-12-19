@@ -22,7 +22,7 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.game.server.checks import group_result
 from app.game.server.combat import SPELL_FIELDS
-from app.i18n import Feet, L, damage_name, freeze, status_name
+from app.i18n import Feet, L, damage_name, freeze, skill_name, status_name
 from app.models import ChatMessage, Event, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import conditions as cond5e
@@ -338,7 +338,7 @@ class ActionsMixin(ServerBase):
             attack = next((a for a in sheet.attacks if use.with_tag in a.tags), None)
             if attack is None:
                 raise GameError("{name} needs an attack it can make", name=title)
-            count = max(1, min(10, int(_use_formula(use.formula, sheet, use.vars) or 1)))
+            count = max(1, min(10, int(sheet5e.use_formula(use.formula, sheet, use.vars) or 1)))
             picked = self._targets(player, msg)
             plan = [
                 (attack, *(picked[i % len(picked)] if picked else (None, 0))) for i in range(count)
@@ -372,7 +372,7 @@ class ActionsMixin(ServerBase):
                 if use.grants.get("action") == 1
                 else _simple_row(self, actor, "affected", effect=title)
             )
-        formula = _use_formula(use.formula, sheet, use.vars)
+        formula = sheet5e.use_formula(use.formula, sheet, use.vars)
         levels = self._levels(sheet)
         if use.kind in ("heal", "temp") and formula:
             kind = "temp" if use.kind == "temp" else "healing"
@@ -900,6 +900,21 @@ class ActionsMixin(ServerBase):
             cost = "attack"
         elif what == "escape":
             rows = [await self._escape(actor, inline)]
+        elif what == "hide":
+            rows = [await self._hide(actor, inline)]
+        elif what in CHECK_ACTIONS:
+            # Search, Study, Influence: a check with the skill picked; the GM sets the DC.
+            skills = CHECK_ACTIONS[what]
+            skill = msg.choice if msg.choice in skills else skills[0]
+            _, text, result = self._roll_test(actor, "skill", skill, None)
+            row = _simple_row(self, actor, "rolled")
+            row["notes"] = [L("{skill} check", skill=skill_name(skill))]
+            if result is not None:
+                inline.append(result)
+                row["d20"], row["total"] = len(inline) - 1, int(result["total"])
+            else:
+                row["notes"].append(text)
+            rows = [row]
         await self._spend(
             actor, "action" if cost == "attack" else cost, sheet
         ) if cost != "none" else None
@@ -929,6 +944,26 @@ class ActionsMixin(ServerBase):
             if dc is not None:
                 out.append((e, dc))
         return out
+
+    async def _hide(self, actor: MapObject, inline: list[dict[str, Any]]) -> dict[str, Any]:
+        """Hide: a Dexterity (Stealth) check against DC 15; a success gives the Invisible
+        condition until the creature is found, attacks or casts a spell (the "hidden"
+        preset)."""
+        success, text, result = self._roll_test(actor, "skill", "stealth", HIDE_DC)
+        row = _simple_row(self, actor, "saved" if success else "failed")
+        row["dc"] = HIDE_DC
+        row["notes"] = [L("{skill} check", skill=skill_name("stealth"))]
+        if result is not None:
+            inline.append(result)
+            row["d20"], row["total"] = len(inline) - 1, int(result["total"])
+        else:
+            row["notes"].append(text)
+        if success:
+            await self._add_effect(
+                effects5e.from_preset("hidden", actor.id, False, None), [actor], actor
+            )
+            row["added"], row["effect"] = ["invisible"], L("Hidden")
+        return row
 
     async def _escape(self, actor: MapObject, inline: list[dict[str, Any]]) -> dict[str, Any]:
         """Escape a grapple: a Strength (Athletics) or Dexterity (Acrobatics) check, the
@@ -1572,7 +1607,7 @@ class ActionsMixin(ServerBase):
             await self._spend_feature(target, feature, summary)
             if feature.use.cost == "reaction":
                 await self._spend(target, "reaction", sheet)
-            formula = _use_formula(feature.use.formula, sheet, feature.use.vars)
+            formula = sheet5e.use_formula(feature.use.formula, sheet, feature.use.vars)
             if feature.use.kind == "succeed":
                 # Ring of Evasion: the save succeeds, no roll.
                 success, result = True, None
@@ -1667,7 +1702,7 @@ class ActionsMixin(ServerBase):
             if use.kind in ("halve", "reduce"):
                 note = await self._lessen_hit(target, r, feature, sheet, roll, summary)
             elif use.kind == "ac":
-                bonus = int(_roll(_use_formula(use.formula, sheet, use.vars) or "0")["total"])
+                bonus = int(_roll(sheet5e.use_formula(use.formula, sheet, use.vars) or "0")["total"])
                 note = await self._recheck_hit(target, r, bonus, feature.name, summary)
             elif use.kind == "disadvantage":
                 note = await self._impose_disadvantage(target, r, roll, feature.name, summary)
@@ -1856,7 +1891,7 @@ class ActionsMixin(ServerBase):
         if use.kind == "halve":
             cut = total - total // 2
         else:
-            result = _roll(_use_formula(use.formula, sheet, use.vars) or "0")
+            result = _roll(sheet5e.use_formula(use.formula, sheet, use.vars) or "0")
             roll["inline"] = [*(roll.get("inline") or []), result]
             cut = max(0, int(result["total"]))
         left = cut
@@ -2101,7 +2136,7 @@ class ActionsMixin(ServerBase):
         made = self._made(
             use.effects, "saved" if success else "targets", user, False, dc, self._levels(sheet)
         )
-        formula = _use_formula(use.formula, sheet, use.vars)
+        formula = sheet5e.use_formula(use.formula, sheet, use.vars)
         if formula and (not success or use.half_on_save):
             dealt = _roll(formula)
             roll["inline"] = [*(roll.get("inline") or []), dealt]
@@ -2927,7 +2962,7 @@ class ActionsMixin(ServerBase):
     ) -> dict[str, Any]:
         """Spell slots back: Pact Magic slots (Magical Cunning), or spell slots whose levels
         add up to the formula, highest first, none above `max_level` (Arcane Recovery)."""
-        amount = int(_use_formula(use.formula, sheet, use.vars) or 0)
+        amount = int(sheet5e.use_formula(use.formula, sheet, use.vars) or 0)
         data = _copy_sheet(character.sheet)
         if use.resource:
             # Sorcerous Restoration: uses of a resource back.
@@ -3678,7 +3713,7 @@ class ActionsMixin(ServerBase):
         natural = rolls5e.natural(d20)
         crit = natural is not None and natural >= sheet.crit_range
         damage = resolve.roll_parts(
-            sheet5e.damage_parts(sheet, attack, None, natural or 0),
+            sheet5e.damage_parts(sheet, attack, None, natural or 0, test.mode),
             crit,
             self.option_or("crit_rule", "double"),
             roll,
@@ -3906,7 +3941,20 @@ STANDARD = {
     "grapple": L("Grapple"),
     "shove": L("Shove"),
     "escape": L("Escape"),
+    "hide": L("Hide"),
+    "search": L("Search"),
+    "study": L("Study"),
+    "influence": L("Influence"),
+    "utilize": L("Utilize"),
+    "magic": L("Magic"),
     "other": L("Other action"),
+}
+HIDE_DC = 15
+# The skills of the SRD 5.2 actions that are a check (the first one by default).
+CHECK_ACTIONS = {
+    "search": ("perception", "insight", "medicine", "survival"),
+    "study": ("investigation", "arcana", "history", "nature", "religion"),
+    "influence": ("persuasion", "deception", "intimidation", "performance", "animal_handling"),
 }
 
 
@@ -3990,28 +4038,6 @@ def _item_casting(sheet: Sheet, spell: Spell) -> sheet5e.Spellcasting:
     return sheet.spellcasting.model_copy(
         update={"dc": dc, "attack": pb if attack is None else attack}
     )
-
-
-def _use_formula(
-    formula: str, sheet: Sheet, tables: dict[str, effects5e.LevelTable] | None = None
-) -> str:
-    """Fill "@level", "@fighter" (class levels) and "@dex" (ability modifiers) in a Use
-    formula ("1d10+@fighter", "1d10+@dex+@monk"), and `{name}` from its variables (Divine
-    Spark: "{dice}d8+@wis"). Dice counted 0 times drop out; nothing left = ""."""
-    levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
-    if tables:
-        values = {k: t.value(sheet5e.class_levels(sheet)) for k, t in tables.items()}
-        formula = effects5e.fill(formula, values)
-        formula = re.sub(r"(?<![\d)])0d\d+", "0", formula)
-
-    def value(m: re.Match[str]) -> str:
-        word = m.group(1)
-        if word in sheet5e.ABILITIES:
-            return f"({sheet5e.ability_mod(sheet, word)})"
-        return str(sheet.level if word == "level" else levels.get(word, 0))
-
-    out = re.sub(r"@([a-z]+)", value, formula)
-    return "" if re.fullmatch(r"[0+\s]*", out) else out
 
 
 def _use_dc(use: sheet5e.Use, sheet: Sheet) -> int:

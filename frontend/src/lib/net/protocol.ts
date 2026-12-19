@@ -1053,6 +1053,8 @@ export interface SheetDerived {
   xp: number | null
   attacks: Record<string, { to_hit: number | null; dc: number | null; damage: string; parts?: [string, string][] }>
   hit_dice_total: number
+  /** Feature id -> its formula as it is now ("" = nothing at this level). */
+  uses?: Record<string, string>
   /** How the AC is made (null: typed by hand). */
   ac_formula: string | null
   /** [weight carried, capacity] in lb. */

@@ -122,7 +122,7 @@
 
   /** Items and features that do something, by what they cost. */
   const usable = $derived.by(() => {
-    const out: Record<Cost, { kind: 'item' | 'feature'; id: string; name: string; use: SheetUse; note: string }[]> = {
+    const out: Record<Cost, { kind: 'item' | 'feature'; id: string; name: string; use: SheetUse; note: string; formula: string }[]> = {
       action: [], bonus: [], reaction: [], other: [],
     }
     const potion = store.option<string>('potion_action') === 'action' ? 'action' : 'bonus'
@@ -130,13 +130,15 @@
       if (!it.use) continue
       const cost = it.ref.startsWith('srd-2024_potion') ? potion : it.use.cost
       const note = it.charges ? `${it.charges.max - it.charges.used}/${it.charges.max} charges` : it.qty > 1 ? `×${it.qty}` : ''
-      out[cost].push({ kind: 'item', id: it.id, name: it.name, use: it.use, note })
+      out[cost].push({ kind: 'item', id: it.id, name: it.name, use: it.use, note, formula: it.use.formula ?? '' })
     }
     for (const f of sheet.features as SheetFeature[]) {
       // Features used on a combat card (Indomitable) have no button here.
       if (!f.use || f.use.on) continue
       const r = sheet.resources.find((x) => x.id === f.resource_id)
-      out[f.use.cost].push({ kind: 'feature', id: f.id, name: f.name, use: f.use, note: r ? `${r.max - r.used}/${r.max}` : '' })
+      // The formula as it is now ("{dice}d8+@wis" -> "1d8+3"), from the server.
+      const formula = d?.uses?.[f.id] ?? f.use.formula ?? ''
+      out[f.use.cost].push({ kind: 'feature', id: f.id, name: f.name, use: f.use, note: r ? `${r.max - r.used}/${r.max}` : '', formula })
     }
     return out
   })
@@ -253,7 +255,7 @@
             {#each usable[cost] as u (u.id)}
               <button class="action" disabled={!editable} onclick={() => use(u.kind, u.id, u.use, u.name)}>
                 <span class="name">{u.name}{#if u.note}<small class="muted"> {u.note}</small>{/if}</span>
-                {#if u.use.formula}<span class="dmg">{u.use.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : u.use.damage_type}</span>{/if}
+                {#if u.formula}<span class="dmg">{u.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : u.use.damage_type}</span>{/if}
                 {#each u.use.effects ?? [] as a, i (i)}<span class="muted tag">{lookup(`effectPreset.${a.effect.preset}`) ?? a.effect.name}</span>{/each}
               </button>
             {/each}

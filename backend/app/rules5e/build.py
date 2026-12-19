@@ -332,7 +332,8 @@ def choices(build: Build) -> list[Choice]:
         out.append(Choice("human:skill", "pick", "Skillful", 1, 1, _skill_opts(list(SKILLS))))
         out.append(Choice("human:feat", "pick", "Versatile: origin feat", 1, 1, _feats("origin")))
     out += [c for _, _, c in _feat_increases(build)]
-    out += [c for _, _, _, c in _feat_asks(build) if c is not None]
+    feat_asks = [(a, c) for _, _, a, c in _feat_asks(build) if c is not None]
+    out += [c for _, c in feat_asks]
     for c in out:
         c.picked = list(picked.get(c.id, []))
         if c.id == "species:lineage" and build.lineage:
@@ -340,7 +341,35 @@ def choices(build: Build) -> list[Choice]:
         if c.kind == "pick" and c.id.endswith(":subclass"):
             cls = next(x for x in build.classes if short(x.key) == c.id.split(":")[0])
             c.picked = [cls.subclass] if cls.subclass else c.picked
+    _drop_known(build, out, {c.id for a, c in feat_asks if a.kind == "skills"},
+                {c.id for a, c in feat_asks if a.kind == "spells"})
     return out
+
+
+def _drop_known(
+    build: Build, out: list[Choice], feat_skills: set[str], feat_spells: set[str]
+) -> None:
+    """Options the character already has from elsewhere leave a choice: skills from the
+    background or another choice, spells always prepared or picked in another choice (Magic
+    Initiate's cantrips next to the class's). What a choice already picked stays."""
+    skill_ids = {
+        c.id for c in out
+        if c.id.endswith(":skills") or c.id == "human:skill" or c.id in feat_skills
+        or (c.kind == "pick" and c.options and all(o["key"] in SKILLS for o in c.options)
+            and ":expertise:" not in c.id)
+    }  # fmt: skip
+    spell_ids = {c.id for c in out if _class_spells(build, c.id) or c.id in feat_spells}
+    background = entry("background", build.background) if build.background else None
+    level = sum(cl.level for cl in build.classes) or 1
+    feats = {_feat_spell_id(origin, ref) for _, origin, _, ref, _ in _feat_spells(build)}
+    always = {s.ref for s in _auto_spells(Sheet(build=build), level) if s.id not in feats}
+    for ids, base in ((skill_ids, set((background or {}).get("skills") or [])),
+                      (spell_ids, always)):  # fmt: skip
+        for c in out:
+            if c.id not in ids:
+                continue
+            known = base | {k for o in out if o.id in ids and o.id != c.id for k in o.picked}
+            c.options = [o for o in c.options if o["key"] not in known or o["key"] in c.picked]
 
 
 def pending(build: Build) -> list[dict[str, Any]]:

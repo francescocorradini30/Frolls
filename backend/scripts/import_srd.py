@@ -633,6 +633,36 @@ def multiattack(desc: str, names: list[str]) -> list[dict]:
     return steps[:6]
 
 
+HIT_DAMAGE_RE = re.compile(
+    r"(?P<plus>plus )?(?:\d+ \((?P<dice>\d+d\d+(?: ?[+−-] ?\d+)?)\)|(?P<flat>\d+)) "
+    r"(?P<type>[A-Z]\w+) damage(?P<adv> if the attack roll had Advantage)?"
+)
+
+
+def hit_damage(desc: str) -> tuple[str, str, list[dict]] | None:
+    """The damage of an attack from its text: "5 (1d6 + 2) Slashing damage, plus 2 (1d4)
+    Slashing damage if the attack roll had Advantage". Open5e's structured fields lose the
+    "plus" parts of most attacks (and swap the types of some), so the text wins."""
+    head = re.match(r"[^:]*Attack Roll: [^.]*? ft\. (?:or range \S+ ft\. )?", desc)
+    sentence = re.split(r"(?<=\.) ", desc[head.end() :] if head else desc)[0]
+    found = list(HIT_DAMAGE_RE.finditer(sentence))
+    if not found or found[0].group("plus"):
+        return None
+
+    def dice(m: re.Match) -> str:
+        return (m.group("dice") or m.group("flat")).replace(" ", "").replace("−", "-")
+
+    first, extra = found[0], []
+    for m in found[1:]:
+        if not m.group("plus"):
+            break  # "…, or 7 (1d10 + 2) Slashing damage if used with two hands"
+        part = {"formula": dice(m), "type": m.group("type").lower()}
+        if m.group("adv"):
+            part["advantage"] = True
+        extra.append(part)
+    return dice(first), first.group("type").lower(), extra[:4]
+
+
 def cr_text(value: float) -> str:
     return {0.125: "1/8", 0.25: "1/4", 0.5: "1/2"}.get(value, str(int(value)))
 
@@ -699,7 +729,11 @@ def monster(m: dict) -> dict:
                 "notes": action["desc"][:2000],
                 **extra,
             }
-            if att.get("extra_damage_die_count") and att.get("damage_type"):
+            if (parsed := hit_damage(action["desc"])) and len(action["attacks"]) == 1:
+                data["damage"], data["damage_type"], parts = parsed
+                if parts:
+                    data["extra_damage"] = parts
+            elif att.get("extra_damage_die_count") and att.get("damage_type"):
                 data["extra_damage"] = [
                     {
                         "formula": formula(
@@ -716,11 +750,9 @@ def monster(m: dict) -> dict:
         if not action.get("attacks"):
             save = SAVE_RE.search(action["desc"])
             damage = DAMAGE_RE.search(action["desc"])
-            # A legendary save with conditions only (a solar's Blinding Gaze) is a button too.
-            given = (
-                save and not damage and extra.get("cost") == "legendary"
-                and bool(riders(action["desc"], "save"))
-            )  # fmt: skip
+            # A save with conditions only (a giant spider's Web, a solar's Blinding Gaze) is
+            # a button too.
+            given = save and not damage and bool(riders(action["desc"], "save"))
             if save and (damage or given):
                 data = {
                     "id": f"{action['name']}-save"[:36],
@@ -738,6 +770,9 @@ def monster(m: dict) -> dict:
                 }
                 if shape := area(action["desc"]):
                     data["area"] = shape
+                elif within := re.search(r"within (\d+) (?:feet|ft)", action["desc"]):
+                    data["range"] = f"range {within.group(1)} ft"
+                    data["range_normal"] = int(within.group(1))
                 if fx := riders(action["desc"], "save"):
                     data["effects"] = fx
                 attacks.append(data)
@@ -870,14 +905,7 @@ def monster(m: dict) -> dict:
         "features": features,
         "notes": notes[:20000],
         "alignment": (m.get("alignment") or "")[:120],
-        "senses": (
-            senses
-            + (
-                f", Passive Perception {m['passive_perception']}"
-                if m.get("passive_perception")
-                else ""
-            )
-        ).strip(", ")[:120],
+        "senses": senses[:120],
         "languages": langs[:300],
     }
     return {

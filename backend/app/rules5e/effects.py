@@ -451,6 +451,10 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
             modifiers=[{"kind": "ac_bonus", "value": 5},
                        {"kind": "ward", "filter": {"rolls": ["damage"],
                                                    "spells": ["srd-2024_magic-missile"]}}]),
+    # Hide: Invisible until found (the GM removes it), or until the creature attacks or
+    # casts a spell.
+    _preset("hidden", "Hidden", "until found", None, modifiers=[_cond("invisible")],
+            broken_by=["attack", "cast"]),
     _preset("dodge", "Dodge", "until the start of your next turn", 1,
             modifiers=[_mode("disadvantage", ["attack"], against=True),
                        _mode("advantage", ["save"], ["dex"])]),

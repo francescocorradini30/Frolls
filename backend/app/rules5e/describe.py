@@ -849,6 +849,8 @@ def item(i: Item) -> Lines:
             add(L("On a hit with a 20, {damage} against {types}", damage=dmg, types=_list(part.vs)))
         elif part.on20:
             add(L("On a hit with a 20, {damage}", damage=dmg))
+        elif part.advantage:
+            add(L("On a hit with Advantage, {damage}", damage=dmg))
         elif part.vs:
             add(L("On a hit, {damage} against {types}", damage=dmg, types=_list(part.vs)))
         else:

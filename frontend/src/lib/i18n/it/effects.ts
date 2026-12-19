@@ -33,6 +33,7 @@ export const effects: typeof en = {
   'effectNote.help': "Vantaggio al prossimo attacco o alla prossima prova",
   'effectNote.frightened': "Spaventato; TS di Saggezza alla fine dei suoi turni",
   'effectNote.grappled': "Afferrato dalla fonte finché non si libera",
+  'effectPreset.hidden': 'Nascosto',
   'effectPreset.dodge': 'Schivata',
   'effectPreset.help': 'Aiuto',
   'effectPreset.frightened': 'Spaventato',

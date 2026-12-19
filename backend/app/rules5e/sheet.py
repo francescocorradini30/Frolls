@@ -17,7 +17,15 @@ from app.rules5e.data import (
     proficiency_for_cr,
     proficiency_for_level,
 )
-from app.rules5e.effects import Effect, EffectDef, LevelTable, instantiate, preset, values_of
+from app.rules5e.effects import (
+    Effect,
+    EffectDef,
+    LevelTable,
+    fill,
+    instantiate,
+    preset,
+    values_of,
+)
 from app.rules5e.modifiers import AttackTag, Filter
 from app.rules5e.zones import ZoneDef
 
@@ -74,6 +82,9 @@ class DamagePart(BaseModel):
     upcast: Formula = ""
     # Only when the d20 of the attack roll shows a 20 (a Sword of Sharpness's 14 Slashing).
     on20: bool = False
+    # Only when the attack roll had Advantage (a goblin warrior's "plus 2 (1d4) Slashing
+    # damage if the attack roll had Advantage").
+    advantage: bool = False
 
     def formula_at(self, spell_level: int, slot: int) -> str:
         """The formula of a spell's part cast with this slot."""
@@ -1063,12 +1074,17 @@ def save_dc(sheet: Sheet, attack: Attack) -> int:
 
 
 def damage_parts(
-    sheet: Sheet, attack: Attack, vs: str | None = None, natural: int | None = None
+    sheet: Sheet,
+    attack: Attack,
+    vs: str | None = None,
+    natural: int | None = None,
+    edge: str | None = None,
 ) -> list[tuple[str, str]]:
     """(formula, type) of every damage part; the modifier goes on the first one, a part
     without a type has the attack's. `vs`: the target's creature type (None = unknown: every
     part), for parts only against some types; `natural`: the d20 (None = not rolled), for
-    parts only on a 20."""
+    parts only on a 20; `edge`: the attack roll's mode (None = unknown: every part), for
+    parts only with Advantage."""
     first = damage_formula(sheet, attack)
     parts = [(first, attack.damage_type)] if first else []
     return parts + [
@@ -1077,6 +1093,7 @@ def damage_parts(
         if p.formula.strip()
         and (vs is None or not p.vs or any(v.lower() in vs.lower() for v in p.vs if v))
         and (natural is None or not p.on20 or natural == 20)
+        and (edge is None or not p.advantage or edge == "advantage")
     ]
 
 
@@ -1163,4 +1180,38 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
         },
         "hit_dice_total": sheet.level if sheet.kind == "pc" else 0,
         "forms": shapes,
+        # Feature formulas as they are now ("{dice}d8+@wis" -> "1d8+(3)"); "" = nothing yet.
+        "uses": {
+            f.id: tidy(use_formula(f.use.formula, sheet, f.use.vars))
+            for f in sheet.features
+            if f.use is not None and f.use.formula
+        },
     }
+
+
+def use_formula(
+    formula: str, sheet: Sheet, tables: dict[str, LevelTable] | None = None
+) -> str:
+    """Fill "@level", "@fighter" (class levels) and "@dex" (ability modifiers) in a Use
+    formula ("1d10+@fighter", "1d10+@dex+@monk"), and `{name}` from its variables (Divine
+    Spark: "{dice}d8+@wis"). Dice counted 0 times drop out; nothing left = ""."""
+    levels = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
+    if tables:
+        values = {k: t.value(class_levels(sheet)) for k, t in tables.items()}
+        formula = fill(formula, values)
+        formula = re.sub(r"(?<![\d)])0d\d+", "0", formula)
+
+    def value(m: re.Match[str]) -> str:
+        word = m.group(1)
+        if word in ABILITIES:
+            return f"({ability_mod(sheet, word)})"
+        return str(sheet.level if word == "level" else levels.get(word, 0))
+
+    out = re.sub(r"@([a-z]+)", value, formula)
+    return "" if re.fullmatch(r"[0+\s]*", out) else out
+
+
+def tidy(formula: str) -> str:
+    """A filled formula to read: "1d8+(3)" -> "1d8+3", "1d8+(-1)" -> "1d8-1"."""
+    out = re.sub(r"\+\((-?\d+)\)", lambda m: f"{int(m.group(1)):+d}", formula)
+    return re.sub(r"\((-?\d+)\)", r"", out)

@@ -389,6 +389,6 @@ def _roll_dict(formula: str) -> dict[str, Any]:
 
 
 def _use_formula(formula: str, sheet: Sheet, variables: dict[str, Any]) -> str:
-    from app.game.server.actions import _use_formula as fill
+    from app.rules5e.sheet import use_formula as fill
 
     return fill(formula, sheet, variables)

@@ -248,7 +248,7 @@ def attack(
     hit_once: list[str] = []
     hit_parts: list[tuple[str, str]] = []
     if roll_damage and outcome in ("hit", "critical hit", "rolled", "miss"):
-        parts = sheet5e.damage_parts(sheet, attack_, _type(target), natural or 0)
+        parts = sheet5e.damage_parts(sheet, attack_, _type(target), natural or 0, test.mode)
         # What the d20 turned out to be, for damage that needs Advantage or an ally next to
         # the target (Sneak Attack).
         rolled = replace(

@@ -31,6 +31,7 @@ export const effects = {
   'effectNote.help': 'Advantage on the next attack or check',
   'effectNote.frightened': 'Frightened; Wis save at the end of its turns',
   'effectNote.grappled': 'Grappled by the source until it escapes',
+  'effectPreset.hidden': 'Hidden',
   'effectPreset.dodge': 'Dodge',
   'effectPreset.help': 'Help',
   'effectPreset.frightened': 'Frightened',

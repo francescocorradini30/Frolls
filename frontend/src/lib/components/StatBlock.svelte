@@ -228,6 +228,11 @@
     display: inline;
     margin: 0;
   }
+  /* The statblock's notes keep their paragraphs (header, HP line, each action). */
+  .notes.md :global(p) {
+    display: block;
+    margin: 0 0 0.4em;
+  }
   .pips {
     display: inline-flex;
     gap: 3px;

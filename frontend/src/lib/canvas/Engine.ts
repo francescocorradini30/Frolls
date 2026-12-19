@@ -1355,14 +1355,16 @@ export class Engine {
     return creatureCover(actor, target, others, cell)
   }
 
-  /** Tokens in an area; an area that starts at the caster leaves the caster out. */
+  /** Creatures in an area (never the dead or a card on the table); an area that starts at
+   * the caster leaves the caster out. */
   private areaTargets(t: Targeting, actor: MapObject, shape: Shape): string[] {
     const cell = this.page?.grid_size ?? 70
     const shape0 = t.area?.shape
     const self = shape0 === 'emanation' || (!!t.area?.fromCaster && shape0 !== 'sphere' && shape0 !== 'cylinder')
     const out: string[] = []
     for (const o of this.store.objects.values()) {
-      if (o.kind === 'token' && !(self && o.id === actor.id) && covered(o, shape, cell)) out.push(o.id)
+      if (o.kind !== 'token' || o.props.card || (o.props.statuses ?? []).includes('dead')) continue
+      if (!(self && o.id === actor.id) && covered(o, shape, cell)) out.push(o.id)
     }
     return out
   }
@@ -1505,7 +1507,12 @@ export class Engine {
       return
     }
     if (e.key === 'Escape') {
-      s.cancelTarget()
+      // Esc leaves a target pick first (a sheet's roll); the selection goes with the next Esc.
+      if (s.targetPick || s.pickingSheetTarget) {
+        s.cancelTarget()
+        this.drawOverlay()
+        return
+      }
       this.polygon = null
       this.gesture = { kind: 'none' }
       s.setSelection([])
