@@ -59,6 +59,25 @@ or any storage box): a backup on the same disk does not survive losing the serve
 
 The PC must stay on during the games.
 
+## Option C: Render free plan (playtests)
+
+Free, no server to manage, a fixed `https://<name>.onrender.com` address, a new version on
+every push. `Dockerfile` builds the frontend and the backend into one container; `render.yaml`
+creates the web service and a PostgreSQL database (Frankfurt).
+
+1. Push the repository to GitHub.
+2. https://dashboard.render.com → **New → Blueprint** → pick the repository → **Apply**.
+3. Wait for the first build (a few minutes), then open the address Render shows and share it.
+
+The address is read from `RENDER_EXTERNAL_URL`; migrations run at every start. The blueprint
+turns on the **dev login on the public address** (`FROLLS_DEV_LOGIN_PUBLIC=true`): anyone with
+the link signs in with just a name and may join the open test table as GM. Testing only.
+
+Limits of the free plan: the service sleeps after 15 minutes without traffic (the first visit
+then waits about a minute), uploaded pictures are lost whenever it restarts or sleeps (the rest
+is in the database), the free database expires after 30 days (delete it and apply the
+blueprint again for a fresh one).
+
 ## Sign-in (OAuth)
 
 Players sign in with Discord or Google; a button appears only when its client id and secret

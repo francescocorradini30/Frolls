@@ -1,0 +1,29 @@
+# Playtest hosting on Render's free plan (docs/deploy.md, option C). The free web service
+# sleeps after 15 idle minutes and loses uploaded pictures when it restarts; the free database
+# expires after 30 days. Fine for testing, not for a real campaign.
+services:
+  - type: web
+    name: frolls
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: FROLLS_DATABASE_URL
+        fromDatabase:
+          name: frolls-db
+          property: connectionString
+      # Sign in with just a name, also on the public address (testing only).
+      - key: FROLLS_DEV_LOGIN
+        value: "true"
+      - key: FROLLS_DEV_LOGIN_PUBLIC
+        value: "true"
+      - key: FROLLS_COOKIE_SECURE
+        value: "true"
+
+databases:
+  - name: frolls-db
+    plan: free
+    region: frankfurt
+    databaseName: frolls
+    user: frolls

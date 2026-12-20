@@ -1,0 +1,16 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.egg-info
+**/.pytest_cache
+**/.ruff_cache
+frontend/dist
+frontend/.vite*
+backend/uploads
+backend/tests
+backend/.env*
+backend/scripts/.open5e-cache
+e2e
+backups
+.git
+.idea

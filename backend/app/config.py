@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -12,7 +13,9 @@ ENV_FILE = Path(os.environ.get("FROLLS_ENV_FILE") or BACKEND / ".env")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_prefix="FROLLS_")
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE, env_prefix="FROLLS_", populate_by_name=True
+    )
 
     app_name: str = "Frolls"
     debug: bool = False
@@ -29,11 +32,18 @@ class Settings(BaseSettings):
     upload_dir: str = ""
 
     # --- Accounts -----------------------------------------------------------
-    # Address of the app as the browser sees it: OAuth redirects come back here.
-    public_url: str = "http://localhost:5173"
+    # Address of the app as the browser sees it: OAuth redirects come back here. On Render the
+    # service's own address (RENDER_EXTERNAL_URL) is used when FROLLS_PUBLIC_URL is not set.
+    public_url: str = Field(
+        "http://localhost:5173",
+        validation_alias=AliasChoices("FROLLS_PUBLIC_URL", "RENDER_EXTERNAL_URL"),
+    )
     # Development only: sign in with just a name (each browser tab its own user), and the
     # old hello with a self-declared player. Never enable in production.
     dev_login: bool = False
+    # Playtest hosting only: let the dev login run on a public HTTPS address too. Anyone with
+    # the link can then sign in under any name; never set it where real data lives.
+    dev_login_public: bool = False
     session_days: int = 30
     # Send the session cookie only over HTTPS (production).
     cookie_secure: bool = False
@@ -43,12 +53,21 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg(cls, url: str) -> str:
+        """Hosts hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the asyncpg driver."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+asyncpg://" + url.removeprefix(prefix)
+        return url
+
     def unsafe(self) -> list[str]:
         """Settings that must never reach a public (HTTPS) address; the app refuses to start."""
         if not self.public_url.startswith("https://"):
             return []
         problems = []
-        if self.dev_login:
+        if self.dev_login and not self.dev_login_public:
             problems.append("FROLLS_DEV_LOGIN is on: anyone could sign in with just a name")
         if not self.cookie_secure:
             problems.append("FROLLS_COOKIE_SECURE is off: the session cookie could leak over HTTP")
