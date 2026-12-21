@@ -278,6 +278,7 @@
   {#if card.rows.length > 3 && !showAll}
     <button class="more" onclick={() => (showAll = true)}>{t('card.more', { n: card.rows.length - 3 })} ▸</button>
   {/if}
+  {#if card.note}<p class="note" data-testid="attack-note">{card.note}</p>{/if}
   {#if card.notes?.length}<div class="sub">{card.notes.join(' · ')}</div>{/if}
   {#if card.warnings?.length}<div class="warn">{card.warnings.join(' · ')}</div>{/if}
   {#if card.by_hand}<div class="hand" data-testid="by-hand">✋ {t('card.byHand', { text: card.by_hand })}</div>{/if}
@@ -565,6 +566,13 @@
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
+  }
+  .note {
+    margin: 4px 0 0;
+    padding: 3px 8px;
+    border-left: 2px solid var(--accent);
+    font-size: 0.8rem;
+    white-space: pre-wrap;
   }
   .text {
     margin: 4px 0 0;

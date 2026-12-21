@@ -16,7 +16,7 @@ export let BASE = `http://localhost:${WEB_PORT}/game/1`
 export const OUT = fileURLToPath(new URL('./out', import.meta.url))
 const BACKEND = fileURLToPath(new URL('../backend', import.meta.url))
 const FRONTEND = fileURLToPath(new URL('../frontend', import.meta.url))
-const PYTHON = `${BACKEND}/.venv/Scripts/python.exe`
+const PYTHON = process.platform === 'win32' ? `${BACKEND}/.venv/Scripts/python.exe` : `${BACKEND}/.venv/bin/python`
 mkdirSync(OUT, { recursive: true })
 
 export const errors = []

@@ -171,6 +171,7 @@
 </MiniWindow>
 {:else}
 <Dialog title={t('cs.title')} width={tab === 'sheet' && character.sheet ? 980 : 560} {onClose} onkey={onKey}
+  floating storeKey="frolls.sheetWindow"
   onBlankDblClick={() => (minimized = true)}>
   {#snippet header()}
     <div class="identity">

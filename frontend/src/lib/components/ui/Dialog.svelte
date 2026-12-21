@@ -18,6 +18,8 @@
     children,
     actions,
     header,
+    floating = false,
+    storeKey,
   }: {
     title: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
@@ -33,16 +35,89 @@
     children: Snippet
     actions?: Snippet
     header?: Snippet
+    /** A window that stays over the map without blocking it: dragged by its title bar,
+     * resized from its corner; with `storeKey`, place and size are remembered. */
+    floating?: boolean
+    storeKey?: string
   } = $props()
+
+  type Place = { x: number; y: number; w: number; h: number }
+  // svelte-ignore state_referenced_locally
+  let place = $state<Place | null>(floating ? readPlace() : null)
+  function readPlace(): Place | null {
+    if (!storeKey) return null
+    try {
+      const p = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Place | null
+      return p && [p.x, p.y, p.w, p.h].every(Number.isFinite) ? fit(p) : null
+    } catch {
+      return null
+    }
+  }
+  /** Kept inside the window: at least the title bar stays reachable. */
+  function fit(p: Place): Place {
+    const w = Math.max(360, Math.min(p.w, window.innerWidth))
+    const h = Math.max(240, Math.min(p.h, window.innerHeight))
+    return { w, h, x: Math.max(0, Math.min(p.x, window.innerWidth - 120)), y: Math.max(0, Math.min(p.y, window.innerHeight - 48)) }
+  }
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+  function savePlace() {
+    if (!storeKey || !place) return
+    clearTimeout(saveTimer)
+    const p = place
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(storeKey, JSON.stringify(p))
+      } catch {
+        /* private window: not remembered */
+      }
+    }, 200)
+  }
+
+  let drag: { dx: number; dy: number } | null = null
+  function onHeaderDown(e: PointerEvent) {
+    if (!floating || !place || e.button !== 0) return
+    if ((e.target as HTMLElement).closest('input, textarea, select, button, a, label')) return
+    drag = { dx: e.clientX - place.x, dy: e.clientY - place.y }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    e.preventDefault()
+  }
+  function onHeaderMove(e: PointerEvent) {
+    if (!drag || !place) return
+    place = fit({ ...place, x: e.clientX - drag.dx, y: e.clientY - drag.dy })
+  }
+  function onHeaderUp() {
+    if (!drag) return
+    drag = null
+    savePlace()
+  }
 
   const id = ui.openDialog()
   let box: HTMLDivElement | undefined = $state()
   const opener = document.activeElement as HTMLElement | null
 
   onMount(() => {
+    let watcher: ResizeObserver | undefined
+    if (floating && box) {
+      if (!place) {
+        const r = box.getBoundingClientRect()
+        place = fit({ x: r.left, y: r.top, w: r.width, h: Math.min(r.height, window.innerHeight * 0.9) })
+      }
+      // The corner handle resizes the box: keep the size in step (and remembered).
+      watcher = new ResizeObserver(() => {
+        if (!box || !place || drag) return
+        const w = Math.round(box.offsetWidth)
+        const h = Math.round(box.offsetHeight)
+        if (Math.abs(w - place.w) > 1 || Math.abs(h - place.h) > 1) {
+          place = { ...place, w, h }
+          savePlace()
+        }
+      })
+      watcher.observe(box)
+    }
     const first = box?.querySelector<HTMLElement>('[autofocus], input, textarea, select') ?? focusables()[0] ?? box
     first?.focus()
     return () => {
+      watcher?.disconnect()
       ui.closeDialog(id)
       if (opener && document.contains(opener)) opener.focus()
     }
@@ -104,13 +179,17 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" style:z-index="calc(var(--z-dialog) + {ui.depth(id) * 10})"
-  onclick={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose()}>
-  <div bind:this={box} class="dialog panel {size}" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={onKey}
+<div class="backdrop" class:floating role="presentation" style:z-index="calc(var(--z-dialog) + {ui.depth(id) * 10})"
+  onclick={(e) => !floating && closeOnBackdrop && e.target === e.currentTarget && onClose()}>
+  <div bind:this={box} class="dialog panel {size}" class:floating role="dialog" aria-modal={floating ? 'false' : 'true'} aria-label={title} tabindex="-1" onkeydown={onKey}
     onmousedown={onMouseDown} ondblclick={onDblClick}
-    style:width={width ? `${width}px` : undefined}>
+    style:width={place ? `${place.w}px` : width ? `${width}px` : undefined}
+    style:height={place ? `${place.h}px` : undefined}
+    style:left={place ? `${place.x}px` : undefined}
+    style:top={place ? `${place.y}px` : undefined}>
     {#if !hideTitle || header}
-      <header>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <header class:grab={floating} onpointerdown={onHeaderDown} onpointermove={onHeaderMove} onpointerup={onHeaderUp} onpointercancel={onHeaderUp}>
         {#if header}{@render header()}{:else}<h3>{title}</h3>{/if}
         <button class="close" aria-label={t('common.close')} onclick={onClose}>✕</button>
       </header>
@@ -137,6 +216,32 @@
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     outline: none;
+  }
+  .backdrop.floating {
+    background: none;
+    pointer-events: none;
+  }
+  .dialog.floating {
+    pointer-events: auto;
+    position: fixed;
+    max-width: none;
+    max-height: none;
+    min-width: 360px;
+    min-height: 240px;
+    resize: both;
+    overflow: hidden;
+  }
+  .dialog.floating .body {
+    flex: 1;
+    min-height: 0;
+  }
+  header.grab {
+    cursor: grab;
+    padding-bottom: 6px;
+    touch-action: none;
+  }
+  header.grab:active {
+    cursor: grabbing;
   }
   .sm {
     width: 380px;

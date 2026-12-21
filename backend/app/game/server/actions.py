@@ -467,8 +467,7 @@ class ActionsMixin(ServerBase):
         card["reasons"], card["warnings"] = reasons, warnings + more
         card["notes"] = self.capture.fold
         self.capture.fold = None
-        if attack.notes:
-            card["text"] = attack.notes
+        _attack_text(card, sheet, attack)
         await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _act_attack_spell(
@@ -1264,8 +1263,7 @@ class ActionsMixin(ServerBase):
         card["warnings"] = warnings
         await self._save_rows(card, inline, save, sheet5e.damage_parts(sheet, attack), targets)
         self._flash(actor, msg, attack.area)
-        if attack.notes:
-            card["text"] = attack.notes
+        _attack_text(card, sheet, attack)
         await self._post_card(player, name, card, inline, msg.hidden)
 
     async def _save_rows(
@@ -4187,6 +4185,13 @@ def _note_ended(row: dict[str, Any], names: list[str]) -> None:
 def _base(name: str) -> str:
     """An effect's name without what was chosen for it ("Hex (WIS)" -> "Hex")."""
     return name.split(" (")[0]
+
+
+def _attack_text(card: dict[str, Any], sheet: Sheet, attack: Attack) -> None:
+    """The attack's notes on its card: a stat block's text (a compendium monster) stays in
+    the details; the notes someone wrote (a homebrew attack) show under the damage."""
+    if attack.notes:
+        card["text" if sheet.source else "note"] = attack.notes
 
 
 def _simple_row(server: Any, target: MapObject, outcome: str, **extra: Any) -> dict[str, Any]:

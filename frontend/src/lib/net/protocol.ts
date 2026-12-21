@@ -291,6 +291,8 @@ export interface CombatCard {
   by_hand?: string
   notes?: string[]
   text?: string
+  /** The notes written on a homebrew attack: shown under the damage. */
+  note?: string
   duration?: string
   /** Save actions: what every target rolls against, and the damage rolled once. */
   save?: { ability: AbilityKey; dc: number; half: boolean; effects?: Effect[]; name: string; damage?: CardDamage[] }

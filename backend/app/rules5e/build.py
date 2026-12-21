@@ -44,6 +44,9 @@ from app.rules5e.sheet import (
 PREFIX = "srd-2024_"
 STANDARD_ARRAY = [15, 14, 13, 12, 10, 8]
 POINT_COST = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9}
+# Above 15 only when the GM allows it (options `point_buy_max`, `point_buy_points`):
+# not SRD, the cost keeps growing (+2, +2, +3).
+POINT_COST_HIGH = {**POINT_COST, 16: 11, 17: 13, 18: 16}
 # Class features that only announce a choice (handled by `pending`), not shown as cards.
 META_FEATURES = ("Ability Score Improvement", "Epic Boon", "Subclass")
 FIGHTING_STYLE_AT = {"fighter": 1, "paladin": 2, "ranger": 2}
@@ -425,7 +428,8 @@ def pending(build: Build) -> list[dict[str, Any]]:
     return out
 
 
-def validate(build: Build) -> list[dict[str, str]]:
+def validate(build: Build, buy: tuple[int, int] = (15, 27)) -> list[dict[str, str]]:
+    """`buy` = the point buy's highest score and budget (the game's options)."""
     """Errors in the choices: unknown keys, too many picks, wrong ability increases."""
     errors: list[dict[str, str]] = []
     for cl in build.classes:
@@ -451,8 +455,11 @@ def validate(build: Build) -> list[dict[str, str]]:
             )  # fmt: skip
     if build.base_scores is not None and build.method == "buy":
         scores = list(build.base_scores.model_dump().values())
-        if any(v not in POINT_COST for v in scores) or sum(POINT_COST[v] for v in scores) > 27:
-            errors.append({"choice_id": "abilities", "message": "point buy: 27 points, 8 to 15"})
+        top, budget = buy
+        if any(not 8 <= v <= top for v in scores) or sum(POINT_COST_HIGH[v] for v in scores) > budget:
+            errors.append(
+                {"choice_id": "abilities", "message": f"point buy: {budget} points, 8 to {top}"}
+            )
     if build.base_scores is not None and build.method == "array":
         if sorted(build.base_scores.model_dump().values(), reverse=True) != STANDARD_ARRAY:
             errors.append({"choice_id": "abilities", "message": "use each standard value once"})

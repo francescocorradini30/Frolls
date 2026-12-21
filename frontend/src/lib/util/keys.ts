@@ -13,9 +13,11 @@ export function isActivation(e: KeyboardEvent): boolean {
   return (e.key === 'Enter' || e.key === ' ') && !!t?.closest('button, a[href], [role="button"]')
 }
 
-/** A dialog is open: map and global shortcuts stay quiet. */
+/** A modal dialog is open, or the focus is in a floating window (the character sheet):
+ * map and global shortcuts stay quiet. */
 export function dialogOpen(): boolean {
-  return !!document.querySelector('[role="dialog"]')
+  if (document.querySelector('[role="dialog"]:not([aria-modal="false"])')) return true
+  return !!document.activeElement?.closest('[role="dialog"]')
 }
 
 /** For global shortcuts: the key belongs to a field or to an open dialog. */

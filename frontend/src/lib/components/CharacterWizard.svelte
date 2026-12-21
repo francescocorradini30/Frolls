@@ -14,7 +14,8 @@
   const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha']
   const NAMES = $derived(Object.fromEntries(ABILITIES.map((a) => [a, abilityName(a)])) as Record<AbilityKey, string>)
   const ARRAY = [15, 14, 13, 12, 10, 8]
-  const COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
+  // 16–18 only when the GM raises the point buy's top score (mirror of build.POINT_COST_HIGH).
+  const COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9, 16: 11, 17: 13, 18: 16 }
   const STEPS = $derived([t('wiz.stepClass'), t('wiz.stepOrigin'), t('wiz.stepAbilities'), t('wiz.stepChoices'), t('wiz.stepEquipment')])
   const SIMPLE = ['srd-2024_fighter', 'srd-2024_barbarian', 'srd-2024_rogue']
   const DRAFT_KEY = 'frolls.wizardDraft'
@@ -64,6 +65,9 @@
     if (store.isGm || allowed === 'any') m.push('manual')
     return m
   })
+  const buyMax = $derived(Number(store.option('point_buy_max')) || 15)
+  const budget = $derived(Number(store.option('point_buy_points')) || 27)
+  const buyValues = $derived(Array.from({ length: buyMax - 7 }, (_, i) => 8 + i))
   const points = $derived(draft.base_scores ? ABILITIES.reduce((n, a) => n + (COST[draft.base_scores![a]] ?? 99), 0) : 0)
   /** Bonus and override scores: the GM's, or everyone's when typed scores are allowed. */
   const canCustomize = $derived(store.isGm || store.option<string>('ability_scores') === 'any')
@@ -184,7 +188,7 @@
   }
 
   /** Point buy: a score is offered when the points left pay for it. */
-  const affordable = (a: AbilityKey, v: number) => points - (COST[draft.base_scores?.[a] ?? 8] ?? 0) + COST[v] <= 27
+  const affordable = (a: AbilityKey, v: number) => points - (COST[draft.base_scores?.[a] ?? 8] ?? 0) + COST[v] <= budget
   /** Array / roll: the other ability that holds a value now ('' = free). */
   function holder(a: AbilityKey, v: number): string {
     const other = ABILITIES.find((x) => x !== a && draft.base_scores?.[x] === v)
@@ -365,14 +369,14 @@
               {m === 'array' ? t('wiz.array') : m === 'buy' ? t('wiz.buy') : m === 'roll' ? t('wiz.roll') : t('wiz.manual')}</button>
           {/each}
         </div>
-        <p class="muted hint">{draft.method === 'array' ? t('wiz.arrayHelp') : draft.method === 'buy' ? t('wiz.buyHelp') : draft.method === 'roll' ? t('wiz.rollHelp') : t('wiz.manualHelp')}</p>
+        <p class="muted hint">{draft.method === 'array' ? t('wiz.arrayHelp') : draft.method === 'buy' ? t('wiz.buyHelp', { points: budget, max: buyMax }) : draft.method === 'roll' ? t('wiz.rollHelp') : t('wiz.manualHelp')}</p>
         <div class="row">
           {#if draft.method === 'roll'}
             <button class="btn small" onclick={() => store.send({ type: 'char.roll_abilities' })}>🎲 {t('wiz.rollChat')}</button>
             {#if store.rolledScores}<span>{t('wiz.rolled')} <b>{store.rolledScores.join(', ')}</b></span>{/if}
           {/if}
           {#if draft.method === 'buy'}
-            <span class="budget" class:over={points > 27} data-testid="points-left">{t('wiz.pointsLeft')} <b>{27 - points}</b> / 27</span>
+            <span class="budget" class:over={points > budget} data-testid="points-left">{t('wiz.pointsLeft')} <b>{budget - points}</b> / {budget}</span>
           {/if}
           {#if draft.method === 'array' || draft.method === 'roll'}
             <button class="btn small" onclick={autoAssign}>{t('wiz.auto')}</button>
@@ -392,7 +396,7 @@
               {:else if draft.method === 'buy'}
                 <select value={base ?? 8} aria-label={t('s5.score', { ability: NAMES[a] })}
                   onchange={(e) => draft.base_scores && (draft.base_scores[a] = Number(e.currentTarget.value))}>
-                  {#each [8, 9, 10, 11, 12, 13, 14, 15] as v (v)}
+                  {#each buyValues as v (v)}
                     <option value={v} disabled={!affordable(a, v)}>{t('wiz.costPts', { n: v, cost: COST[v] })}</option>
                   {/each}
                 </select>
@@ -407,44 +411,36 @@
         </div>
 
         <h4>{t('wiz.summary')}</h4>
-        <div class="sumwrap">
-          <table class="sum" data-testid="ability-summary">
-            <thead>
-              <tr>
-                <th></th><th>{t('wiz.colTotal')}</th><th>{t('wiz.colMod')}</th><th>{t('wiz.colBase')}</th>
-                <th>{t('wiz.colBackground')}</th><th>{t('wiz.colAsi')}</th><th>{t('wiz.colFeats')}</th><th>{t('wiz.colItems')}</th>
-                <th title={t('wiz.otherHelp')}>{t('wiz.colOther')}</th><th title={t('wiz.overrideHelp')}>{t('wiz.colOverride')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each ABILITIES as a (a)}
-                {@const part = parts?.[a]}
-                <tr>
-                  <th>{NAMES[a]}</th>
-                  <td class="strong">{part?.total ?? '—'}</td>
-                  <td>{part ? signed(modOf(part.total)) : '—'}</td>
-                  <td>{part?.base ?? '—'}</td>
-                  <td>{part?.background ? `+${part.background}` : ''}</td>
-                  <td>{part?.asi ? `+${part.asi}` : ''}</td>
-                  <td>{part?.feats ? `+${part.feats}` : ''}</td>
-                  <td>{part?.set ? `= ${part.set}` : part?.items ? `+${part.items}` : ''}</td>
-                  <td>
-                    {#if canCustomize}
-                      <input class="tiny" type="number" min="-10" max="10" value={draft.ability_bonus[a] ?? ''} placeholder="0"
-                        aria-label={t('wiz.otherOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_bonus', a, e.currentTarget.value)} />
-                    {:else}{part?.misc ? signed(part.misc) : ''}{/if}
-                  </td>
-                  <td>
-                    {#if canCustomize}
-                      <input class="tiny" type="number" min="1" max="30" value={draft.ability_override[a] ?? ''} placeholder="—"
-                        aria-label={t('wiz.overrideOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_override', a, e.currentTarget.value)} />
-                    {:else}{part?.override ?? ''}{/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+        <ul class="sum" data-testid="ability-summary">
+          {#each ABILITIES as a (a)}
+            {@const part = parts?.[a]}
+            <li>
+              <span class="sum-name">{NAMES[a]}</span>
+              <b class="sum-total">{part?.total ?? '—'}</b>
+              <span class="sum-mod">{part ? signed(modOf(part.total)) : ''}</span>
+              <span class="sum-eq">
+                {#if part?.override}
+                  <span class="chip set">{t('wiz.partOverride', { n: part.override })}</span>
+                {:else if part}
+                  <span class="chip">{t('wiz.partBase', { n: part.base })}</span>
+                  {#if part.background}<span class="chip">{t('wiz.partBackground', { n: part.background })}</span>{/if}
+                  {#if part.asi}<span class="chip">{t('wiz.partAsi', { n: part.asi })}</span>{/if}
+                  {#if part.feats}<span class="chip">{t('wiz.partFeats', { n: part.feats })}</span>{/if}
+                  {#if part.set}<span class="chip set">{t('wiz.partItemSet', { n: part.set })}</span>{:else if part.items}<span class="chip">{t('wiz.partItems', { n: part.items })}</span>{/if}
+                  {#if part.misc}<span class="chip">{t('wiz.partOther', { n: signed(part.misc) })}</span>{/if}
+                {/if}
+              </span>
+              {#if canCustomize}
+                <label class="sum-edit" title={t('wiz.otherHelp')}>{t('wiz.colOther')}
+                  <input class="tiny" type="number" min="-10" max="10" value={draft.ability_bonus[a] ?? ''} placeholder="0"
+                    aria-label={t('wiz.otherOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_bonus', a, e.currentTarget.value)} /></label>
+                <label class="sum-edit" title={t('wiz.overrideHelp')}>{t('wiz.colOverride')}
+                  <input class="tiny" type="number" min="1" max="30" value={draft.ability_override[a] ?? ''} placeholder="—"
+                    aria-label={t('wiz.overrideOne', { ability: NAMES[a] })} onchange={(e) => setCustom('ability_override', a, e.currentTarget.value)} /></label>
+              {/if}
+            </li>
+          {/each}
+        </ul>
         <p class="muted hint">{t('wiz.capHint')}</p>
         {#if !draft.background}
           <p class="muted hint">{t('wiz.bgHint')} <button class="link" onclick={() => (step = 1)}>{t('wiz.stepOrigin')}</button></p>
@@ -678,33 +674,58 @@
     font-size: 0.8rem;
     color: var(--accent-3);
   }
-  .sumwrap {
-    overflow-x: auto;
-  }
   .sum {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
-  .sum th,
-  .sum td {
-    padding: 3px 6px;
-    text-align: center;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
+  .sum li {
+    display: grid;
+    grid-template-columns: 110px 34px 34px 1fr auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
   }
-  .sum tbody th {
-    text-align: left;
+  .sum-name {
     font-weight: 600;
   }
-  .sum thead th {
-    font-weight: 400;
-    color: var(--text-muted);
-    font-size: 0.72rem;
+  .sum-total {
+    font-size: 1.05rem;
+    text-align: center;
   }
-  .sum .strong {
-    font-weight: 700;
-    font-size: 0.95rem;
+  .sum-mod {
+    color: var(--text-muted);
+    text-align: center;
+  }
+  .sum-eq {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sum .chip {
+    font-size: 0.75rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .sum .chip.set {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .sum-edit {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
   }
   .tiny {
     width: 52px;

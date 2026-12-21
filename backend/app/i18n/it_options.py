@@ -104,6 +104,11 @@ IT_OPTIONS: dict[str, str] = {
     "Standard array or point buy": "Serie standard o acquisto a punti",
     "Also 4d6 (rolled in chat)": "Anche 4d6 (tirati in chat)",
     "Also typed by hand": "Anche scritti a mano",
+    # point_buy_max, point_buy_points
+    "Point buy: highest score": "Acquisto a punti: punteggio massimo",
+    "15 is the rule; above it a score costs more (16 = 11, 17 = 13, 18 = 16 points).": "La regola è 15; oltre, un punteggio costa di più (16 = 11, 17 = 13, 18 = 16 punti).",
+    "Point buy: points to spend": "Acquisto a punti: punti da spendere",
+    "27 is the rule.": "La regola è 27.",
     # start_level
     "Starting level for new characters": "Livello iniziale dei nuovi personaggi",
     "The level the creation wizard starts from.": "Il livello da cui parte la creazione guidata.",

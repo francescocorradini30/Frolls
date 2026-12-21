@@ -34,6 +34,13 @@ class CharactersMixin(ServerBase):
     # Last 4d6 rolls of each player in the wizard, to check a "roll" build against.
     rolled_scores: dict[str, list[int]]
 
+    def _buy_rule(self) -> tuple[int, int]:
+        """The point buy of this game: highest score and budget."""
+        return (
+            int(self.option_or("point_buy_max", 15)),
+            int(self.option_or("point_buy_points", 27)),
+        )
+
     def _may_build(self, player: Player, character: Character | None) -> None:
         if player.is_gm:
             return
@@ -71,7 +78,7 @@ class CharactersMixin(ServerBase):
                 raise GameError("not an option here")
 
     def _built_sheet(self, base: Sheet, build: Build, size: str | None) -> tuple[Sheet, list]:
-        errors = build5e.validate(build)
+        errors = build5e.validate(build, self._buy_rule())
         sheet = build5e.apply_build(base, build)
         if size and size in compendium_sizes(build):
             sheet.size = size  # type: ignore[assignment]
@@ -137,7 +144,7 @@ class CharactersMixin(ServerBase):
         character = self._get_character(msg.character_id) if msg.character_id else None
         self._may_build(player, character)
         build = self._build_of(player, msg.build)
-        if errors := build5e.validate(build):
+        if errors := build5e.validate(build, self._buy_rule()):
             raise GameError(errors[0]["message"])
         if character is not None:
             base = Sheet.model_validate(character.sheet) if character.sheet else Sheet()
@@ -274,7 +281,7 @@ class CharactersMixin(ServerBase):
             hp_roll = int(result["total"])
         self._no_hidden(player, [k for ks in msg.choices.values() for k in ks])
         out = build5e.level_up(sheet, msg.class_key, hp_roll, msg.choices)
-        if errors := build5e.validate(out.build):
+        if errors := build5e.validate(out.build, self._buy_rule()):
             raise GameError(errors[0]["message"])
         gained = out.hp.max - sheet.hp.max
         if advancement == "milestone" and sheet.levels_granted:
