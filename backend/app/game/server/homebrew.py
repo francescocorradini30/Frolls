@@ -287,7 +287,12 @@ class HomebrewMixin(ServerBase):
                 c.send({"type": "conditions", "conditions": cond5e.dump()})
 
     async def on_homebrew_save(self, conn: Connection, msg: p.HomebrewSave) -> None:
-        player = self._require_gm(conn)
+        player = conn.player
+        assert player is not None
+        if not player.is_gm:
+            self._may_write_origin(player, msg)
+            # What a player writes is for the table: everyone may build with it.
+            msg.visible = True
         if msg.kind == "condition" and not msg.key:
             raise GameError("only the SRD conditions can be edited")
         existing = self.homebrew.get(msg.key or "")
@@ -339,6 +344,16 @@ class HomebrewMixin(ServerBase):
         if msg.update_sheets:
             await self._refresh_sheets(h.kind, h.key)
         conn.send({"type": "homebrew.saved", "rid": msg.rid, "key": h.key})
+
+    def _may_write_origin(self, player: Player, msg: p.HomebrewSave) -> None:
+        """A player writes new species, backgrounds, subclasses and feats (option
+        `player_homebrew`), and edits only their own."""
+        if not self.option_or("player_homebrew", True) or msg.kind not in origins5e.KINDS:
+            raise GameError("only the GM can do that")
+        if msg.key:
+            own = self.homebrew.get(msg.key)
+            if own is None or own.created_by != player.id or not is_new(msg.key):
+                raise GameError("you can only edit what you wrote")
 
     async def on_homebrew_remove(self, conn: Connection, msg: p.HomebrewRemove) -> None:
         self._require_gm(conn)
@@ -438,7 +453,9 @@ class HomebrewMixin(ServerBase):
         news = [
             {"key": h.key, "name": h.name, "sub": sub_of(h), "homebrew": True}
             for h in self.homebrew.values()
-            if h.kind == msg.kind and is_new(h.key)
+            # A homebrew feat is a feature too (the GM gives it from a sheet).
+            if (h.kind == msg.kind or (msg.kind == "feature" and h.kind == "feat"))
+            and is_new(h.key)
         ]
         found = [r for r in news + out if not q or q in r["name"].lower() or q in r["sub"].lower()]
         conn.send(

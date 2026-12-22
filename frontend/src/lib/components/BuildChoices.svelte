@@ -3,6 +3,7 @@
   import type { AbilityKey, BuildChoice } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
+  import OriginForm from './OriginForm.svelte'
 
   /** The build's choices (wizard step 4 and Level up): chips, ability increases or a feat,
    *  and the details of the option picked last. */
@@ -65,6 +66,18 @@
     onpick(c, [key])
   }
 
+  /** Players may write their own subclasses and feats (option player_homebrew). */
+  const canWrite = $derived(store.isGm || store.option<boolean>('player_homebrew') !== false)
+  let writing = $state<{ kind: 'subclass' | 'feat'; choice: BuildChoice } | null>(null)
+  /** "srd-2024_wizard:subclass" -> "wizard". */
+  const classOf = (c: BuildChoice) => c.id.split(':')[0].replace(/^srd-2024_/, '')
+
+  function written(key: string) {
+    if (!writing) return
+    if (writing.kind === 'subclass') onpick(writing.choice, [key])
+    else setFeat(writing.choice, key)
+  }
+
   const catalogSubclass = (key: string) =>
     store.catalog?.classes.flatMap((cl) => cl.subclasses).find((s) => s.key === key)
 </script>
@@ -104,6 +117,7 @@
         <select value={picked[0]} aria-label={t('wiz.feat')} onchange={(e) => setFeat(c, e.currentTarget.value)}>
           {#each c.options as o (o.key)}<option value={o.key}>{o.name}{o.hint ? ` (${o.hint})` : ''}</option>{/each}
         </select>
+        {#if canWrite}<button class="link" onclick={() => (writing = { kind: 'feat', choice: c })}>{t('origin.writeFeat')}</button>{/if}
       {/if}
     {:else}
       <div class="chips">
@@ -111,6 +125,9 @@
           <button class="chip" class:on={picked.includes(o.key)} class:shown={shown === o.key} title={hintOf(c, o.hint)}
             onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key as AbilityKey) : o.name}{#if isMastery(c) && o.hint}<small class="muted"> · {masteryName(o.hint)}</small>{/if}</button>
         {/each}
+        {#if canWrite && c.id.endsWith(':subclass')}
+          <button class="chip write" data-testid="write-subclass" onclick={() => (writing = { kind: 'subclass', choice: c })}>{t('origin.writeSubclass')}</button>
+        {/if}
       </div>
     {/if}
     {#if option && !ABILITIES.includes(option.key as AbilityKey) && (c.kind !== 'asi_or_feat' || isFeat(picked))}
@@ -130,7 +147,14 @@
   <p class="muted">{t('wiz.nothing')}</p>
 {/each}
 
+{#if writing}
+  <OriginForm kind={writing.kind} className={classOf(writing.choice)} onSaved={written} onClose={() => (writing = null)} />
+{/if}
+
 <style>
+  .chip.write {
+    border-style: dashed;
+  }
   .warn {
     color: var(--danger);
   }

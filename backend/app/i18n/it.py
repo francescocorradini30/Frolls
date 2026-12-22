@@ -71,6 +71,8 @@ IT: dict[str, str] = {
     "you can only undo your own last actions": "puoi annullare solo le tue ultime azioni",
     # Characters
     "only the GM builds characters in this game": "in questa partita i personaggi li crea solo il GM",
+    "you can only edit what you wrote": "puoi modificare solo quello che hai scritto tu",
+    "only the GM makes monsters": "i mostri li crea solo il GM",
     "you can only rebuild your own character": "puoi ricostruire solo il tuo personaggio",
     "this game uses the standard array or point buy": "questa partita usa la serie standard o l'acquisto a punti",
     "id {new_id} already in use": "l'id {new_id} è già in uso",

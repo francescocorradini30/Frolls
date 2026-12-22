@@ -98,6 +98,9 @@ IT_OPTIONS: dict[str, str] = {
     # player_creation
     "Players create and level up their own characters": "I giocatori creano i propri personaggi e li fanno salire di livello",
     "Off: only the GM builds characters and grants levels.": "Spento: solo il GM crea i personaggi e concede i livelli.",
+    # player_homebrew
+    "Players write their own species, backgrounds, subclasses and feats": "I giocatori scrivono le proprie specie, background, sottoclassi e talenti",
+    "In the creation wizard and the level up; the GM finds them in Homebrew and can edit them.": "Nella creazione guidata e nel level up; il GM li trova in Homebrew e può modificarli.",
     # ability_scores
     "Ability score methods": "Metodi per le caratteristiche",
     "Standard array and point buy are always allowed.": "Serie standard e acquisto a punti sono sempre ammessi.",

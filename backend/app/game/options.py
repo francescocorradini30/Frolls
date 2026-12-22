@@ -284,6 +284,13 @@ CATALOG: tuple[Option, ...] = (
         True,
     ),
     Option(
+        "player_homebrew",
+        "Characters",
+        "Players write their own species, backgrounds, subclasses and feats",
+        "In the creation wizard and the level up; the GM finds them in Homebrew and can edit them.",
+        True,
+    ),
+    Option(
         "ability_scores",
         "Characters",
         "Ability score methods",

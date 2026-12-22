@@ -5,6 +5,7 @@
   import { store } from '../state/game.svelte'
   import { feetLabel } from '../canvas/rules'
   import { minimd } from '../util/minimd'
+  import OriginForm from './OriginForm.svelte'
   import BuildChoices from './BuildChoices.svelte'
   import Dialog from './ui/Dialog.svelte'
 
@@ -57,6 +58,9 @@
   const cls = $derived(cat?.classes.find((c) => c.key === draft.classes[0]?.key))
   const background = $derived(cat?.backgrounds.find((b) => b.key === draft.background))
   const species = $derived(cat?.species.find((s) => s.key === draft.species))
+  /** Players may write their own species and backgrounds (option player_homebrew). */
+  const canWrite = $derived(store.isGm || store.option<boolean>('player_homebrew') !== false)
+  let writing = $state<'species' | 'background' | null>(null)
   const rec = $derived(cls ? cat?.recommended[cls.key.replace('srd-2024_', '')] : undefined)
   const methods = $derived.by(() => {
     const allowed = store.option<string>('ability_scores')
@@ -296,6 +300,9 @@
               <small class="muted">{s.traits.map((tr) => tr.name).join(', ')}</small>
             </button>
           {/each}
+          {#if canWrite}
+            <button class="card write" data-testid="write-species" onclick={() => (writing = 'species')}><b>{t('origin.writeSpecies')}</b></button>
+          {/if}
         </div>
         {#if species?.lineages.length}
           <label class="row">{t('wiz.lineage')}
@@ -337,6 +344,9 @@
               <small class="muted">{featName(b.feat)}{b.feat_option ? ` (${b.feat_option})` : ''} · {b.skills.map(skillLabel).join(', ')}</small>
             </button>
           {/each}
+          {#if canWrite}
+            <button class="card write" data-testid="write-background" onclick={() => (writing = 'background')}><b>{t('origin.writeBackground')}</b></button>
+          {/if}
         </div>
         {#if background}
           {#if background.homebrew && store.ruleTexts[background.key]}
@@ -514,6 +524,11 @@
   </div>
 </Dialog>
 
+{#if writing}
+  <OriginForm kind={writing} onClose={() => (writing = null)}
+    onSaved={(key) => { if (writing === 'species') { draft.species = key; draft.lineage = ''; draft.size = null } else { draft.background = key; draft.bg_increase = {} } }} />
+{/if}
+
 <style>
   .badge.warn,
   .warn {
@@ -601,6 +616,11 @@
     text-align: left;
     cursor: pointer;
     font: inherit;
+  }
+  .card.write {
+    justify-content: center;
+    border-style: dashed;
+    color: var(--text-muted);
   }
   .card.on {
     border-color: var(--accent);
