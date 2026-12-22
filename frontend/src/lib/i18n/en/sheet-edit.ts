@@ -25,7 +25,7 @@ export const sheet_edit = {
   's5.hitDice': 'Hit dice',
   's5.successes': 'Successes',
   's5.failures': 'Failures',
-  's5.pcAttacks': 'Attacks come from the weapons in the inventory and from the spells: equip a weapon to see it in Play.',
+  's5.pcAttacks': 'Weapon attacks come from the inventory: rename them, change their damage or describe them with ✎ (the changes stay when the sheet is rebuilt). Add your own actions with the button below.',
   's5.hitDieTitle': 'Roll one hit point die plus Constitution and regain that many hit points',
   's5.spendHitDie': 'Spend hit die',
   's5.longRestTitle': 'All hit points, hit point dice, spell slots and resources; exhaustion −1',

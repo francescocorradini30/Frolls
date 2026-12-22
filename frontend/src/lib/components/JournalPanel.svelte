@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n/index.svelte'
-  import type { Character, Handout, JournalFolder } from '../net/protocol'
+  import type { Character, Handout, JournalFolder, Sheet } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { initials } from '../util/ids'
 
@@ -76,6 +76,17 @@
 
   function newCharacter() {
     store.openCharacterId = store.createCharacter()
+  }
+
+  /** A 5e sheet typed by hand (no wizard): a character's or a monster's, opened in Edit mode. */
+  function newSheet(kind: 'pc' | 'npc') {
+    const id = store.createCharacter({ name: t(kind === 'pc' ? 'wiz.new' : 'journal.newMonster'), sheet: { kind } as Sheet })
+    try {
+      localStorage.setItem(`frolls.sheetMode.${id}`, 'edit')
+    } catch {
+      /* private window: it opens in Play mode */
+    }
+    store.openCharacterId = id
   }
 
   function startNaming(state: NonNullable<typeof naming>, initial = '') {
@@ -237,6 +248,8 @@
     {#if store.isGm}
       <div class="buttons">
         <button class="btn small primary" onclick={() => (store.wizardFor = '')} title={t('journal.buildTitle')}>{t('check.newCharacter')}</button>
+        <button class="btn small" onclick={() => newSheet('pc')} title={t('journal.sheetTitle')} data-testid="new-sheet">{t('journal.sheet')}</button>
+        <button class="btn small" onclick={() => newSheet('npc')} title={t('journal.monsterTitle')} data-testid="new-monster">{t('journal.monster')}</button>
         <button class="btn small" onclick={newCharacter} title={t('journal.blankTitle')}>{t('journal.blank')}</button>
         <button class="btn small" onclick={() => (store.openHandoutId = store.createHandout())} title={t('journal.handoutTitle')}>{t('journal.handout')}</button>
         <button class="btn small" onclick={() => startNaming({ mode: 'new', parent: null })}>{t('journal.folder')}</button>
@@ -244,6 +257,7 @@
     {:else if store.option('player_creation')}
       <div class="buttons">
         <button class="btn small primary" onclick={() => (store.wizardFor = '')}>{t('journal.createMine')}</button>
+        <button class="btn small" onclick={() => newSheet('pc')} title={t('journal.sheetTitle')} data-testid="new-sheet">{t('journal.sheet')}</button>
       </div>
     {/if}
   </div>

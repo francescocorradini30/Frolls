@@ -4,6 +4,8 @@
   import { store } from '../state/game.svelte'
   import { EFFECT_PRESETS } from '../util/effects'
   import { uid } from '../util/ids'
+  import { changeAttack, isTweaked, resetAttack } from '../util/attacks'
+  import AttackEditor from './AttackEditor.svelte'
 
   let { character }: { character: Character } = $props()
 
@@ -101,9 +103,6 @@
     return Number.isFinite(n) ? Math.min(5000, Math.max(0, n)) : null
   }
 
-  function extraPart(formula: string, type: string): DamagePart[] {
-    return formula.trim() ? [{ formula: formula.trim(), type }] : []
-  }
 
   function areaOf(shape: string, size: number, width?: number | null): Area | null {
     if (!shape || !Number.isFinite(size)) return null
@@ -151,10 +150,7 @@
   }
 
   function setAttack(id: string, change: (a: SheetAttack) => void) {
-    patch((s) => {
-      const a = s.attacks.find((x) => x.id === id)
-      if (a) change(a)
-    })
+    patch((s) => changeAttack(s, id, change))
   }
 
   // Speed is stored in feet; in metric games it is shown and typed in metres (5 ft = 1.5 m).
@@ -303,14 +299,9 @@
     </div>
   {/if}
 
-  {#if sheet.kind === 'pc' && sheet.build?.classes?.length}
   <section>
     <h4>{t('s5.attacks')}</h4>
-    <p class="muted" data-testid="pc-attacks-note">{t('s5.pcAttacks')}</p>
-  </section>
-  {:else}
-  <section>
-    <h4>{t('s5.attacks')}</h4>
+    {#if built}<p class="muted" data-testid="pc-attacks-note">{t('s5.pcAttacks')}</p>{/if}
     {#each sheet.attacks as a (a.id)}
       {@const da = d?.attacks[a.id]}
       <div class="attack">
@@ -329,83 +320,15 @@
         {/if}
       </div>
       {#if editingAttack === a.id && editable}
-        <div class="attack-edit">
-          <label>{t('common.name')} <input value={a.name} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.name = e.currentTarget.value))} /></label>
-          <label>{t('s5.kind')} <select value={a.kind} onchange={(e) => setAttack(a.id, (x) => (x.kind = e.currentTarget.value as SheetAttack['kind']))}>
-            <option value="attack">{t('s5.attackRoll')}</option><option value="save">{t('sb.saveTitle')}</option>
-            <option value="spell">{t('s5.castsSpell')}</option><option value="other">{t('s5.gmResolves')}</option></select></label>
-          {#if a.kind === 'spell'}
-            <label title={t('s5.spellKeyTitle')}>{t('s5.spellKey')} <input value={a.spell ?? ''} maxlength="80" placeholder="srd-2024_fear"
-              onchange={(e) => setAttack(a.id, (x) => (x.spell = e.currentTarget.value.trim()))} /></label>
-            <label>{t('s5.spellLevel')} <input type="number" min="1" max="9" value={a.spell_level ?? ''}
-              onchange={(e) => setAttack(a.id, (x) => (x.spell_level = e.currentTarget.value === '' ? null : int(e.currentTarget.value, 1, 9, 1)))} /></label>
-          {/if}
-          <label class="check" title={t('s5.onceTitle')}><input type="checkbox" checked={!!a.once} onchange={(e) => setAttack(a.id, (x) => (x.once = e.currentTarget.checked))} /> {t('s5.once')}</label>
-          <label>{t('s5.ability')} <select value={a.ability} onchange={(e) => setAttack(a.id, (x) => (x.ability = e.currentTarget.value as SheetAttack['ability']))}>
-            {#each ABILITIES as ab (ab.key)}<option value={ab.key}>{ab.short}</option>{/each}
-            <option value="spell">{t('s5.spellcasting')}</option><option value="none">{t('common.none')}</option></select></label>
-          {#if a.kind === 'attack'}
-            <label class="check"><input type="checkbox" checked={a.proficient} onchange={(e) => setAttack(a.id, (x) => (x.proficient = e.currentTarget.checked))} /> {t('s5.proficient')}</label>
-            <label>{t('s5.extraBonus')} <input type="number" value={a.bonus} onchange={(e) => setAttack(a.id, (x) => (x.bonus = int(e.currentTarget.value, -99, 99, 0)))} /></label>
-            <label title={t('s5.fixedHitTitle')}>{t('s5.fixedHit')} <input type="number" value={a.to_hit ?? ''}
-              onchange={(e) => setAttack(a.id, (x) => (x.to_hit = e.currentTarget.value === '' ? null : int(e.currentTarget.value, -99, 99, 0)))} /></label>
-          {:else}
-            <label>{t('s5.save')} <select value={a.save ?? ''} onchange={(e) => setAttack(a.id, (x) => (x.save = (e.currentTarget.value || null) as AbilityKey | null))}>
-              <option value="">—</option>{#each ABILITIES as ab (ab.key)}<option value={ab.key}>{ab.short}</option>{/each}</select></label>
-            <label title={t('s5.fixedDcTitle')}>{t('s5.fixedDc')} <input type="number" value={a.dc ?? ''}
-              onchange={(e) => setAttack(a.id, (x) => (x.dc = e.currentTarget.value === '' ? null : int(e.currentTarget.value, 1, 40, 10)))} /></label>
-            <label class="check"><input type="checkbox" checked={a.half_on_save} onchange={(e) => setAttack(a.id, (x) => (x.half_on_save = e.currentTarget.checked))} /> {t('s5.halfDamage')}</label>
-          {/if}
-          <label>{t('card.damage')} <input value={a.damage} maxlength="80" placeholder="1d8" onchange={(e) => setAttack(a.id, (x) => (x.damage = e.currentTarget.value))} /></label>
-          <label>{t('page.type')} <select value={a.damage_type} onchange={(e) => setAttack(a.id, (x) => (x.damage_type = e.currentTarget.value))}>
-            {#each DAMAGE_TYPES as dt (dt)}<option value={dt}>{damageType(dt)}</option>{/each}</select></label>
-          <label class="check"><input type="checkbox" checked={a.add_modifier} onchange={(e) => setAttack(a.id, (x) => (x.add_modifier = e.currentTarget.checked))} /> add modifier to damage</label>
-          <label title={t('s5.reachTitle')}>{t('s5.reach')} <input type="number" min="0" value={a.reach ?? ''} placeholder="5"
-            onchange={(e) => setAttack(a.id, (x) => (x.reach = feet(e.currentTarget.value)))} /></label>
-          <label title={t('s5.rangeTitle')}>{t('s5.rangeFt')}
-            <span class="pair">
-              <input type="number" min="0" value={a.range_normal ?? ''} aria-label={t('s5.normalRange')}
-                onchange={(e) => setAttack(a.id, (x) => (x.range_normal = feet(e.currentTarget.value)))} />
-              <input type="number" min="0" value={a.range_long ?? ''} aria-label={t('s5.longRange')}
-                onchange={(e) => setAttack(a.id, (x) => (x.range_long = feet(e.currentTarget.value)))} />
-            </span></label>
-          <label>{t('s5.uses')} <select value={a.cost ?? 'action'} onchange={(e) => setAttack(a.id, (x) => (x.cost = e.currentTarget.value as ActionCost))}>
-            <option value="action">{t('tracker.action')}</option><option value="bonus">{t('play.bonusAction')}</option>
-            <option value="reaction">{t('tracker.reaction')}</option><option value="legendary">{t('s5.legendary')}</option></select></label>
-          <label title={t('s5.rechargeTitle')}>{t('s5.recharge')} <select value={a.recharge ?? ''}
-            onchange={(e) => setAttack(a.id, (x) => (x.recharge = e.currentTarget.value ? Number(e.currentTarget.value) : null))}>
-            <option value="">—</option>{#each [6, 5, 4, 3, 2] as r (r)}<option value={r}>{r === 6 ? '6' : `${r}–6`}</option>{/each}</select></label>
-          <label title={t('s5.extraDamageTitle')}>{t('card.extraDamage')}
-            <span class="pair">
-              <input value={a.extra_damage?.[0]?.formula ?? ''} maxlength="80" placeholder="1d8" aria-label={t('s5.extraDice')}
-                onchange={(e) => setAttack(a.id, (x) => (x.extra_damage = extraPart(e.currentTarget.value, x.extra_damage?.[0]?.type ?? 'acid')))} />
-              <select value={a.extra_damage?.[0]?.type ?? ''} aria-label={t('s5.extraType')}
-                onchange={(e) => setAttack(a.id, (x) => (x.extra_damage = extraPart(x.extra_damage?.[0]?.formula ?? '', e.currentTarget.value)))}>
-                <option value="">—</option>{#each DAMAGE_TYPES as dt (dt)}<option value={dt}>{damageType(dt)}</option>{/each}</select>
-            </span></label>
-          <label title={t('s5.areaTitle')}>{t('s5.area')}
-            <span class="pair">
-              <select value={a.area?.shape ?? ''} aria-label={t('s5.areaShape')}
-                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(e.currentTarget.value, x.area?.size_ft ?? 15)))}>
-                <option value="">—</option>{#each AREAS as sh (sh)}<option value={sh}>{lookup(`shape.${sh}`) ?? sh}</option>{/each}</select>
-              <input type="number" min="5" step="5" value={a.area?.size_ft ?? ''} aria-label={t('s5.areaSize')}
-                onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf(x.area?.shape ?? 'sphere', Number(e.currentTarget.value), x.area?.width_ft)))} />
-              {#if a.area?.shape === 'line'}
-                <input type="number" min="5" step="5" value={a.area.width_ft ?? 5} aria-label={t('s5.areaWidth')} title={t('s5.areaWidth')}
-                  onchange={(e) => setAttack(a.id, (x) => (x.area = areaOf('line', x.area?.size_ft ?? 15, Number(e.currentTarget.value))))} />
-              {/if}
-            </span></label>
-          <label>{t('s5.rangeText')} <input value={a.range} maxlength="120" onchange={(e) => setAttack(a.id, (x) => (x.range = e.currentTarget.value))} /></label>
-          <label class="wide">{t('play.notes')} <input value={a.notes} maxlength="2000" onchange={(e) => setAttack(a.id, (x) => (x.notes = e.currentTarget.value))} /></label>
-          <button class="btn small danger" onclick={() => patch((s) => (s.attacks = s.attacks.filter((x) => x.id !== a.id)))}>{t('common.remove')}</button>
-        </div>
+        <AttackEditor {a} limited={!!a.source} onchange={(c) => setAttack(a.id, c)}
+          onremove={a.source ? undefined : () => patch((s) => (s.attacks = s.attacks.filter((x) => x.id !== a.id)))}
+          onreset={a.source && isTweaked(sheet, a.id) ? () => patch((s) => resetAttack(s, a.id)) : undefined} />
       {/if}
     {:else}
       <p class="muted">{t('s5.noAttacks')}</p>
     {/each}
     {#if editable}<button class="btn small" onclick={addAttack}>{t('s5.addAttack')}</button>{/if}
   </section>
-  {/if}
 
   <section>
     <h4>{t('s5.spellcasting')}</h4>

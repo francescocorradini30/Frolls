@@ -835,10 +835,26 @@ class Build(BaseModel):
     ] = {}
 
 
+class AttackTweak(BaseModel):
+    """What the player changed on an attack the sheet makes by itself (a weapon's, the
+    Unarmed Strike): kept when the sheet is rebuilt; None = the computed value."""
+
+    name: Text | None = None
+    bonus: Small | None = None
+    damage: Formula | None = None
+    damage_type: Text | None = None
+    extra_damage: Annotated[list[DamagePart], Field(max_length=4)] | None = None
+    notes: Annotated[str, Field(max_length=2000)] | None = None
+
+
 class Overrides(BaseModel):
     ac: Annotated[int, Field(ge=0, le=40)] | None = None
     speed: Annotated[int, Field(ge=0, le=500)] | None = None
     hp_max_bonus: Annotated[int, Field(ge=-999, le=999)] = 0
+    # Attack id -> what changed on it (the attacks from the inventory).
+    attacks: Annotated[
+        dict[Annotated[str, Field(max_length=36)], AttackTweak], Field(max_length=60)
+    ] = {}
 
 
 class Sheet(BaseModel):

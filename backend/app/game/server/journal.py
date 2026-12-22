@@ -262,10 +262,20 @@ class JournalMixin(ServerBase):
         return values
 
     async def on_char_create(self, conn: Connection, msg: p.CharacterCreate) -> None:
-        self._require_gm(conn)
+        player = conn.player
+        assert player is not None
         if msg.id in self.characters:
             raise GameError("id {id} already in use", id=msg.id)
         values = self._character_values(msg.character)
+        if not player.is_gm:
+            # A player writes their own sheet by hand, like building one in the wizard.
+            if not self.option_or("player_creation", True):
+                raise GameError("only the GM builds characters in this game")
+            if values.keys() - PLAYER_CHARACTER_FIELDS:
+                raise GameError("only the GM can change notes, folder, player or archive")
+            if (values.get("sheet") or {}).get("kind", "pc") != "pc":
+                raise GameError("only the GM makes monsters")
+            values["player_id"] = player.id
         character = Character(
             id=msg.id,
             game_id=self.game_id,

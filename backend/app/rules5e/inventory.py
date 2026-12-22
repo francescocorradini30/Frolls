@@ -13,7 +13,7 @@ from typing import Any
 
 from app.rules5e.data import modifier
 from app.rules5e.modifiers import MASTERIES
-from app.rules5e.sheet import Attack, Item, Sheet, item_active
+from app.rules5e.sheet import Attack, AttackTweak, Item, Sheet, item_active
 
 MAX_ATTUNED = 3
 # Feature refs that change these numbers (Fighting Style feats).
@@ -417,6 +417,25 @@ def uses_inventory(sheet: Sheet) -> bool:
     return bool(sheet.build.classes) or any(i.armor for i in sheet.inventory)
 
 
+def tweaked(
+    sheet: Sheet, attacks: list[Attack]
+) -> tuple[list[Attack], dict[str, AttackTweak]]:
+    """The attacks with what the player changed on those the sheet makes (weapons, Unarmed
+    Strike), and the changes still in use: those of an item no longer carried are dropped."""
+    tweaks = sheet.overrides.attacks
+    if not tweaks:
+        return attacks, tweaks
+    carried = {i.id for i in sheet.inventory} | {UNARMED}
+    kept = {k: v for k, v in tweaks.items() if k.split(":")[0] in carried}
+    out = []
+    for a in attacks:
+        tw = kept.get(a.id) if a.source else None
+        if tw is not None:
+            a = Attack.model_validate(a.model_dump() | tw.model_dump(exclude_none=True))
+        out.append(a)
+    return out, kept
+
+
 def materialize(
     sheet: Sheet,
     training: str | None = None,
@@ -429,7 +448,10 @@ def materialize(
     attacks = weapon_attacks(sheet, training, martial_arts) + attacks
     if sheet.build.classes:
         attacks.append(unarmed_strike(sheet, martial_arts))
+    attacks, tweaks = tweaked(sheet, attacks)
     update: dict = {"attacks": attacks[:50]}
+    if tweaks != sheet.overrides.attacks:
+        update["overrides"] = sheet.overrides.model_copy(update={"attacks": tweaks})
     if uses_inventory(sheet) or sheet.overrides.ac is not None:
         update["ac"] = max(0, min(40, armor_class(sheet, unarmored).value))
     return sheet.model_copy(update=update)

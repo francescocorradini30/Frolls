@@ -66,8 +66,10 @@ def test_player_edits_only_story_fields_of_own_character(client: TestClient) -> 
         )
         pl.send_json({"type": "char.update", "id": "other", "patch": {"bio": "x"}})
         assert recv(pl, "error")["detail"] == "you can only edit your own character"
+        # Without player creation, only the GM makes journal characters.
+        gm.send_json({"type": "game.options", "patch": {"player_creation": False}})
         pl.send_json({"type": "char.create", "id": "c9", "character": {"name": "Mine"}})
-        assert recv(pl, "error")["detail"] == "only the GM can do that"
+        assert recv(pl, "error")["detail"] == "only the GM builds characters in this game"
 
 
 def test_folders_nest_and_deleting_moves_content_up(client: TestClient) -> None:

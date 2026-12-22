@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { abilityName, abilityShort, lookup, masteryName, num, skillName, t } from '../i18n/index.svelte'
+  import { abilityName, abilityShort, damageType, lookup, masteryName, num, skillName, t } from '../i18n/index.svelte'
   import type { AbilityKey, Character, RollMode, Sheet, SheetAttack, SheetFeature, SheetItem, SheetRollKind, SheetSpell, SheetUse } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
+  import { changeAttack, isTweaked, resetAttack } from '../util/attacks'
+  import { uid } from '../util/ids'
+  import AttackEditor from './AttackEditor.svelte'
   import InventoryTab from './InventoryTab.svelte'
 
   /** Play mode of a 5e sheet: everything clickable, nothing to type. Edit mode is Sheet5e. */
@@ -75,6 +78,80 @@
 
   function ungive(key: string) {
     patch((s) => (s.granted = (s.granted ?? []).filter((k) => k !== key)))
+  }
+
+  // Actions: what each one does (ⓘ) and its fields (✎).
+  let editingAttack = $state<string | null>(null)
+
+  function describe(a: SheetAttack): string[] {
+    const da = d?.attacks[a.id]
+    const out: string[] = []
+    const hit = signed(da?.to_hit)
+    const far = a.range_normal ? { normal: dist(a.range_normal), long: dist(a.range_long ?? a.range_normal) } : null
+    if (a.kind === 'attack') {
+      if (far && a.reach) out.push(t('atk.thrown', { hit, reach: dist(a.reach), ...far }))
+      else if (far) out.push(t('atk.ranged', { hit, ...far }))
+      else if (a.reach) out.push(t('atk.melee', { hit, reach: dist(a.reach) }))
+      else out.push(t('atk.roll', { hit }))
+    } else if (a.kind === 'save') out.push(t('atk.save', { ability: abilityName(a.save ?? 'dex'), dc: da?.dc ?? 0 }))
+    else if (a.kind === 'spell') out.push(t('atk.spell', { spell: a.name }))
+    else out.push(t('atk.other'))
+    const damage = (da?.parts ?? []).map(([f, type]) => `${f} ${damageType(type)}`).join(' + ')
+    if (damage && a.kind === 'attack') out.push(t('atk.hit', { damage }))
+    if (damage && a.kind === 'save') out.push(t('atk.failed', { damage }), a.half_on_save ? t('atk.half') : t('atk.none'))
+    if (a.area) out.push(t('atk.area', { shape: lookup(`shape.${a.area.shape}`) ?? a.area.shape, size: dist(a.area.size_ft) }))
+    if (a.recharge) out.push(t('atk.recharge', { n: a.recharge }))
+    if (a.mastery) out.push(t('atk.mastery', { name: masteryName(a.mastery) }))
+    return out
+  }
+
+  function addAction() {
+    const id = uid()
+    patch((s) => {
+      s.attacks.push({
+        id, name: t('atk.new'), kind: 'attack', ability: 'str', proficient: true, bonus: 0, to_hit: null,
+        damage: '1d6', damage_type: 'slashing', add_modifier: true, save: null, dc: null, half_on_save: true,
+        range: '', notes: '', reach: 5,
+      })
+    })
+    editingAttack = id
+  }
+
+  // Features written on this sheet only (source "custom"), by anyone who edits it.
+  let editingFeature = $state<string | null>(null)
+
+  function addFeature() {
+    const id = uid()
+    patch((s) => s.features.push({ id, name: t('feat.newCustom'), source: 'custom', level: 0, text: '', cost: 'passive' } as SheetFeature))
+    editingFeature = id
+    open = id
+  }
+
+  function setFeature(id: string, change: (f: SheetFeature) => void) {
+    patch((s) => {
+      const f = s.features.find((x) => x.id === id)
+      if (f) change(f)
+    })
+  }
+
+  // GM: a new homebrew feat, given to this character at once.
+  let featForm = $state<{ name: string; category: string; text: string } | null>(null)
+
+  async function createFeat() {
+    if (!featForm || !featForm.name.trim()) return
+    const { name, category, text } = featForm
+    const m = await store.request(
+      { type: 'homebrew.save', kind: 'feat', key: null, name: name.trim(), data: { text, category }, visible: true },
+      'homebrew.saved',
+    )
+    give(m.key)
+    featForm = null
+    store.toast(t('feat.created', { name: name.trim() }), 'success')
+  }
+
+  /** The rules editor kind of a feature's key (a homebrew feat is a feat). */
+  function rulesKind(ref: string): 'feature' | 'feat' {
+    return store.homebrew.find((h) => h.key === ref)?.kind === 'feat' ? 'feat' : 'feature'
   }
 
   function attack(e: MouseEvent, a: SheetAttack) {
@@ -243,6 +320,7 @@
             <h5>{title}{#if cost === 'action' && (sheet.extra_attack ?? 1) > 1}<span class="muted"> · {t('play.extraAttack', { n: sheet.extra_attack ?? 1 })}</span>{/if}</h5>
             {#each list as a (a.id)}
               {@const da = d?.attacks[a.id]}
+              <div class="spell-row">
               <button class="action" onclick={(e) => attack(e, a)} title={a.notes || a.name}>
                 <span class="name">{a.name}</span>
                 {#if a.kind === 'attack'}<span class="hit">{signed(da?.to_hit)}</span>
@@ -250,14 +328,41 @@
                 {#if da?.damage}<span class="dmg">{da.damage} {a.damage_type}</span>{/if}
                 <span class="range muted">{a.range_normal ? `${dist(a.range_normal)}/${dist(a.range_long ?? a.range_normal)}` : a.reach ? dist(a.reach) : ''}</span>
                 {#if a.mastery}<span class="muted tag" title={t('play.masteryTitle')}>{masteryName(a.mastery)}</span>{/if}
+                {#if isTweaked(sheet, a.id)}<span class="muted tag" title={t('atk.tweaked')}>✎</span>{/if}
               </button>
+              <button class="mini" aria-label={t('atk.about', { name: a.name })} title={t('atk.about', { name: a.name })} onclick={() => expand(a.id, '')}>ⓘ</button>
+              {#if editable}
+                <button class="mini" aria-label={t('atk.edit', { name: a.name })} title={t('atk.edit', { name: a.name })}
+                  onclick={() => (editingAttack = editingAttack === a.id ? null : a.id)}>✎</button>
+              {/if}
+              </div>
+              {#if open === a.id}
+                <div class="text md" data-testid="attack-about">
+                  {#each describe(a) as line, i (i)}<p>{line}</p>{/each}
+                  {#if a.notes}{@html minimd(a.notes)}{/if}
+                </div>
+              {/if}
+              {#if editingAttack === a.id && editable}
+                <AttackEditor {a} limited={!!a.source} onchange={(c) => patch((s) => changeAttack(s, a.id, c))}
+                  onremove={a.source ? undefined : () => { patch((s) => (s.attacks = s.attacks.filter((x) => x.id !== a.id))); editingAttack = null }}
+                  onreset={a.source && isTweaked(sheet, a.id) ? () => patch((s) => resetAttack(s, a.id)) : undefined} />
+              {/if}
             {/each}
             {#each usable[cost] as u (u.id)}
+              {@const f = u.kind === 'feature' ? sheet.features.find((x) => x.id === u.id) : undefined}
+              <div class="spell-row">
               <button class="action" disabled={!editable} onclick={() => use(u.kind, u.id, u.use, u.name)}>
                 <span class="name">{u.name}{#if u.note}<small class="muted"> {u.note}</small>{/if}</span>
                 {#if u.formula}<span class="dmg">{u.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : u.use.damage_type}</span>{/if}
                 {#each u.use.effects ?? [] as a, i (i)}<span class="muted tag">{lookup(`effectPreset.${a.effect.preset}`) ?? a.effect.name}</span>{/each}
               </button>
+              {#if f}<button class="mini" aria-label={t('atk.about', { name: u.name })} title={t('atk.about', { name: u.name })} onclick={() => expand(f.id, f.ref)}>ⓘ</button>{/if}
+              </div>
+              {#if f && open === f.id}
+                <div class="text md">
+                  {#if f.text}{@html minimd(f.text)}{:else if f.ref && store.ruleTexts[f.ref]}{@html minimd(store.ruleTexts[f.ref])}{:else}<p class="muted">…</p>{/if}
+                </div>
+              {/if}
             {/each}
           {/if}
         {/each}
@@ -285,6 +390,7 @@
         {#if !sheet.attacks.length && !usable.action.length && !usable.bonus.length && !usable.reaction.length && !sheet.resources.length}
           <p class="muted">{t('play.noActions')}</p>
         {/if}
+        {#if editable}<div class="give"><button class="btn small" onclick={addAction}>{t('atk.add')}</button></div>{/if}
 
       {:else if tab === 'spells'}
         <p class="muted line">{t('play.spellAttack')} <b>{signed(d?.spell_attack)}</b> · {t('effect.saveDcAria')} <b>{d?.spell_dc ?? '—'}</b></p>
@@ -344,11 +450,25 @@
               </button>
               {#if r}<small class="muted">{r.max - r.used}/{r.max}</small>{/if}
               {#if f.use && !f.use.on}<button class="chip" disabled={!editable} onclick={() => use('feature', f.id, f.use!, f.name)}>{t('play.use')}</button>{/if}
+              {#if store.isGm && f.ref && !f.ref.includes('~')}
+                <button class="chip" title={t('feat.rulesTitle')} onclick={() => store.editRules(rulesKind(f.ref!), f.ref!)}>{t('feat.rules')}</button>
+              {/if}
               {#if f.source === 'granted' && store.isGm && f.ref}
                 <button class="chip" aria-label={t('play.ungive', { name: f.name })} title={t('play.ungive', { name: f.name })} onclick={() => ungive(f.ref!)}>✕</button>
               {/if}
+              {#if f.source === 'custom' && editable}
+                <button class="chip" aria-label={t('feat.editOne', { name: f.name })} title={t('feat.editOne', { name: f.name })}
+                  onclick={() => { editingFeature = editingFeature === f.id ? null : f.id; open = f.id }}>✎</button>
+                <button class="chip" aria-label={t('feat.remove', { name: f.name })} title={t('feat.remove', { name: f.name })}
+                  onclick={() => patch((s) => (s.features = s.features.filter((x) => x.id !== f.id)))}>✕</button>
+              {/if}
             </div>
-            {#if open === f.id}
+            {#if editingFeature === f.id && f.source === 'custom' && editable}
+              <div class="feat-form" data-testid="feature-edit">
+                <label>{t('feat.name')} <input value={f.name} maxlength="120" onchange={(e) => setFeature(f.id, (x) => (x.name = e.currentTarget.value.trim() || x.name))} /></label>
+                <label>{t('feat.text')} <textarea rows="4" value={f.text} maxlength="4000" onchange={(e) => setFeature(f.id, (x) => (x.text = e.currentTarget.value))}></textarea></label>
+              </div>
+            {:else if open === f.id}
               <div class="text md">
                 {#if f.text}{@html minimd(f.text)}{:else if f.ref && store.ruleTexts[f.ref]}{@html minimd(store.ruleTexts[f.ref])}{:else}<p class="muted">…</p>{/if}
               </div>
@@ -357,6 +477,29 @@
         {:else}
           <p class="muted">{t('play.noFeatures')}</p>
         {/each}
+        {#if editable}
+          <div class="give"><button class="btn small" title={t('feat.customTitle')} onclick={addFeature}>{t('feat.addCustom')}</button></div>
+        {/if}
+        {#if store.isGm}
+          <div class="give">
+            {#if featForm}
+              <div class="feat-form" data-testid="feat-form">
+                <!-- svelte-ignore a11y_autofocus -->
+                <label>{t('feat.name')} <input autofocus maxlength="80" bind:value={featForm.name} /></label>
+                <label>{t('feat.category')} <select bind:value={featForm.category}>
+                  {#each ['general', 'origin', 'fighting_style', 'epic_boon'] as c (c)}<option value={c}>{lookup(`featCat.${c}`) ?? label(c)}</option>{/each}
+                </select></label>
+                <label>{t('feat.text')} <textarea rows="4" maxlength="4000" bind:value={featForm.text}></textarea></label>
+                <span class="row-btns">
+                  <button class="btn small primary" disabled={!featForm.name.trim()} onclick={() => void createFeat()}>{t('feat.save')}</button>
+                  <button class="btn small" onclick={() => (featForm = null)}>{t('common.cancel')}</button>
+                </span>
+              </div>
+            {:else}
+              <button class="btn small" title={t('feat.newFeatTitle')} onclick={() => (featForm = { name: '', category: 'general', text: '' })}>{t('feat.newFeat')}</button>
+            {/if}
+          </div>
+        {/if}
         {#if store.isGm}
           <div class="give">
             {#if giving}
@@ -589,6 +732,30 @@
   }
   .resource,
   .feature,
+  .feat-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    margin: 4px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 0.8rem;
+  }
+  .feat-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .feat-form textarea {
+    resize: vertical;
+    font: inherit;
+  }
+  .row-btns {
+    display: flex;
+    gap: 6px;
+  }
   .spell-row {
     display: flex;
     align-items: center;

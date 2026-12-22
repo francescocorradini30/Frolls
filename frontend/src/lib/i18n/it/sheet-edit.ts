@@ -27,7 +27,7 @@ export const sheet_edit: typeof en = {
   's5.hitDice': 'Dadi vita',
   's5.successes': 'Successi',
   's5.failures': 'Fallimenti',
-  's5.pcAttacks': "Gli attacchi vengono dalle armi dell'inventario e dagli incantesimi: equipaggia un'arma per vederla in Gioco.",
+  's5.pcAttacks': "Gli attacchi delle armi vengono dall'inventario: rinominali, cambia il danno o descrivili con ✎ (le modifiche restano quando la scheda viene ricalcolata). Aggiungi le tue azioni con il bottone qui sotto.",
   's5.hitDieTitle': 'Tira un dado vita più Costituzione e recupera altrettanti punti ferita',
   's5.spendHitDie': 'Spendi un dado vita',
   's5.longRestTitle': 'Tutti i punti ferita, dadi vita, slot incantesimo e risorse; indebolimento −1',

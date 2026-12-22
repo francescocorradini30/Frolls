@@ -486,6 +486,9 @@ export interface SheetAttack {
   add_negative?: boolean
 }
 
+/** Changes kept on an attack from the inventory (rules5e/sheet.py AttackTweak). */
+export type AttackTweak = Partial<Pick<SheetAttack, 'name' | 'bonus' | 'damage' | 'damage_type' | 'extra_damage' | 'notes'>>
+
 /** "free": nothing (Nick: the Light extra attack as part of the Attack action). */
 export type ActionCost = 'action' | 'bonus' | 'reaction' | 'legendary' | 'free'
 export interface DamagePart {
@@ -827,7 +830,13 @@ export interface Sheet {
   /** Free text (the old "features"). */
   notes: string
   build: SheetBuild
-  overrides: { ac: number | null; speed: number | null; hp_max_bonus: number }
+  overrides: {
+    ac: number | null
+    speed: number | null
+    hp_max_bonus: number
+    /** Attack id -> what the player changed on an attack the sheet makes (a weapon's). */
+    attacks?: Record<string, AttackTweak>
+  }
   inventory: SheetItem[]
   currency: { cp: number; sp: number; ep: number; gp: number; pp: number }
   heroic_inspiration: boolean
