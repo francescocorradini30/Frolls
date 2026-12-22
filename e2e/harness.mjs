@@ -2,7 +2,7 @@
 // wiped on every run) and frontend (port 5174), a local Chrome or Edge, tabs that join the
 // game, and helpers. It never touches the dev game.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +21,13 @@ mkdirSync(OUT, { recursive: true })
 
 export const errors = []
 export const results = []
-export const check = (name, ok, extra = '') => results.push(`${ok ? 'OK  ' : 'FAIL'} ${name} ${ok ? '' : extra}`)
+// Each check as it happens, with the seconds since the start (the report comes at the end).
+const PROGRESS = `${OUT}/progress.log`
+writeFileSync(PROGRESS, '')
+export const check = (name, ok, extra = '') => {
+  results.push(`${ok ? 'OK  ' : 'FAIL'} ${name} ${ok ? '' : extra}`)
+  appendFileSync(PROGRESS, `${Math.round(performance.now() / 1000)}s ${results.at(-1)}\n`)
+}
 
 async function waitFor(url) {
   for (let i = 0; i < 100; i++) {
@@ -101,7 +107,10 @@ export async function launchBrowser(args = []) {
   ].filter(Boolean)
   const executablePath = candidates.find((p) => existsSync(p))
   if (!executablePath) throw new Error('Chrome/Edge not found: set CHROME_PATH')
-  return chromium.launch({ executablePath, headless: !process.env.HEADED, args })
+  // CHROME_ARGS: more flags, e.g. "--use-angle=gl-egl --ignore-gpu-blocklist" draws with the
+  // GPU on Linux instead of in software.
+  const more = (process.env.CHROME_ARGS ?? '').split(' ').filter(Boolean)
+  return chromium.launch({ executablePath, headless: !process.env.HEADED, args: [...args, ...more] })
 }
 
 /** A new browser tab (own context, so its own player) that joins the game. */

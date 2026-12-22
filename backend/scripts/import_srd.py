@@ -87,7 +87,7 @@ SPELL_FIXES: dict[str, dict] = {
         "damage": "", "upcast": "", "half_on_save": False, "range_ft": 0,
         "effects": [{"to": "targets", "effect": {
             "name": "Ensnaring Strike", "duration": "1 minute", "rounds": 10,
-            "concentration": True,
+            "concentration": True, "escape_with": "athletics",
             "modifiers": [{"kind": "condition", "types": ["restrained"]}],
             "triggers": [{"on": "turn_start", "damage": "{dice}d6", "damage_type": "piercing"}],
             "vars": {"dice": PER_SLOT}}}],
@@ -159,6 +159,7 @@ SPELL_FIXES: dict[str, dict] = {
         "damage": "", "damage_type": "", "half_on_save": False,
         "effects": [{"to": "targets", "effect": {
             "name": "Web", "duration": "1 hour", "concentration": True,
+            "escape_with": "athletics",
             "modifiers": [{"kind": "condition", "types": ["restrained"]}]}}],
         "zone": {"when": ["enter", "turn_start"], "affects": "all", "leave_ends": True},
     },
@@ -166,6 +167,7 @@ SPELL_FIXES: dict[str, dict] = {
         "area": {"shape": "cube", "size_ft": 20}, "half_on_save": False,
         "effects": [{"to": "targets", "effect": {
             "name": "Black Tentacles", "duration": "1 minute", "concentration": True,
+            "escape_with": "athletics",
             "modifiers": [{"kind": "condition", "types": ["restrained"]}]}}],
         "zone": {"when": ["cast", "enter", "turn_end"], "affects": "all"},
     },
@@ -613,6 +615,31 @@ def limits(action: dict) -> dict:
     return out
 
 
+ATTACK_RE = re.compile(
+    r"(?:Melee|Ranged|Melee or Ranged) Attack Roll: \+(?P<hit>\d+)(?: to hit)?(?: \([^)]*\))?, "
+    r"(?:reach (?P<reach>\d+) (?:ft|feet)\.?)?(?: or )?"
+    r"(?:range (?P<range>\d+)(?:/(?P<long>\d+))? (?:ft|feet)\.?)?"
+)
+
+
+def attack_from_text(desc: str) -> list[dict]:
+    """An attack Open5e keeps only as text (a rat's Bite: "1 Piercing damage", a shark's:
+    "+9 (with Advantage if…)"), in the shape of its structured ones."""
+    m = ATTACK_RE.match(desc)
+    if not m:
+        return []
+    num = lambda key: int(m.group(key)) if m.group(key) else None  # noqa: E731
+    return [{"to_hit_mod": num("hit"), "reach": num("reach"), "range": num("range"),
+             "long_range": num("long")}]  # fmt: skip
+
+
+# Open5e gives these "Medium or Small" creatures as Small; Humanoids all are.
+MEDIUM_OR_SMALL = {
+    "Mummy", "Mummy Lord", "Vampire", "Vampire Spawn", "Wraith",
+    "Werebear", "Wereboar", "Wererat", "Weretiger", "Werewolf",
+}  # fmt: skip
+
+
 def multiattack(desc: str, names: list[str]) -> list[dict]:
     """Steps of a Multiattack ("makes one Bite attack and two Claw attacks"): the main
     option only; anything else stays in the text for the GM."""
@@ -620,12 +647,14 @@ def multiattack(desc: str, names: list[str]) -> list[dict]:
     clause = re.split(r", or |\. | or uses ", desc)[0]
     steps: list[dict] = []
     for m in re.finditer(r"\b(one|two|three|four|five|six) ([A-Z][\w' -]*?) attacks?\b", clause):
-        name = by_name.get(m.group(2).lower())
+        # "two Javelin or Morningstar attacks": the first; the other is a click away.
+        named = [m.group(2), *m.group(2).split(" or ")]
+        name = next((by_name[n.lower()] for n in named if n.lower() in by_name), None)
         if name:
             steps.append({"name": name, "count": NUMBERS[m.group(1)]})
     m = re.search(
         r"\b(one|two|three|four|five|six) (?:other )?attacks?, "
-        r"using ([A-Z][\w' -]*?)(?: or |, | in )",
+        r"using ([A-Z][\w' -]*?)(?: or | and |, | in )",
         clause,
     )
     if m and m.group(2).lower() in by_name:
@@ -643,7 +672,7 @@ def hit_damage(desc: str) -> tuple[str, str, list[dict]] | None:
     """The damage of an attack from its text: "5 (1d6 + 2) Slashing damage, plus 2 (1d4)
     Slashing damage if the attack roll had Advantage". Open5e's structured fields lose the
     "plus" parts of most attacks (and swap the types of some), so the text wins."""
-    head = re.match(r"[^:]*Attack Roll: [^.]*? ft\. (?:or range \S+ ft\. )?", desc)
+    head = re.match(r"[^:]*Attack Roll: [^.]*? (?:ft|feet)\. (?:or range \S+ ft\. )?", desc)
     sentence = re.split(r"(?<=\.) ", desc[head.end() :] if head else desc)[0]
     found = list(HIT_DAMAGE_RE.finditer(sentence))
     if not found or found[0].group("plus"):
@@ -655,7 +684,7 @@ def hit_damage(desc: str) -> tuple[str, str, list[dict]] | None:
     first, extra = found[0], []
     for m in found[1:]:
         if not m.group("plus"):
-            break  # "…, or 7 (1d10 + 2) Slashing damage if used with two hands"
+            continue  # "…, or 7 (1d10 + 2) Slashing damage if used with two hands"
         part = {"formula": dice(m), "type": m.group("type").lower()}
         if m.group("adv"):
             part["advantage"] = True
@@ -697,6 +726,9 @@ def monster(m: dict) -> dict:
         }[skill]  # fmt: skip
         skills[skill] = 2 if bonus - mods[ability] >= 2 * prof else 1
 
+    for action in m.get("actions") or []:
+        if not action.get("attacks") and action["action_type"] != "LEGENDARY_ACTION":
+            action["attacks"] = attack_from_text(action["desc"])
     attacks = []
     text: list[str] = []
     for action in sorted(
@@ -708,7 +740,8 @@ def monster(m: dict) -> dict:
         for i, att in enumerate(action.get("attacks") or []):
             dtype = att.get("damage_type") or att.get("extra_damage_type") or {}
             reach = f"reach {att['reach']} ft" if att.get("reach") else ""
-            rng = f"range {att['range']}/{att['long_range']} ft" if att.get("range") else ""
+            far = f"/{att['long_range']}" if att.get("long_range") else ""
+            rng = f"range {att['range']}{far} ft" if att.get("range") else ""
             data = {
                 "id": f"{action['name']}-{i}"[:36],
                 "name": action["name"],
@@ -733,6 +766,8 @@ def monster(m: dict) -> dict:
                 data["damage"], data["damage_type"], parts = parsed
                 if parts:
                     data["extra_damage"] = parts
+            elif data["damage"] == "0":
+                data["damage"] = ""  # a roper's Tentacle: only the grapple
             elif att.get("extra_damage_die_count") and att.get("damage_type"):
                 data["extra_damage"] = [
                     {
@@ -851,10 +886,16 @@ def monster(m: dict) -> dict:
     text = [t for t in text if t.split(" — ", 1)[1].split(". ", 1)[0] not in done]
     ri = m.get("resistances_and_immunities") or {}
     keys = lambda items: [i["key"] if isinstance(i, dict) else str(i) for i in items or []][:20]  # noqa: E731
-    header = f"{m['size']['name']} {m['type']['name']}, {m.get('alignment') or ''}".strip(", ")
+    size = m["size"]
+    either = size["key"] == "small" and (
+        m["type"]["name"] == "Humanoid" or m["name"] in MEDIUM_OR_SMALL
+    )
+    if either:
+        size = {"key": "medium", "name": "Medium or Small"}
+    header = f"{size['name']} {m['type']['name']}, {m.get('alignment') or ''}".strip(", ")
     dice = m.get("hit_dice") or "—"
-    armor = m.get("armor_detail") or ""
-    hp_line = f"HP {m['hit_points']} ({dice}) · AC {m['armor_class']} {armor}".strip()
+    # Open5e's armor_detail says "natural armor" for everyone: SRD 5.2 gives no armor.
+    hp_line = f"HP {m['hit_points']} ({dice}) · AC {m['armor_class']}"
     langs = (m.get("languages") or {}).get("as_string") or ""
     notes = "\n\n".join(x for x in [header, hp_line, *text] if x)
     features = [trait_feature(t, i) for i, t in enumerate((m.get("traits") or [])[:150])]
@@ -879,8 +920,8 @@ def monster(m: dict) -> dict:
         "source": m["key"],
         "cr": cr_text(cr),
         "creature_type": m["type"]["name"].lower(),
-        "size": m["size"]["key"]
-        if m["size"]["key"] in ("tiny", "small", "medium", "large", "huge", "gargantuan")
+        "size": size["key"]
+        if size["key"] in ("tiny", "small", "medium", "large", "huge", "gargantuan")
         else "medium",
         "abilities": scores,
         "save_proficiencies": saves,
@@ -913,7 +954,7 @@ def monster(m: dict) -> dict:
         "name": m["name"],
         "cr": cr_text(cr),
         "type": m["type"]["name"].lower(),
-        "size": m["size"]["key"],
+        "size": size["key"],
         # Only creatures that fly, swim, climb or burrow (Wild Shape reads it).
         **({"speeds": speeds(m)} if speeds(m) else {}),
         "sheet": sheet,

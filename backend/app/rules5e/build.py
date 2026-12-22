@@ -864,6 +864,18 @@ def spell_entry(key: str) -> dict[str, Any] | None:
                     "spell": dict(data)}  # fmt: skip
 
 
+def on_spell_list(sheet: Sheet, ref: str) -> bool:
+    """Whether a spell is on the list of one of the character's classes, or among its own
+    spells (what reading a Spell Scroll takes). True when that can't be told: a hand-made
+    sheet, a homebrew spell."""
+    entry = spell_entry(ref)
+    lists = (entry or {}).get("classes") or []
+    if not sheet.build.classes or not lists:
+        return True
+    names = {str((class_data(c.key) or {}).get("name")) for c in sheet.build.classes}
+    return bool(names & set(lists)) or any(s.ref == ref and not s.item for s in sheet.spells)
+
+
 def expand_spells(spells: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The spells of a compendium monster, stored as references (`ref`, `per_day`…), with
     the game's definition of each; those not in the compendium are dropped."""

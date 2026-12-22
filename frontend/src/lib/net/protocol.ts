@@ -638,6 +638,8 @@ export interface Modifier {
     | 'heal_self'
     | 'potent'
     | 'damage_twice'
+    | 'zone_immunity'
+    | 'any_scroll'
     | 'dc_bonus'
     | 'boost'
     | 'ward'
@@ -759,6 +761,8 @@ export interface Effect {
   zone_of?: string | null
   /** A grapple the bearer escapes with an action: Athletics or Acrobatics against this DC. */
   escape_dc?: number | null
+  /** The only skill that escapes it (Web: Athletics); '' = the better of the two. */
+  escape_with?: '' | 'athletics' | 'acrobatics'
   /** Works only while the bearer is Bloodied. */
   bloodied?: boolean
   /** Immune to a creature's aura (Stench), key "token id:effect id". */

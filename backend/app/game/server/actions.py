@@ -662,6 +662,43 @@ class ActionsMixin(ServerBase):
         res = next((x for x in sheet.resources if x.id == feature.resource_id), None)
         return res is None or res.max - res.used >= need
 
+    def _free_casts(self, sheet: Sheet, spell: Spell) -> list[sheet5e.Feature]:
+        """Features with a use left that cast this spell without a slot (Magic Initiate:
+        Shield): offered next to the slots where the spell is a reaction."""
+        return [
+            f
+            for f in sheet.features
+            if f.use is not None
+            and f.use.kind == "spell"
+            and not f.use.on
+            and f.use.spell in (spell.id, spell.ref)
+            and self._has_uses(sheet, f)
+        ]
+
+    def _spell_reactions(
+        self, obj: MapObject, sheet: Sheet, spell: Spell, on: str, **more: Any
+    ) -> list[dict[str, Any]]:
+        """The options that cast a spell as a reaction: with the slots left, and once for
+        each feature that casts it free."""
+        base = {"by": obj.id, "cost": "reaction", "on": on, **more}
+        slots = self._spell_slots(obj, sheet, spell)
+        out = [{"id": spell.id, "name": spell.name, **base, "slots": slots}] if slots else []
+        return out + [
+            {"id": f.id, "name": f.name, **base} for f in self._free_casts(sheet, spell)
+        ]
+
+    def _reaction_spell(
+        self, sheet: Sheet, option_id: str
+    ) -> tuple[Spell | None, sheet5e.Feature | None]:
+        """The spell an option of `_spell_reactions` casts, and the feature that pays for it
+        (None: a slot)."""
+        feature = next((f for f in sheet.features if f.id == option_id), None)
+        if feature is not None:
+            use = feature.use
+            free = use is not None and use.kind == "spell"
+            return (self._sheet_spell(sheet, use.spell) if free else None), feature
+        return next((s for s in sheet.spells if s.id == option_id), None), None
+
     def _reaction_used(self, obj: MapObject) -> bool:
         return self._turn_used(obj, "reaction")
 
@@ -701,12 +738,7 @@ class ActionsMixin(ServerBase):
                 continue
             if sp.range_ft is not None and gap > sp.range_ft:
                 continue
-            slots = self._spell_slots(target, sheet, sp)
-            if slots:
-                out.append(
-                    {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
-                     "slots": slots, "on": "damaged", "at": dealer.id}
-                )  # fmt: skip
+            out += self._spell_reactions(target, sheet, sp, "damaged", at=dealer.id)
         return out
 
     def _turn_used(self, obj: MapObject, key: str) -> bool:
@@ -748,13 +780,8 @@ class ActionsMixin(ServerBase):
             for sp in tsheet.spells:
                 if sp.on != "hit_by" or not sp.prepared or self._cant(target, "cast"):
                     continue
-                slots = self._spell_slots(target, tsheet, sp)
-                if slots:
-                    out.append(
-                        {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
-                         "slots": slots, "on": "hit_by",
-                         **({"no_stop": True} if rolled_crit else {})}
-                    )  # fmt: skip
+                more = {"no_stop": True} if rolled_crit else {}
+                out += self._spell_reactions(target, tsheet, sp, "hit_by", **more)
         out += self._near_hit_options(actor, target)
         asheet = self._sheet_for_token(actor)
         if asheet is None:
@@ -1011,15 +1038,19 @@ class ActionsMixin(ServerBase):
         return row
 
     async def _escape(self, actor: MapObject, inline: list[dict[str, Any]]) -> dict[str, Any]:
-        """Escape a grapple: a Strength (Athletics) or Dexterity (Acrobatics) check, the
-        better of the two, against the escape DC; a success ends what holds the creature."""
+        """Escape a grapple or a spell (Web): a Strength (Athletics) or Dexterity (Acrobatics)
+        check, the better of the two unless the effect takes only one, against the escape DC;
+        a success ends what holds the creature."""
         holds = self._holds(actor)
         if not holds:
             raise GameError("nothing holds this creature")
         dc = max(dc for _, dc in holds)
         sheet = self._sheet_for_token(actor)
         skill = "athletics"
-        if sheet and sheet5e.skill_bonus(sheet, "acrobatics") > sheet5e.skill_bonus(
+        only = next((e.escape_with for e, _ in holds if e.escape_with), "")
+        if only:
+            skill = only
+        elif sheet and sheet5e.skill_bonus(sheet, "acrobatics") > sheet5e.skill_bonus(
             sheet, "athletics"
         ):
             skill = "acrobatics"
@@ -1772,9 +1803,12 @@ class ActionsMixin(ServerBase):
             next((f for f in sheet.features if f.id == msg.feature_id), None) if sheet else None
         )
         spell = next((s for s in sheet.spells if s.id == msg.feature_id), None) if sheet else None
-        if option and user and target and sheet and spell and option.get("on") == "hit_by":
+        if option and user and target and sheet and option.get("on") == "hit_by":
+            cast, paid = self._reaction_spell(sheet, msg.feature_id)
+            if cast is None:
+                raise GameError("this feature can't be used here")
             await self._ward_spell(
-                player, msg, row, roll, card, rows, r, user, sheet, spell, option
+                player, msg, row, roll, card, rows, r, user, sheet, cast, option, paid
             )
             return
         if option and user and target and sheet and option.get("slots") and (spell or feature):
@@ -2110,10 +2144,11 @@ class ActionsMixin(ServerBase):
         sheet: Sheet,
         spell: Spell,
         option: dict[str, Any],
+        feature: sheet5e.Feature | None = None,
     ) -> None:
         """A spell cast with the reaction when an attack hits the caster (Shield): the slot
-        and the reaction are spent, its effects go on the caster and count against that
-        attack, which may now miss."""
+        (or the use of the `feature` that casts it free) and the reaction are spent, its effects
+        go on the caster and count against that attack, which may now miss."""
         if not permissions.controls(player, user):
             raise GameError(
                 "only who controls {name} can do that", name=user.props.get("name") or ""
@@ -2121,8 +2156,9 @@ class ActionsMixin(ServerBase):
         character = self._represented(user)
         if character is None:
             raise GameError("this feature can't be used here")
-        slot = msg.slot or option["slots"][0]
-        if slot not in option["slots"]:
+        slots = [spell.level] if feature else option["slots"]
+        slot = msg.slot or slots[0]
+        if slot not in slots:
             raise GameError("no level {slot} spell slots left", slot=slot)
         name = user.props.get("name") or "Token"
         summary = f"{name} casts {spell.name}"
@@ -2132,7 +2168,9 @@ class ActionsMixin(ServerBase):
             held = self._cant(user, "cast")
             if held and not player.is_gm:
                 raise GameError("{name} can't cast spells: {source}", name=name, source=held)
-            if spell.level > 0:
+            if feature is not None:
+                await self._spend_feature(user, feature, summary)
+            elif spell.level > 0:
                 await self._spend_slot(character, spell, slot, user)
             sheet = self._sheet_for_token(user) or sheet
             await self._spend(user, "reaction", sheet)
@@ -2444,6 +2482,7 @@ class ActionsMixin(ServerBase):
             # A monster's spell (at will, X per day): at its own level, no slot.
             slot = spell.cast_level or spell.level
         item_spell = bool(getattr(spell, "item", ""))
+        scroll_notes: list[str] = []
         if item_spell:
             # Cast from an item: its level, higher only with extra charges (upcast).
             base = spell.cast_level or spell.level
@@ -2470,8 +2509,12 @@ class ActionsMixin(ServerBase):
             picked = retype if retype in spell.damage_choice else spell.damage_choice[0]
             spell = spell.model_copy(update={"damage_type": picked})
         if item_spell and not free:
-            if spell.item_scroll and not await self._read_scroll(caster, character, sheet, spell):
-                return
+            if spell.item_scroll:
+                read = await self._read_scroll(player, caster, character, sheet, spell)
+                if read is None:
+                    return
+                scroll_notes, unlisted = read
+                warnings = [*(warnings or []), *unlisted]
             warnings = [*(warnings or []), *await self._spend_charges(character, spell, slot)]
         elif spell.per_day is not None and not free:
             warnings = [*(warnings or []), *await self._spend_slot(character, spell, slot, caster)]
@@ -2535,8 +2578,9 @@ class ActionsMixin(ServerBase):
             card["reasons"] = [L("+{n} spell save DC: {source}", n=raised, source=", ".join(why))]
         if warnings:
             card["warnings"] = list(warnings)
+        card["notes"] = [*card.get("notes", []), *scroll_notes]
         if meta is not None:
-            card["notes"] = [L("Metamagic: {names}", names=", ".join(meta.names))]
+            card["notes"].append(L("Metamagic: {names}", names=", ".join(meta.names)))
         levels = self._levels(sheet, slot)
         bonus = meta.level_bonus if meta else 0
         limit = spell.max_targets(slot + bonus, sheet.level if sheet.kind == "pc" else 0)
@@ -3038,21 +3082,43 @@ class ActionsMixin(ServerBase):
         return [L("{name}: last charge, d20 = {face}", name=item["name"], face=face)]
 
     async def _read_scroll(
-        self, caster: MapObject | None, character: Any, sheet: Sheet, spell: Spell
-    ) -> bool:
-        """A Spell Scroll of a level the reader can't cast yet: a check with the spellcasting
-        ability against 10 + the spell's level; a failure uses the scroll up for nothing."""
+        self,
+        player: Player,
+        caster: MapObject | None,
+        character: Any,
+        sheet: Sheet,
+        spell: Spell,
+    ) -> tuple[list[str], list[str]] | None:
+        """Read a Spell Scroll: only spells on the reader's class list (the GM may, with a
+        warning; a Thief reads any). A level the reader can't cast yet takes a check with the
+        spellcasting ability against 10 + the spell's level; a failure uses the scroll up for
+        nothing (None). Returns the notes and the warnings for the spell's card."""
         level = spell.cast_level or spell.level
-        if level <= max(0, inventory5e.highest_castable(sheet)):
-            return True
-        ability = sheet.spellcasting.ability
-        mod = sheet5e.ability_mod(sheet, ability) if ability else 0
+        listed = build5e.on_spell_list(sheet, spell.ref)
+        warnings: list[str] = []
+        if not listed and mods5e.any_scroll(effects5e.sourced(sheet5e.passive_effects(sheet))):
+            if level <= 1:
+                return [], []
+            mod = sheet5e.skill_bonus(sheet, "arcana")
+        else:
+            if not listed and not player.is_gm:
+                raise GameError(
+                    "{spell} is not on {name}'s spell list: the scroll is unintelligible",
+                    spell=spell.name, name=character.name,
+                )  # fmt: skip
+            if not listed:
+                warnings.append(L("{spell} is not on {name}'s spell list", spell=spell.name,
+                                  name=character.name))  # fmt: skip
+            if level <= max(0, inventory5e.highest_castable(sheet)):
+                return [], warnings
+            ability = sheet.spellcasting.ability
+            mod = sheet5e.ability_mod(sheet, ability) if ability else 0
         face = int(_roll("1d20")["total"])
         dc = 10 + level
         line = L("d20 {face} {mod} = {total} against DC {dc}", face=face, mod=f"{mod:+d}",
                  total=face + mod, dc=dc)  # fmt: skip
         if face + mod >= dc:
-            return True
+            return [L("Scroll read: {check}", check=line)], warnings
         data = _copy_sheet(character.sheet)
         item = next((i for i in data["inventory"] if i["id"] == spell.item), None)
         if item is not None:
@@ -3064,7 +3130,7 @@ class ActionsMixin(ServerBase):
         title = L("{name} fails to read the scroll of {spell}", name=character.name,
                   spell=spell.name)  # fmt: skip
         await self._card(caster, title, [[L("Check"), line], ["", L("The scroll is lost.")]])
-        return False
+        return None
 
     def _use_innate(self, caster: MapObject, spell: Spell) -> list[str]:
         """One use of a spell a monster casts X per day (each token its own)."""
@@ -3640,12 +3706,7 @@ class ActionsMixin(ServerBase):
             mods = [m for a in sp.effects if a.to == "self" for m in a.effect.modifiers]
             if not any(m.kind == "ward" and m.filter.matches(roll) for m in mods):
                 continue
-            slots = self._spell_slots(target, sheet, sp)
-            if slots:
-                out.append(
-                    {"id": sp.id, "name": sp.name, "by": target.id, "cost": "reaction",
-                     "slots": slots, "on": "hit_by", "ward": True}
-                )  # fmt: skip
+            out += self._spell_reactions(target, sheet, sp, "hit_by", ward=True)
         return out
 
     async def _on_kill(self, target: MapObject) -> None:
@@ -3780,12 +3841,20 @@ class ActionsMixin(ServerBase):
                         {"formula": d.formula, "type": d.type, "total": d.total} for d in parts
                     ]
                     r["outcome"] = "hit"
+                    r.pop("options", None)  # those of a miss
+                    before = self._before(target)
                     await self._hurt(target, r, [(d.total, d.type) for d in parts], False, False)
                     if attacker is not None and sheet is not None and attack is not None:
                         if attack.effects:
                             await self._attack_effects(
                                 attacker, sheet, attack, self.objects[target.id], r
                             )
+                    if attacker is not None:
+                        # The same reactions and features as after a hit from the dice (Shield).
+                        options = self._hit_options(attacker, self.objects[target.id], r)
+                        if options:
+                            r["options"] = [*options, *r.get("options", [])]
+                            r["before"] = before
             elif msg.damage is not None:
                 taken = int(r.get("taken") or 0)
                 delta = msg.damage - taken
@@ -3841,10 +3910,12 @@ class ActionsMixin(ServerBase):
         before = dict(used)
         if cost == "action":
             if attack is not None:
-                # Every `extra_attack` attacks are one Attack action.
+                # Every `extra_attack` attacks are one Attack action; a monster's attacks made
+                # one by one ("Scimitar and Pistol in any combination") are its Multiattack.
                 attacks = int(entry.get("attacks") or 0) + 1
                 entry["attacks"] = attacks
-                new_action = (attacks - 1) % max(1, sheet.extra_attack) == 0
+                per_action = max(sheet.extra_attack, sum(s.count for s in sheet.multiattack))
+                new_action = (attacks - 1) % max(1, per_action) == 0
             else:
                 new_action = True
             if new_action:

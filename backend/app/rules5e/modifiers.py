@@ -123,6 +123,11 @@ ModKind = Literal[
     # A hit of the filter rolls the attack's own damage twice and keeps the higher roll
     # (Savage Attacker, with `once` "turn").
     "damage_twice",
+    # The areas of the filter's spells (Web) never affect the bearer (Web Walker).
+    "zone_immunity",
+    # Reads Spell Scrolls of spells not on its class's list, with Intelligence; above level 1
+    # an Intelligence (Arcana) check comes first (the Thief's Use Magic Device).
+    "any_scroll",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -526,6 +531,16 @@ def damage_extra(
         if once:
             used.add(once)
     return out
+
+
+def zone_immune(mods: Sourced, roll: Roll) -> bool:
+    """Whether the bearer ignores the area of this spell (Web Walker)."""
+    return any(m.kind == "zone_immunity" and m.filter.matches(roll) for _, m in mods)
+
+
+def any_scroll(mods: Sourced) -> str | None:
+    """What lets the bearer read any Spell Scroll (Use Magic Device)."""
+    return next((name for name, m in mods if m.kind == "any_scroll"), None)
 
 
 def damage_twice(mods: Sourced, roll: Roll, spent: frozenset[str] = frozenset()) -> str | None:

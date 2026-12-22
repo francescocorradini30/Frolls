@@ -281,6 +281,10 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
             text = L("A creature that hits the bearer with {rolls} takes {amount} damage", rolls=rolls, amount=amount)
     elif k == "no_crit":
         text = L("A critical hit against the bearer is a normal hit")
+    elif k == "zone_immunity":
+        text = L("The areas of these spells don't affect the bearer")
+    elif k == "any_scroll":
+        return L("Can read any Spell Scroll, with Intelligence")
     elif k == "ability_set":
         text = L("{abilities} at least {n}", abilities=_list([_ability(a) for a in f.abilities]),
                  n=m.value)  # fmt: skip
@@ -454,7 +458,14 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         add(L("When it ends, the bearer gets the effect {name}", name=d.then))
     if d.wanes:
         add(L("Each Long Rest moves its values 1 toward 0; at 0 it ends"))
-    if d.escape_dc:
+    if d.escape_with:
+        skill = skill_name(d.escape_with)
+        if d.escape_dc:
+            add(L("Escape DC {dc}: {skill}, with an action", dc=d.escape_dc, skill=skill))
+        else:
+            add(L("Escapes with an action: {skill} against the creator's spell save DC",
+                  skill=skill))  # fmt: skip
+    elif d.escape_dc:
         add(L("Escape DC {dc}: Strength (Athletics) or Dexterity (Acrobatics), with an action",
               dc=d.escape_dc))  # fmt: skip
     if d.hp_max:
@@ -479,7 +490,8 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
     for name, t in d.vars.items():
         add(table(name, t))
     if (not d.modifiers and not d.triggers and not d.statuses and not d.drops_concentration
-            and not d.emanation and not d.escape_dc):  # fmt: skip
+            and not d.emanation and not d.escape_dc
+            and not d.escape_with):  # fmt: skip
         add(L("No modifiers or triggers: it only shows on the token"))
     return out
 

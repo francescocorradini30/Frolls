@@ -1160,6 +1160,21 @@ def spell_attack(sheet: Sheet) -> int | None:
     return proficiency(sheet) + ability_mod(sheet, "spell")
 
 
+def _shown_bonus(sheet: Sheet) -> tuple[dict[str, int], dict[str, int]]:
+    """Saves and skills as the sheet shows them: with the flat bonuses its features and items
+    always give (Cloak of Protection), that rolls add on their own."""
+    from app.rules5e.effects import sourced
+    from app.rules5e.modifiers import Roll, roll_mods
+
+    always = sourced(passive_effects(sheet))
+    saves = {a: save_bonus(sheet, a) + roll_mods(always, Roll("save", a)).bonus for a in ABILITIES}
+    skills = {
+        s: skill_bonus(sheet, s) + roll_mods(always, Roll("check", a, s)).bonus
+        for s, a in SKILLS.items()
+    }
+    return saves, skills
+
+
 def initiative(sheet: Sheet) -> int:
     """Dexterity modifier, the sheet's own bonus and features that raise initiative only
     (Alert); bonuses to every Dexterity check come with the roll's other modifiers."""
@@ -1188,6 +1203,7 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
         if f.use is not None and f.use.kind == "shape" and f.use.forms is not None
     }
     weight, capacity = inventory.carrying(sheet)
+    saves, skills = _shown_bonus(sheet)
     return {
         "ac_formula": inventory.armor_class(sheet).formula
         if inventory.uses_inventory(sheet) or sheet.overrides.ac is not None
@@ -1198,11 +1214,11 @@ def derive(raw: dict[str, Any]) -> dict[str, Any]:
         "pending": len(build.pending(sheet.build)) if sheet.build.classes else 0,
         "proficiency": proficiency(sheet),
         "modifiers": {a: ability_mod(sheet, a) for a in ABILITIES},
-        "saves": {a: save_bonus(sheet, a) for a in ABILITIES},
-        "skills": {s: skill_bonus(sheet, s) for s in SKILLS},
-        "passive_perception": 10 + skill_bonus(sheet, "perception"),
-        "passive_insight": 10 + skill_bonus(sheet, "insight"),
-        "passive_investigation": 10 + skill_bonus(sheet, "investigation"),
+        "saves": saves,
+        "skills": skills,
+        "passive_perception": 10 + skills["perception"],
+        "passive_insight": 10 + skills["insight"],
+        "passive_investigation": 10 + skills["investigation"],
         # XP needed for the next level (None at level 20 and for NPCs).
         "xp_next": XP_TABLE[sheet.level] if sheet.kind == "pc" and sheet.level < 20 else None,
         "initiative": initiative(sheet),

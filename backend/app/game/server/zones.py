@@ -25,6 +25,7 @@ from app.models import MapObject, Player
 from app.rules5e import conditions as cond5e
 from app.rules5e import effects as effects5e
 from app.rules5e import geometry, monster_rules
+from app.rules5e import modifiers as mods5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e import zones as zones5e
 from app.rules5e.geometry import Box, Shape
@@ -218,6 +219,10 @@ class ZonesMixin(ServerBase):
         if obj.kind != "token" or "dead" in (obj.props.get("statuses") or []):
             return False
         if zone.immune_key and any(e.zone_immune == zone.immune_key for e in self._effects(obj)):
+            return False
+        if zone.spell and mods5e.zone_immune(
+            effects5e.sourced(self._own_effects(obj)[0]), mods5e.Roll("save", **zone.spell)
+        ):
             return False
         if zone.affects == "all":
             return True

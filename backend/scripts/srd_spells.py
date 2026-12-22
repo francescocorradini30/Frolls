@@ -208,16 +208,16 @@ SPELL_AUDIT: dict[str, dict] = {
     "Divine Smite": {"automation": "full"},
     "Ensnaring Strike": {
         "automation": "partial",
-        "by_hand": "Large or larger creatures save with Advantage. The target, or a creature "
-        "within reach of it, can take an action for a Strength (Athletics) check against "
-        "your spell save DC: on a success the target is freed.",
+        "by_hand": "Large or larger creatures save with Advantage. A creature within reach "
+        "of the target can take an action for a Strength (Athletics) check against your spell "
+        "save DC: on a success the target is freed.",
     },
     "Entangle": {
         "automation": "partial",
         "area": {"shape": "cube", "size_ft": 20},
-        "effects": effect("Entangle", **MINUTE_CONC, modifiers=gives("restrained")),
-        "by_hand": "The area is Difficult Terrain. A Restrained creature can take an action "
-        "for a Strength (Athletics) check against your spell save DC to free itself.",
+        "effects": effect("Entangle", **MINUTE_CONC, modifiers=gives("restrained"),
+                          escape_with="athletics"),
+        "by_hand": "The area is Difficult Terrain.",
     },
     "Expeditious Retreat": {
         "automation": "manual",
@@ -664,9 +664,7 @@ SPELL_AUDIT: dict[str, dict] = {
     "Web": {
         "automation": "partial",
         "by_hand": "The webs are Difficult Terrain and Lightly Obscured; unanchored webs "
-        "collapse at the start of your next turn. A Restrained creature can take an action "
-        "for a Strength (Athletics) check against your spell save DC to free itself. Fire "
-        "burns a 5-foot cube in 1 round (2d4 Fire).",
+        "collapse at the start of your next turn. Fire burns a 5-foot cube in 1 round (2d4 Fire).",
     },
     "Zone of Truth": NARRATIVE,
     # --- Level 3 -----------------------------------------------------------------------
@@ -901,8 +899,7 @@ SPELL_AUDIT: dict[str, dict] = {
     },
     "Black Tentacles": {
         "automation": "partial",
-        "by_hand": "The area is Difficult Terrain. A Restrained creature can take an action for "
-        "a Strength (Athletics) check against your spell save DC to free itself.",
+        "by_hand": "The area is Difficult Terrain.",
     },
     "Blight": {
         "automation": "partial",

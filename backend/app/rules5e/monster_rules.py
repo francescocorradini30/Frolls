@@ -40,6 +40,10 @@ TRAITS: dict[str, dict[str, Any]] = {
         "Pack Tactics",
         {"kind": "advantage", "filter": {"rolls": ["attack"], "ally_near": True}},
     ),
+    # Ignores the webs of the Web spell.
+    "monster-web-walker": _always(
+        "Web Walker", {"kind": "zone_immunity", "filter": {"spells": ["srd-2024_web"]}}
+    ),
     "monster-evasion": _always(
         "Evasion", {"kind": "evasion", "filter": {"rolls": ["save"], "abilities": ["dex"]}}
     ),

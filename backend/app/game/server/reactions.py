@@ -69,12 +69,7 @@ class ReactionsMixin(ServerBase):
                     continue
                 if sp.range_ft is not None and gap > sp.range_ft:
                     continue
-                slots = self._spell_slots(o, sheet, sp)
-                if slots:
-                    out.append(
-                        {"id": sp.id, "name": sp.name, "by": o.id, "cost": "reaction",
-                         "slots": slots, "on": "cast_near", "at": caster.id}
-                    )  # fmt: skip
+                out += self._spell_reactions(o, sheet, sp, "cast_near", at=caster.id)
         return out
 
     async def _counter_option(self, conn: Connection, msg: p.CombatOption) -> None:
@@ -100,10 +95,10 @@ class ReactionsMixin(ServerBase):
             raise GameError("{name} can't cast spells: {source}", name=name, source=held)
         sheet = self._sheet_for_token(user)
         character = self._represented(user)
-        spell = next((s for s in sheet.spells if s.id == option["id"]), None) if sheet else None
+        spell, paid = self._reaction_spell(sheet, option["id"]) if sheet else (None, None)
         if sheet is None or character is None or spell is None:
             raise GameError("this feature can't be used here")
-        slots = option.get("slots") or []
+        slots = [spell.level] if paid else option.get("slots") or []
         slot = msg.slot or (slots[0] if slots else 0)
         if spell.level and slot not in slots:
             raise GameError("no level {slot} spell slots left", slot=slot)
@@ -137,7 +132,9 @@ class ReactionsMixin(ServerBase):
                 caster_sheet = self._sheet_for_token(caster)
                 if cost and caster_sheet is not None:
                     await self._spend(self.objects[caster.id], cost, caster_sheet)
-            if spell.level > 0:
+            if paid is not None:
+                await self._spend_feature(user, paid, summary)
+            elif spell.level > 0:
                 await self._spend_slot(character, spell, slot, user)
             mine = self._sheet_for_token(user) or sheet
             await self._spend(self.objects[user.id], "reaction", mine)

@@ -657,6 +657,12 @@ FEATURE_PASSIVES: dict[str, dict] = {
         "vars": {"dice": {"of": "rogue", "steps": {1: 1, 3: 2, 5: 3, 7: 4, 9: 5, 11: 6,
                                                     13: 7, 15: 8, 17: 9, 19: 10}}},
     },
+    # Use Magic Device: any Spell Scroll.
+    "rogue_thief_use-magic-device": {
+        "name": "Use Magic Device",
+        "rounds": None,
+        "modifiers": [{"kind": "any_scroll"}],
+    },
     # Evasion: Dexterity saves for half damage: none on a success, half on a failure.
     "rogue_evasion": {
         "name": "Evasion",

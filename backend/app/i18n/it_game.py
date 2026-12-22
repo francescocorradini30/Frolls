@@ -279,6 +279,8 @@ IT_GAME: dict[str, str] = {
     "{name}: last charge, d20 = {face}": "{name}: ultima carica, d20 = {face}",
     "d20 {face} {mod} = {total} against DC {dc}": "d20 {face} {mod} = {total} contro CD {dc}",
     "{name} fails to read the scroll of {spell}": "{name} non riesce a leggere la pergamena di {spell}",
+    "Scroll read: {check}": "Pergamena letta: {check}",
+    "{spell} is not on {name}'s spell list": "{spell} non è nella lista degli incantesimi di {name}",
     "The scroll is lost.": "La pergamena è perduta.",
     "Check": "Prova",
     "Award": "Premio",

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityShort, damageType, lookup, masteryName, skillName, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, lookup, masteryName, orList, skillName, t } from '../i18n/index.svelte'
   import { ui } from '../state/ui.svelte'
   import type { Character, Effect, MapObject, SheetAttack, SheetFeature, SheetSpell, TurnAction, TurnEntry } from '../net/protocol'
   import { feetLabel } from '../canvas/rules'
@@ -179,7 +179,7 @@
     return base * (1 + dashes)
   })
 
-  /** What grapples this creature (an effect with an escape DC, or a plain grapple): the
+  /** What holds this creature (an effect with an escape DC, Web included, or a plain grapple): the
    *  Escape action, with the DC when known. */
   const holds = $derived.by(() => {
     void store.objectsVersion
@@ -188,6 +188,10 @@
     )
   })
   const escapeDc = $derived(Math.max(0, ...holds.map((e) => e.escape_dc ?? 0)))
+  const escapeSkill = $derived.by(() => {
+    const only = holds.find((e) => e.escape_with)?.escape_with
+    return only ? skillName(only) : orList([skillName('athletics'), skillName('acrobatics')])
+  })
 
   const STANDARD = $derived<{ id: string; label: string; target: boolean; bonus: boolean; hint: string }[]>([
     { id: 'dash', label: `🏃 ${t('ab.dash')}`, target: false, bonus: true, hint: t('ab.dashHint') },
@@ -199,7 +203,7 @@
     { id: 'shove', label: `💥 ${t('ab.shove')}`, target: true, bonus: false, hint: t('ab.shoveHint') },
     ...(holds.length
       ? [{ id: 'escape', label: `🔓 ${t('ab.escape')}`, target: false, bonus: false,
-           hint: escapeDc ? t('ab.escapeHintDc', { dc: escapeDc }) : t('ab.escapeHint') }]
+           hint: escapeDc ? t('ab.escapeHintDc', { dc: escapeDc, skill: escapeSkill }) : t('ab.escapeHint') }]
       : []),
     { id: 'hide', label: `🫥 ${t('ab.hide')}`, target: false, bonus: true, hint: t('ab.hideHint') },
     { id: 'search', label: `🔍 ${t('ab.search')}`, target: false, bonus: false, hint: t('ab.searchHint') },

@@ -774,6 +774,23 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 
 ## Next
 
+**Stage 17a done (v0.15.1)**: second playtest, rules and imports (B54–B59, B64).
+`EffectDef.escape_with` ("athletics" / "acrobatics"): the only skill that escapes an effect;
+without a written `escape_dc` the DC is the creator's (Web, Entangle, Black Tentacles,
+Ensnaring Strike). New modifier kinds: `zone_immunity` (the areas of the filter's spells never
+affect the bearer: trait Web Walker, checked in `_zone_affects` on `_own_effects`) and
+`any_scroll` (Use Magic Device). Importer: `attack_from_text` reads the 33 attacks Open5e keeps
+only as text, multiattack with "and" / "X or Y attacks", `MEDIUM_OR_SMALL`, no armor text;
+`_spend` counts a monster's single attacks up to its Multiattack as one action. Spells as
+reactions go through `_spell_reactions` (slots, plus one option per feature that casts it free:
+Magic Initiate's Shield; `_reaction_spell` resolves it back). "Make it a hit" offers
+`_hit_options`. `_read_scroll` refuses spells off the class list to players
+(`build.on_spell_list`), warns the GM, and its successful check is a note on the card.
+`derived.saves` / `skills` / passives include flat passive bonuses (`_shown_bonus`); rolls still
+add them on their own. Tests: `FROLLS_TEST_DB` picks the database, so parts of the suite can run
+side by side; `CHROME_ARGS` for the e2e. **Next: stage 17b** (B61, B62, B65, B66) on the owner's
+go.
+
 **Stage 15d done (v0.14.10)**: Weapon Mastery as data (B35). Class choice `<class>:mastery`
 (`ChoiceRule.weapons` "any" / "melee" / "finesse_light", count from the class table column or
 `count`: Barbarian, Fighter, Paladin, Ranger, Rogue; options = base weapons with a mastery

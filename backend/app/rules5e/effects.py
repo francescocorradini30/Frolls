@@ -96,6 +96,8 @@ class Effect(BaseModel):
     # A grapple the bearer can escape with an action: Strength (Athletics) or Dexterity
     # (Acrobatics) check against this DC ends the effect.
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    # The only skill that escapes it (Web: Athletics); "" = the better of the two.
+    escape_with: Literal["", "athletics", "acrobatics"] = ""
     # Immune to an aura (key `Zone.immune_key`: the aura's creature and effect).
     zone_immune: Annotated[str, Field(max_length=80)] | None = None
     broken_by: Annotated[list[Break], Field(max_length=4)] = []
@@ -280,7 +282,9 @@ class EffectDef(BaseModel):
     drops_concentration: bool = False
     emanation: Emanation | None = None
     bloodied: bool = False
+    # With `escape_with` and no DC written, the DC is the creator's (Web: its spell save DC).
     escape_dc: Annotated[int, Field(ge=1, le=40)] | None = None
+    escape_with: Literal["", "athletics", "acrobatics"] = ""
     broken_by: Annotated[list[Break], Field(max_length=4)] = []
     curse: bool = False
     then: Annotated[str, Field(max_length=80)] = ""
@@ -389,7 +393,8 @@ def instantiate(
         emanation=defn.emanation,
         bloodied=defn.bloodied,
         off_when_hurt=defn.off_when_hurt,
-        escape_dc=defn.escape_dc,
+        escape_dc=defn.escape_dc or (dc if defn.escape_with else None),
+        escape_with=defn.escape_with,
         broken_by=defn.broken_by,
         curse=defn.curse,
         then=defn.then,

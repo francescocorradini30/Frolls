@@ -252,6 +252,7 @@ IT: dict[str, str] = {
     "{name} has nothing readied": "{name} non ha niente di preparato",
     "the readied spell was lost: concentration ended": "l'incantesimo preparato è perso: la concentrazione è finita",
     "this attack roll can't be made again": "questo tiro per colpire non si può ripetere",
+    "{spell} is not on {name}'s spell list: the scroll is unintelligible": "{spell} non è nella lista degli incantesimi di {name}: la pergamena è incomprensibile",
     "nothing holds this creature": "niente trattiene questa creatura",
     "{name} already used the action this turn": "{name} ha già usato l'azione in questo turno",
     "{name} already used the bonus action this turn": "{name} ha già usato l'azione bonus in questo turno",

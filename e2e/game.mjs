@@ -681,7 +681,7 @@ await card.waitFor({ timeout: 3000 })
 check('roll template shows as a card', (await card.locator('.template-title').innerText()) === 'Longbow' && (await card.locator('.inline').count()) === 1)
 
 // 36. Token action of the character, with its attribute
-await gm.locator('.journal .character', { hasText: 'Aria the Ranger' }).click().catch(async () => {
+await gm.locator('.journal .character', { hasText: 'Aria the Ranger' }).click({ timeout: 3000 }).catch(async () => {
   await gm.getByRole('button', { name: 'Journal' }).click()
   await gm.locator('.journal .character', { hasText: 'Aria the Ranger' }).click()
 })
@@ -1210,7 +1210,7 @@ await gm.waitForFunction(() => window.__store.objects.get('ab-g')?.props.bar1?.v
 const hpAfter = await gobHp()
 check('the hit is applied to the goblin', hpAfter < 40, String(hpAfter) + ' ' + JSON.stringify(await gm.evaluate(() => window.__store.chat.findLast((m) => m.roll?.card?.action === 'Battleaxe')?.roll.card)))
 await pl.screenshot({ path: `${OUT}/pl-combat-card.png` })
-await gm.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', { name: 'Change result' }).click().catch(() => {})
+await gm.locator('.card', { hasText: 'Battleaxe' }).last().getByRole('button', { name: 'Change result' }).click({ timeout: 3000 }).catch(() => {})
 const editBtn = gm.getByRole('button', { name: 'Edit damage' })
 const editFree = await editBtn.evaluate((b) => {
   const r = b.getBoundingClientRect()
@@ -2053,7 +2053,7 @@ check('the sheet opens with the starting weapons as actions', (await pl.locator(
 await pl.keyboard.press('Escape')
 
 // GM tools, Party view: G opens the Table tab; Mira's row shows her AC and follows her hit points.
-await gm.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await gm.locator('.topbar').click({ position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => {})
 await gm.keyboard.press('g')
 const miraRow = gm.locator(`[data-testid="party-rows"] li[data-character="${miraId}"]`)
 await miraRow.waitFor({ timeout: 3000 }).catch(() => {})
@@ -2071,14 +2071,14 @@ await gm.locator('.views button', { hasText: 'Party' }).click()
 
 // Shortcuts (?), command palette (Ctrl+K), credits, one-row sidebar.
 check('the sidebar tabs fit on one row', await gm.evaluate(() => document.querySelector('.sidebar .tabs').getBoundingClientRect().height < 60))
-await gm.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await gm.locator('.topbar').click({ position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => {})
 await gm.keyboard.press('Shift+Slash')
 const keysDialog = gm.getByRole('dialog', { name: 'Keyboard shortcuts' })
 await keysDialog.waitFor({ timeout: 3000 }).catch(() => {})
 check('? lists the shortcuts, GM ones included', (await keysDialog.textContent().catch(() => ''))?.includes('Shift+G'))
 await gm.keyboard.press('Escape')
 await pl.evaluate(() => { window.__store.openCharacterId = null })
-await pl.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await pl.locator('.topbar').click({ position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => {})
 await pl.keyboard.press('Shift+Slash')
 const plKeys = pl.getByRole('dialog', { name: 'Keyboard shortcuts' })
 await plKeys.waitFor({ timeout: 3000 }).catch(() => {})
@@ -2117,7 +2117,7 @@ const chip = pl.locator('.tray .prompt', { hasText: 'Stealth' })
 await chip.waitFor({ timeout: 3000 }).catch(() => {})
 check('a requested check reaches the player tray', (await chip.count()) === 1, String(await chip.count()))
 await pl.evaluate(() => { window.__store.openCharacterId = null })
-await pl.locator('.topbar').click({ position: { x: 5, y: 5 } }).catch(() => {})
+await pl.locator('.topbar').click({ position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => {})
 await pl.keyboard.press('Enter')
 const checkDone = await gm.waitForFunction(() => { const c = window.__store.chat.findLast((m) => m.roll?.card?.kind === 'check')?.roll.card; return !!c && c.rows[0].outcome !== 'pending' }, null, { timeout: 3000 }).then(() => true, () => false)
 check('Enter rolls it and the GM card gets the result', checkDone)
