@@ -51,4 +51,5 @@ export const token: typeof en = {
   'stamp.original': "Usa l'originale",
   'stamp.update': 'Aggiorna il token',
   'stamp.create': 'Crea il token',
+  'token.sidesHint': 'Un token a più facce passa da un\'immagine all\'altra: una moneta, una porta aperta o chiusa, una creatura che cambia forma. Clic destro sul token per scegliere una faccia o una a caso.',
 }

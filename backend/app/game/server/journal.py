@@ -32,6 +32,7 @@ from app.models import (
     Player,
 )
 from app.rules5e import build as build5e
+from app.rules5e import lookup
 
 
 class JournalMixin(ServerBase):
@@ -579,7 +580,9 @@ class MacroResolver:
             raise macros.MacroError("select a token first")
         obj = self.server.objects.get(token_id)
         if obj is None or obj.kind != "token" or not self.server._can_see(self.player, obj):
-            raise macros.MacroError(f"the {ref} token does not exist")
+            if ref == "target":
+                raise macros.MacroError("the target token does not exist")
+            raise macros.MacroError("the selected token does not exist")
         return obj
 
     def _character(self, ref: str) -> Character:
@@ -587,7 +590,9 @@ class MacroResolver:
             obj = self._token(ref)
             character = self.server.characters.get(obj.props.get("represents") or "")
             if character is None:
-                raise macros.MacroError(f"the {ref} token does not represent a character")
+                if ref == "target":
+                    raise macros.MacroError("the target token does not represent a character")
+                raise macros.MacroError("the selected token does not represent a character")
         elif ref.startswith(macros.BOUND):
             character = self.server.characters.get(ref[1:])
         else:
@@ -601,7 +606,9 @@ class MacroResolver:
                 None,
             )
         if character is None or not self.server._sees_character(self.player, character):
-            raise macros.MacroError(f'no character named "{ref}"')
+            if ref in self.tokens or ref.startswith(macros.BOUND):
+                raise macros.MacroError("you can't read that character")
+            raise macros.MacroError('no character named "{name}"', name=ref)
         return character
 
     def ability(self, ref: str, name: str) -> tuple[str, str]:
@@ -609,7 +616,9 @@ class MacroResolver:
         key = name.casefold()
         found = next((a for a in character.abilities if a["name"].casefold() == key), None)
         if found is None:
-            raise macros.MacroError(f'{character.name} has no ability "{name}"')
+            raise macros.MacroError(
+                '{character} has no ability "{name}"', character=character.name, name=name
+            )
         return found["action"], character.id
 
     def attribute(self, ref: str, name: str, use_max: bool) -> str:
@@ -626,6 +635,13 @@ class MacroResolver:
                 return "0" if value is None else _number(value)
         character = self._character(ref)
         found = next((a for a in character.attributes if a["name"].casefold() == key), None)
-        if found is None:
-            raise macros.MacroError(f'{character.name} has no attribute "{name}"')
-        return found["max" if use_max else "current"] or "0"
+        if found is not None:
+            return found["max" if use_max else "current"] or "0"
+        # No attribute of its own by that name: the 5e sheet's (wis, stealth, ac…).
+        if character.sheet:
+            value = lookup.sheet_value(character.sheet, name, use_max)
+            if value is not None:
+                return str(value)
+        raise macros.MacroError(
+            '{character} has no attribute "{name}"', character=character.name, name=name
+        )

@@ -140,4 +140,7 @@ export const inventory = {
   'inv.dexMax': 'Dexterity max',
   'inv.bonusAc': 'Bonus to AC',
   'inv.needsAttune': 'Requires attunement',
+  'inv.kg': (p: { n: string }) => `${p.n} kg`,
+  'inv.lb': (p: { n: string }) => `${p.n} lb`,
+  'inv.weightKg': 'Weight (kg)',
 }

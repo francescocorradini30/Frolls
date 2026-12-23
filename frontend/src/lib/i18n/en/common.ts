@@ -14,4 +14,5 @@ export const common = {
   'common.name': 'Name',
   'common.restore': 'Restore',
   'common.archive': 'Archive',
+  'common.dismiss': 'Dismiss',
 }

@@ -101,4 +101,5 @@ export const play: typeof en = {
   'featCat.origin': 'Origine',
   'featCat.fighting_style': 'Stile di combattimento',
   'featCat.epic_boon': 'Dono epico',
+  'play.charges': (p) => `${p.left}/${p.max} cariche`,
 }

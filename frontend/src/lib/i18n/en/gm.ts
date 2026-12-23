@@ -108,4 +108,8 @@ export const gm = {
   'gm.shortRest': 'Short rest',
   'gm.longRestTitle': 'Long rest for these characters',
   'gm.longRest': 'Long rest',
+  'card.concKept': 'kept',
+  'card.concLost': 'lost',
+  'gm.milestone': 'Milestones',
+  'gm.levelsReady': (p: { n: number }) => (p.n === 1 ? '1 level to take' : `${p.n} levels to take`),
 }

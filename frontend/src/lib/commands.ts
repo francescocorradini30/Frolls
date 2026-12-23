@@ -73,6 +73,7 @@ export function commands(): Command[] {
     { id: 'end-turn', label: t('cmd.end-turn'), group: 'Combat', keys: t('cmd.keys.end-turn') },
     { id: 'start-combat', label: t('cmd.start-combat'), group: 'GM', when: gm,
       run: () => store.send({ type: 'combat.start', token_ids: selectedTokens() }) },
+    { id: 'prev-turn', label: t('turn.backShort'), group: 'GM', when: gm, run: () => store.send({ type: 'turn.back' }) },
     { id: 'next-turn', label: t('cmd.next-turn'), group: 'GM', when: gm, run: () => store.send({ type: 'turn.next' }) },
     { id: 'end-combat', label: t('cmd.end-combat'), group: 'GM', when: gm, run: () => store.send({ type: 'combat.end' }) },
     { id: 'request-roll', label: t('cmd.request-roll'), group: 'GM', keys: t('cmd.keys.request-roll'),

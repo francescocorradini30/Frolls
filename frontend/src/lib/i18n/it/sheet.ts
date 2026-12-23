@@ -95,4 +95,6 @@ export const sheet: typeof en = {
   'lvl.newClass': (p) => `${p.name} 1 (nuova classe)`,
   'lvl.hpPreview': (p) => `PF massimi circa ${p.max}`,
   'lvl.later': 'Le scelte lasciate vuote restano in ⚠ da completare dopo.',
+  'cs.sheet5e': 'Scheda 5e:',
+  'lvl.hpNext': (p) => `PF massimi ${p.max}`,
 }

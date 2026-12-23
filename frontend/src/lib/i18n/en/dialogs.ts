@@ -69,4 +69,6 @@ export const dialogs = {
   'award.givenTo': 'Given to',
   'award.reasonPlaceholder': 'Reason (optional)',
   'award.reason': 'Reason',
+  'award.each': 'each',
+  'award.share': (p: { xp: number }) => `${p.xp} XP each`,
 }

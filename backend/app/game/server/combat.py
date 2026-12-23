@@ -1125,6 +1125,11 @@ class CombatMixin(ServerBase):
             raise GameError("it is not your turn")
         await self._next_turn(player)
 
+    @captured("turn.back", "previous turn")
+    async def on_turn_back(self, conn: Connection, msg: p.TurnBack) -> None:
+        self._require_gm(conn)
+        await self._previous_turn()
+
     async def on_turn_sort(self, conn: Connection, msg: p.TurnSort) -> None:
         self._require_gm(conn)
         assert self.game is not None

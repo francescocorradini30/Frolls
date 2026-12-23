@@ -206,12 +206,12 @@
     for (const it of sheet.inventory as SheetItem[]) {
       if (!it.use) continue
       const cost = it.ref.startsWith('srd-2024_potion') ? potion : it.use.cost
-      const note = it.charges ? `${it.charges.max - it.charges.used}/${it.charges.max} charges` : it.qty > 1 ? `×${it.qty}` : ''
+      const note = it.charges ? t('play.charges', { left: it.charges.max - it.charges.used, max: it.charges.max }) : it.qty > 1 ? `×${it.qty}` : ''
       out[cost].push({ kind: 'item', id: it.id, name: it.name, use: it.use, note, formula: it.use.formula ?? '' })
     }
     for (const f of sheet.features as SheetFeature[]) {
       // Features used on a combat card (Indomitable) have no button here.
-      if (!f.use || f.use.on) continue
+      if (!f.use || f.use.on || (f.use.kind === 'unshape' && !sheet.form)) continue
       const r = sheet.resources.find((x) => x.id === f.resource_id)
       // The formula as it is now ("{dice}d8+@wis" -> "1d8+3"), from the server.
       const formula = d?.uses?.[f.id] ?? f.use.formula ?? ''
@@ -325,7 +325,7 @@
                 <span class="name">{a.name}</span>
                 {#if a.kind === 'attack'}<span class="hit">{signed(da?.to_hit)}</span>
                 {:else}<span class="hit">{t('card.dc', { dc: da?.dc ?? 0 })} {a.save ? abilityShort(a.save) : ''}</span>{/if}
-                {#if da?.damage}<span class="dmg">{da.damage} {a.damage_type}</span>{/if}
+                {#if da?.damage}<span class="dmg">{da.damage} {damageType(a.damage_type)}</span>{/if}
                 <span class="range muted">{a.range_normal ? `${dist(a.range_normal)}/${dist(a.range_long ?? a.range_normal)}` : a.reach ? dist(a.reach) : ''}</span>
                 {#if a.mastery}<span class="muted tag" title={t('play.masteryTitle')}>{masteryName(a.mastery)}</span>{/if}
                 {#if isTweaked(sheet, a.id)}<span class="muted tag" title={t('atk.tweaked')}>✎</span>{/if}
@@ -353,7 +353,7 @@
               <div class="spell-row">
               <button class="action" disabled={!editable} onclick={() => use(u.kind, u.id, u.use, u.name)}>
                 <span class="name">{u.name}{#if u.note}<small class="muted"> {u.note}</small>{/if}</span>
-                {#if u.formula}<span class="dmg">{u.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : u.use.damage_type}</span>{/if}
+                {#if u.formula}<span class="dmg">{u.formula} {u.use.kind === 'heal' ? t('play.healing') : u.use.kind === 'temp' ? t('play.tempHpShort') : damageType(u.use.damage_type)}</span>{/if}
                 {#each u.use.effects ?? [] as a, i (i)}<span class="muted tag">{lookup(`effectPreset.${a.effect.preset}`) ?? a.effect.name}</span>{/each}
               </button>
               {#if f}<button class="mini" aria-label={t('atk.about', { name: u.name })} title={t('atk.about', { name: u.name })} onclick={() => expand(f.id, f.ref)}>ⓘ</button>{/if}
@@ -425,7 +425,7 @@
               <button class="action" onclick={() => cast(sp)} title={t('play.cast', { name: sp.name })}>
                 <span class="tag time">{TIME[sp.casting_time ?? 'action']}</span>
                 <span class="name">{sp.name}{#if sp.item}<small class="muted" title={t('play.fromItem', { name: itemName(sp.item) })}> ◈ {itemCharges(sp)}</small>{/if}{#if sp.concentration}<small title={t('card.concentration')}> ◎</small>{/if}{#if sp.ritual}<small title={t('play.ritual')}> ®</small>{/if}</span>
-                {#if sp.damage}<span class="dmg">{sp.damage} {sp.heal ? 'healing' : sp.damage_type}</span>{/if}
+                {#if sp.damage}<span class="dmg">{sp.damage} {sp.heal ? t('play.healing') : damageType(sp.damage_type)}</span>{/if}
                 {#if sp.save}<span class="hit">{t('card.save', { ability: abilityShort(sp.save) })}</span>{:else if sp.attack}<span class="hit">{t('play.attack')}</span>{/if}
               </button>
               <button class="mini" aria-label={t('play.about', { name: sp.name })} onclick={() => expand(sp.id, '')}>ⓘ</button>

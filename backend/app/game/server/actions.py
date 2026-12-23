@@ -3865,7 +3865,7 @@ class ActionsMixin(ServerBase):
                     await self._write_health(target, out, f"GM changed the damage to {name}")
                 r["taken"] = msg.damage
                 self._row_health(self.objects[target.id], r)
-            r["notes"] = [*r.get("notes", []), "changed by the GM"]
+            r["notes"] = [*r.get("notes", []), L("changed by the GM")]
             notes, cap.fold = cap.fold, None
             seq = self.seq + 1
         card["rows"] = rows

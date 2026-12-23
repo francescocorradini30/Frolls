@@ -110,4 +110,8 @@ export const gm: typeof en = {
   'gm.shortRest': 'Riposo breve',
   'gm.longRestTitle': 'Riposo lungo per questi personaggi',
   'gm.longRest': 'Riposo lungo',
+  'card.concKept': 'mantenuta',
+  'card.concLost': 'persa',
+  'gm.milestone': 'Traguardi',
+  'gm.levelsReady': (p) => (p.n === 1 ? '1 livello da prendere' : `${p.n} livelli da prendere`),
 }

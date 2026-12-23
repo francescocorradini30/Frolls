@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte'
   import { store } from '../state/game.svelte'
 
   const ICON = { info: 'ℹ', success: '✓', error: '⚠' }
 </script>
 
 <div class="toasts" aria-live="polite">
-  {#each store.toasts as t (t.id)}
-    <button class="toast panel {t.kind}" onclick={() => store.dismissToast(t.id)} title="Dismiss">
-      <span class="icon">{ICON[t.kind]}</span>
-      <span>{t.text}</span>
-      {#if t.count > 1}<span class="count">×{t.count}</span>{/if}
+  {#each store.toasts as toast (toast.id)}
+    <button class="toast panel {toast.kind}" onclick={() => store.dismissToast(toast.id)} title={t('common.dismiss')}>
+      <span class="icon">{ICON[toast.kind]}</span>
+      <span>{toast.text}</span>
+      {#if toast.count > 1}<span class="count">×{toast.count}</span>{/if}
     </button>
   {/each}
 </div>

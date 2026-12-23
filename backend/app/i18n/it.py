@@ -260,4 +260,17 @@ IT: dict[str, str] = {
     "{attack}: {why}": "{attack}: {why}",
     "{name} can't move that far: {left} of movement left": "{name} non può muoversi così lontano: restano {left} di movimento",
     "{name} was already used this turn": "{name} è già stato usato in questo turno",
+    # Macros reading tokens and sheets
+    "the target token does not exist": "il token bersaglio non esiste",
+    "the selected token does not exist": "il token selezionato non esiste",
+    "the target token does not represent a character": "il token bersaglio non rappresenta un personaggio",
+    "the selected token does not represent a character": "il token selezionato non rappresenta un personaggio",
+    "you can't read that character": "non puoi leggere quel personaggio",
+    'no character named "{name}"': 'nessun personaggio si chiama "{name}"',
+    '{character} has no ability "{name}"': '{character} non ha la capacità "{name}"',
+    '{character} has no attribute "{name}"': '{character} non ha l\'attributo "{name}"',
+    "this is the first turn of the combat": "questo è il primo turno del combattimento",
+    "combat has not started": "il combattimento non è iniziato",
+    "select a token first": "seleziona prima un token",
+    "the hit points of that creature are hidden": "i punti ferita di quella creatura sono nascosti",
 }

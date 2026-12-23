@@ -5,6 +5,7 @@
   import { store } from '../state/game.svelte'
   import { initials } from '../util/ids'
   import { pickFile, uploadImage } from '../util/upload'
+  import JournalText from './JournalText.svelte'
   import LevelUp from './LevelUp.svelte'
   import Sheet5e from './Sheet5e.svelte'
   import SheetPlay from './SheetPlay.svelte'
@@ -93,20 +94,6 @@
     }
     walk(null, 0)
     return out
-  })
-
-  /** Bio split into text and [Name] links to other journal entries. */
-  const bioParts = $derived.by(() => {
-    const parts: { text: string; link?: string }[] = []
-    let last = 0
-    for (const m of bio.matchAll(/\[([^[\]\n]{1,120})\]/g)) {
-      const target = store.characters.find((c) => c.name.toLowerCase() === m[1].trim().toLowerCase())
-      if (!target) continue
-      parts.push({ text: bio.slice(last, m.index) }, { text: m[1], link: target.id })
-      last = m.index + m[0].length
-    }
-    parts.push({ text: bio.slice(last) })
-    return parts
   })
 
   async function chooseAvatar() {
@@ -223,7 +210,7 @@
   {/if}
 
   {#if levelUp && character.sheet?.build?.classes?.length}
-    <LevelUp {character} onClose={() => { levelUp = false; levelButton?.focus() }} />
+    <LevelUp {character} blocked={levelBlock} onClose={() => { levelUp = false; levelButton?.focus() }} />
   {/if}
   {#if tab === 'sheet' && character.sheet}
     <div class="body">
@@ -232,7 +219,7 @@
   {:else}
   {#if !character.sheet && editable}
     <div class="create">
-      <span class="muted">5e sheet:</span>
+      <span class="muted">{t('cs.sheet5e')}</span>
       <button class="btn small" onclick={() => createSheet('pc')}>{t('cs.createPc')}</button>
       <button class="btn small" onclick={() => createSheet('npc')}>{t('cs.createNpc')}</button>
     </div>
@@ -277,11 +264,7 @@
         placeholder={t('cs.bioPlaceholder')}></textarea>
     {:else if bio.trim()}
       <p class="bio">
-        {#each bioParts as part, i (i)}
-          {#if part.link}
-            <button class="link" onclick={() => (store.openCharacterId = part.link!)}>{part.text}</button>
-          {:else}{part.text}{/if}
-        {/each}
+        <JournalText text={bio} />
       </p>
     {:else}
       <p class="muted">{t('cs.noBio')}</p>
@@ -479,14 +462,6 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .link {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--accent-3);
-    cursor: pointer;
-    font: inherit;
   }
   .link:hover {
     text-decoration: underline;

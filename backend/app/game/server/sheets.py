@@ -814,7 +814,11 @@ class SheetsMixin(ServerBase):
                 "combat.apply",
                 f'long rest of "{character.name}"',
             )
-        template = {"name": "default", "title": f"{character.name}: {label}", "fields": fields}
+        template = {
+            "name": "default",
+            "title": L("{name}: {what}", name=character.name, what=label),
+            "fields": fields,
+        }
         await self._post_chat(
             player, character.name, "", {"main": None, "inline": rolls, "template": template}
         )

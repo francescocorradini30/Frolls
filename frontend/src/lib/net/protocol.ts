@@ -1484,6 +1484,7 @@ export type ClientMessage = { rid?: string } & (
   | { type: 'turn.update'; id: string; value?: string; name?: string }
   | { type: 'turn.remove'; id: string }
   | { type: 'turn.next' }
+  | { type: 'turn.back' }
   | { type: 'turn.sort'; descending?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }

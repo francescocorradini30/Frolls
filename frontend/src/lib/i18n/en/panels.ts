@@ -142,4 +142,6 @@ export const panels = {
   'cmd.keys.show': 'Shift+Z',
   'cmd.keys.pause': 'Ctrl+Shift+P',
   'cmd.selectFirst': 'Select the tokens that roll first',
+  'turn.backShort': 'Previous turn',
+  'turn.back': 'Previous turn (what happened in between stays: undo it from its cards)',
 }

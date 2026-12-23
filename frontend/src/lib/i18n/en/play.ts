@@ -99,4 +99,5 @@ export const play = {
   'featCat.origin': 'Origin',
   'featCat.fighting_style': 'Fighting Style',
   'featCat.epic_boon': 'Epic Boon',
+  'play.charges': (p: { left: number; max: number }) => `${p.left}/${p.max} charges`,
 }

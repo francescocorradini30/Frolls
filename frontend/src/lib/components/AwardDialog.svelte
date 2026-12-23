@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../i18n/index.svelte'
+  import { lookup, t } from '../i18n/index.svelte'
   // GM: XP, milestone levels, coins and items for characters, in one card and one undo.
   import type { Coin, SheetItem } from '../net/protocol'
   import { store } from '../state/game.svelte'
@@ -75,11 +75,13 @@
         <button class:active={chosen.includes(c.id)} onclick={() => toggle(c.id)}>{c.name}</button>
       {/each}
     </div>
-    <div class="line">
+    {#if advancement !== 'milestone' || xp}
+      <div class="line">
       <label>{t('award.xp')} <input type="number" min="0" bind:value={xp} aria-label={t('award.xp')} /></label>
-      <label class="check"><input type="checkbox" bind:checked={xpEach} /> each</label>
-      <span class="muted">{share} XP each</span>
-    </div>
+      <label class="check"><input type="checkbox" bind:checked={xpEach} /> {t('award.each')}</label>
+      <span class="muted">{t('award.share', { xp: share })}</span>
+      </div>
+    {/if}
     <div class="line">
       <label title={advancement === 'milestone' ? t('award.levelsUnlock') : t('award.levelsMilestone')}
         >{t('award.levels')} <input type="number" min="0" max="5" bind:value={levels} aria-label={t('award.levels')} /></label
@@ -88,7 +90,7 @@
     </div>
     <div class="line coins">
       {#each COINS as c (c)}
-        <label>{c} <input type="number" min="0" bind:value={coins[c]} aria-label={c} /></label>
+        <label>{lookup(`coin.${c}`) ?? c} <input type="number" min="0" bind:value={coins[c]} aria-label={c} /></label>
       {/each}
     </div>
     <span class="muted small">{t('award.coinsHint')}</span>
@@ -105,16 +107,19 @@
         {/each}
       </div>
     {/if}
-    {#each items as it (it.key)}
-      <div class="line item">
-        <span class="iname">{it.name}</span>
-        <input type="number" min="1" bind:value={it.qty} aria-label={t('award.qty')} />
-        <select bind:value={it.to} aria-label={t('award.givenTo')}>
-          {#each party.filter((c) => chosen.includes(c.id)) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-        </select>
-        <button class="icon" aria-label={t('common.remove')} onclick={() => (items = items.filter((x) => x.key !== it.key))}>✕</button>
-      </div>
-    {/each}
+    <!-- Always this tall: adding an item must not move what is above. -->
+    <div class="items">
+      {#each items as it (it.key)}
+        <div class="line item">
+          <span class="iname">{it.name}</span>
+          <input type="number" min="1" bind:value={it.qty} aria-label={t('award.qty')} />
+          <select bind:value={it.to} aria-label={t('award.givenTo')}>
+            {#each party.filter((c) => chosen.includes(c.id)) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+          </select>
+          <button class="icon" aria-label={t('common.remove')} onclick={() => (items = items.filter((x) => x.key !== it.key))}>✕</button>
+        </div>
+      {/each}
+    </div>
     <input bind:value={reason} placeholder={t('award.reasonPlaceholder')} aria-label={t('award.reason')} />
   {#snippet actions()}
     <button class="btn" onclick={onClose}>{t('common.cancel')}</button>
@@ -136,8 +141,16 @@
     flex-wrap: wrap;
     gap: 4px;
   }
+  .items {
+    height: 96px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
   .results {
-    max-height: 120px;
+    height: 96px;
+    align-content: flex-start;
     overflow-y: auto;
   }
   .chips button,

@@ -144,4 +144,6 @@ export const panels: typeof en = {
   'cmd.keys.show': 'Maiusc+Z',
   'cmd.keys.pause': 'Ctrl+Maiusc+P',
   'cmd.selectFirst': 'Prima seleziona i token che tirano',
+  'turn.backShort': 'Turno precedente',
+  'turn.back': 'Turno precedente (quello che è successo nel frattempo resta: annullalo dalle carte)',
 }

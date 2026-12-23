@@ -14,7 +14,7 @@ from app.game import protocol as p
 from app.game.serialize import object_dict
 from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.encounters import spiral
-from app.i18n import L
+from app.i18n import L, freeze, localize
 from app.models import Character, MapObject, Player
 from app.rules5e import build as build5e
 from app.rules5e import inventory
@@ -40,6 +40,11 @@ class CharactersMixin(ServerBase):
             int(self.option_or("point_buy_max", 15)),
             int(self.option_or("point_buy_points", 27)),
         )
+
+    @staticmethod
+    def _said(conn: Connection, value: Any) -> Any:
+        """`value` with its texts in the reader's language."""
+        return localize(freeze(value), conn.locale)
 
     def _may_build(self, player: Player, character: Character | None) -> None:
         if player.is_gm:
@@ -100,6 +105,7 @@ class CharactersMixin(ServerBase):
         else:
             build = Build.model_validate(msg.build.model_dump(exclude={"equipment", "size"}))
         base = Sheet.model_validate(character.sheet) if character and character.sheet else Sheet()
+        build = with_hp_rolls(build, base)
         sheet, errors = self._built_sheet(base, build, msg.build.size)
         sheet = equip_new(sheet, build, msg.build.equipment) if character is None else sheet
         conn.send(
@@ -109,10 +115,10 @@ class CharactersMixin(ServerBase):
                 "build": build.model_dump(),
                 "sheet": sheet.model_dump(),
                 "derived": _derive(sheet),
-                "pending": build5e.pending(build),
-                "choices": [c.as_dict() for c in build5e.choices(build)],
+                "pending": self._said(conn, build5e.pending(build)),
+                "choices": self._said(conn, [c.as_dict() for c in build5e.choices(build)]),
                 "abilities": build5e.ability_parts(sheet),
-                "errors": errors,
+                "errors": self._said(conn, errors),
             }
         )
 
@@ -148,6 +154,7 @@ class CharactersMixin(ServerBase):
             raise GameError(errors[0]["message"])
         if character is not None:
             base = Sheet.model_validate(character.sheet) if character.sheet else Sheet()
+            build = with_hp_rolls(build, base)
             sheet, _ = self._built_sheet(base, build, msg.build.size)
             values: dict[str, Any] = {"sheet": sheet.model_dump()}
             if msg.name:
@@ -325,6 +332,17 @@ class CharactersMixin(ServerBase):
                 "hp_max": out.hp.max,
             }
         )
+
+
+def with_hp_rolls(build: Build, base: Sheet) -> Build:
+    """The hit points already rolled at the levels the character has, which the wizard does
+    not send; dropped when its classes change."""
+    rolls = base.build.hp_rolls
+    if not rolls or [c.key for c in base.build.classes] != [
+        c.key for c in build.classes[: len(base.build.classes)]
+    ]:
+        return build
+    return build.model_copy(update={"hp_rolls": list(rolls)})
 
 
 def compendium_sizes(build: Build) -> list[str]:

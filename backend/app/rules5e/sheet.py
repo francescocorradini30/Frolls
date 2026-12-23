@@ -1276,4 +1276,4 @@ def use_formula(
 def tidy(formula: str) -> str:
     """A filled formula to read: "1d8+(3)" -> "1d8+3", "1d8+(-1)" -> "1d8-1"."""
     out = re.sub(r"\+\((-?\d+)\)", lambda m: f"{int(m.group(1)):+d}", formula)
-    return re.sub(r"\((-?\d+)\)", r"", out)
+    return re.sub(r"\((-?\d+)\)", r"\1", out)

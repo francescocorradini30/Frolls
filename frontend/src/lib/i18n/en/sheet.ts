@@ -93,4 +93,6 @@ export const sheet = {
   'lvl.newClass': (p: { name: string }) => `${p.name} 1 (new class)`,
   'lvl.hpPreview': (p: { max: number }) => `HP max about ${p.max}`,
   'lvl.later': 'Choices left empty stay under ⚠ to fill in later.',
+  'cs.sheet5e': '5e sheet:',
+  'lvl.hpNext': (p: { max: number }) => `HP max ${p.max}`,
 }

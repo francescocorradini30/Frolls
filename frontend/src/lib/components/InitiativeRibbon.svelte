@@ -143,6 +143,9 @@
       {/each}
     </div>
     <button class="icon-btn" title={t('turn.tracker')} aria-label={t('turn.tracker')} onclick={onOpenTracker}>⋯</button>
+    {#if store.isGm}
+      <button class="icon-btn" title={t('turn.back')} aria-label={t('turn.backShort')} onclick={() => store.send({ type: 'turn.back' })}>◀</button>
+    {/if}
     {#if store.isGm || store.activeEntries.some((e) => { const o = obj(e); return !!o && store.controls(o) })}
       <button class="btn small primary" title={store.isGm ? t('turn.next') : t('turn.endMine')} onclick={() => store.send({ type: 'turn.next' })}>
         {store.isGm ? t('turn.nextShort') : t('turn.end')} ▶

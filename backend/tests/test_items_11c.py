@@ -238,7 +238,7 @@ def test_long_rest_rolls_item_charges_back() -> None:
     assert data["exhaustion"] == 1
     assert next(i for i in data["inventory"] if i["id"] == "ww")["charges"]["used"] == 2
     assert [r["formula"] for r in rolls] == ["1d6+1"]
-    assert len(fields) == 2
+    assert [str(f[0]) for f in fields] == ["Restored", "Exhaustion level", "Wand of Web"]
 
 
 # --- Audit ---------------------------------------------------------------------------------------

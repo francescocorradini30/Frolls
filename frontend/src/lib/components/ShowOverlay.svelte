@@ -2,6 +2,7 @@
   import { t } from '../i18n/index.svelte'
   // What the GM shows: a lightbox for players (✕ closes it for me only), a pill for the GM.
   import { store } from '../state/game.svelte'
+  import JournalText from './JournalText.svelte'
 
   let dismissed = $state<string | null>(null)
   let zoom = $state(false)
@@ -42,7 +43,7 @@
           <img src={show.image} alt={show.title} />
         </button>
       {/if}
-      {#if show.text?.trim()}<p class="text">{show.text}</p>{/if}
+      {#if show.text?.trim()}<p class="text"><JournalText text={show.text} onOpen={() => (dismissed = show.id)} /></p>{/if}
     </div>
   </div>
 {/if}

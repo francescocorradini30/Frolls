@@ -91,7 +91,7 @@
         {#if store.isGm}
           <div class="row">
             <button class="btn small primary" onclick={() => store.send({ type: 'compendium.add_monster', key: entry.key })}>{t('comp.addJournal')}</button>
-            <span class="drag-hint muted" draggable="true" ondragstart={(e) => drag(e, entry.key)} role="button" tabindex="0">⠿ drag onto the map</span>
+            <span class="drag-hint muted" draggable="true" ondragstart={(e) => drag(e, entry.key)} role="button" tabindex="0">⠿ {t('comp.dragHint')}</span>
           </div>
         {/if}
       {:else if entry.spell}

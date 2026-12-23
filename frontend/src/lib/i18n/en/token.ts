@@ -49,4 +49,5 @@ export const token = {
   'stamp.original': 'Use original',
   'stamp.update': 'Update token',
   'stamp.create': 'Create token',
+  'token.sidesHint': 'A multi-sided token switches between these pictures: a coin, a door open or shut, a creature that changes shape. Right-click the token to pick a side or a random one.',
 }

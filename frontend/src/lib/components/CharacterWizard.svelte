@@ -466,14 +466,14 @@
           {#if cls}
             <h4>{t('wiz.equipment', { name: cls.name })}</h4>
             <label class="pack"><input type="radio" checked={draft.equipment.class !== 'B'} onchange={() => (draft.equipment = { ...draft.equipment, class: 'A' })} />
-              {cls.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {cls.equipment.A_gp} GP</label>
-            <label class="pack"><input type="radio" checked={draft.equipment.class === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, class: 'B' })} /> {cls.equipment.B_gp} GP</label>
+              {cls.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {cls.equipment.A_gp} {t('coin.gp')}</label>
+            <label class="pack"><input type="radio" checked={draft.equipment.class === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, class: 'B' })} /> {cls.equipment.B_gp} {t('coin.gp')}</label>
           {/if}
           {#if background}
             <h4>{t('wiz.equipment', { name: background.name })}</h4>
             <label class="pack"><input type="radio" checked={draft.equipment.background !== 'B'} onchange={() => (draft.equipment = { ...draft.equipment, background: 'A' })} />
-              {background.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {background.equipment.A_gp} GP</label>
-            <label class="pack"><input type="radio" checked={draft.equipment.background === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, background: 'B' })} /> {background.equipment.B_gp} GP</label>
+              {background.equipment.A.map(([k, q]) => `${q > 1 ? `${q} ` : ''}${itemName(k)}`).join(', ')}, {background.equipment.A_gp} {t('coin.gp')}</label>
+            <label class="pack"><input type="radio" checked={draft.equipment.background === 'B'} onchange={() => (draft.equipment = { ...draft.equipment, background: 'B' })} /> {background.equipment.B_gp} {t('coin.gp')}</label>
           {/if}
         {/if}
         <label class="row">{t('common.name')} <input bind:value={name} maxlength="120" placeholder="Mira Thorne" aria-label={t('wiz.name')} /></label>
@@ -507,7 +507,7 @@
           <span><small>{t('gm.speedTitle')}</small>{feetLabel(s.speed, store.measurement === 'metric')}</span>
         </div>
         <div class="abl">
-          {#each ABILITIES as a (a)}<span><small>{abilityShort(a)}</small>{s.abilities[a]}<em>{signed(preview.derived.modifiers[a])}</em></span>{/each}
+          {#each ABILITIES as a (a)}<span><small>{abilityShort(a)}</small>{#if draft.base_scores}{s.abilities[a]}<em>{signed(preview.derived.modifiers[a])}</em>{:else}<span title={t('wiz.beforeScores')}>{draft.bg_increase[a] ? signed(draft.bg_increase[a]) : '—'}</span>{/if}</span>{/each}
         </div>
         <small class="muted">{t('wiz.saves', { list: s.save_proficiencies.map((x) => abilityShort(x)).join(', ') })}</small>
         <small class="muted">{t('wiz.skills', { list: Object.keys(s.skills).map(skillLabel).join(', ') || '—' })}</small>

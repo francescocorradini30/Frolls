@@ -7,7 +7,7 @@
 
   /** Level up: the class, the hit points, the choices the new level asks for, then the result
    *  (hit die rolled or average, HP gained). */
-  let { character, onClose }: { character: Character; onClose: () => void } = $props()
+  let { character, blocked = '', onClose }: { character: Character; blocked?: string; onClose: () => void } = $props()
 
   type Leveled = { level: number; die: number; roll: number | null; hp_die: number; con: number; gained: number; hp_max: number }
 
@@ -107,7 +107,7 @@
       {/if}
     </p>
     <div class="row">
-      {#if (character.sheet?.level ?? 20) < 20}<button class="btn small" onclick={() => (result = null)}>{t('lvl.again')}</button>{/if}
+      {#if !blocked}<button class="btn small" onclick={() => (result = null)}>{t('lvl.again')}</button>{/if}
       <button class="btn small primary" onclick={onClose}>{t('common.close')}</button>
     </div>
   {:else}
@@ -123,7 +123,8 @@
         <label><input type="radio" bind:group={hpMode} value="average" /> {t('cs.avgHp')}</label>
         <label><input type="radio" bind:group={hpMode} value="roll" /> {t('cs.rollHp')}</label>
       {:else}<span class="muted">{t('cs.hpRule', { rule: hpRule === 'roll' ? t('cs.rollHp') : t('cs.avgHp') })}</span>{/if}
-      {#if preview}<span class="muted">{t('lvl.hpPreview', { max: preview.sheet.hp.max })}</span>{/if}
+      {#if preview}<span class="muted">{(canChoose ? hpMode : hpRule) === 'roll'
+        ? t('lvl.hpPreview', { max: preview.sheet.hp.max }) : t('lvl.hpNext', { max: preview.sheet.hp.max })}</span>{/if}
     </div>
     {#if shown.length}
       <div class="choices">

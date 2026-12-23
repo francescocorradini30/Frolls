@@ -5,6 +5,7 @@
   import { store } from '../state/game.svelte'
   import { ui } from '../state/ui.svelte'
   import { pickFile, uploadImage } from '../util/upload'
+  import JournalText from './JournalText.svelte'
   import Dialog from './ui/Dialog.svelte'
 
   let { handout, onClose }: { handout: Handout; onClose: () => void } = $props()
@@ -76,6 +77,7 @@
       <label>{t('handout.text')}
         <textarea rows="6" bind:value={text} onblur={save} maxlength="20000"></textarea>
       </label>
+      {#if /\[[^[\]\n]+\]/.test(text)}<p class="text"><JournalText {text} /></p>{/if}
       <label>{t('handout.gmNotes')}
         <textarea rows="3" bind:value={notes} onblur={save} maxlength="20000"></textarea>
       </label>
@@ -88,7 +90,7 @@
         <button class="btn small danger" onclick={async () => (await ui.confirm(t('handout.deleteConfirm', { name: handout.name }), { ok: t('common.delete'), danger: true })) && (store.deleteHandout(handout.id), onClose())}>{t('common.delete')}</button>
       </div>
     {:else if handout.text.trim()}
-      <p class="text">{handout.text}</p>
+      <p class="text"><JournalText text={handout.text} /></p>
     {/if}
 </Dialog>
 

@@ -63,9 +63,10 @@ export const PIN_RADIUS = 15
 export const PIN_HEAD_Y = 30
 
 /** One renderable map object. Rebuilds itself from the MapObject on update. */
-/** Stacking key: spell areas always sit below tokens and other objects of their layer. */
+/** Stacking key: spell areas always sit below the other objects of their layer, and pins
+ *  below tokens (a pin must not cover a creature standing on it). */
 export function stackZ(obj: MapObject): number {
-  return obj.kind === 'template' ? obj.z - 1e9 : obj.z
+  return obj.kind === 'template' ? obj.z - 1e9 : obj.kind === 'pin' ? obj.z - 5e8 : obj.z
 }
 
 export class ObjectView {

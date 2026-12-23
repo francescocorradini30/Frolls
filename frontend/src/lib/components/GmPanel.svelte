@@ -133,6 +133,11 @@
   }
 
   function xpLabel(c: Character): string {
+    if (store.option<string>('advancement') === 'milestone') {
+      // XP means nothing here: the levels the GM granted and not taken yet.
+      const ready = c.sheet?.levels_granted ?? 0
+      return ready ? t('gm.levelsReady', { n: ready }) : t('gm.milestone')
+    }
     const next = c.derived?.xp_next
     return next == null ? t('gm.xp', { xp: c.sheet?.xp ?? 0 }) : t('gm.xpNext', { xp: c.sheet?.xp ?? 0, next })
   }

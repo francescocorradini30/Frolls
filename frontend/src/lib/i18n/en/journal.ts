@@ -52,4 +52,5 @@ export const journal = {
   'hand.playUp': 'Play face up',
   'hand.playDown': 'Play face down',
   'hand.discard': 'Discard',
+  'macros.sheetHint': 'From a 5e sheet, e.g. @{Name|wis}: wis (modifier), wisdom (score), wis_save, skills (stealth), ac, hp, temp_hp, pb, level, initiative, speed, spell_dc, spell_attack, passive_perception, coins (gp) and resources by name; |max for maximums.',
 }

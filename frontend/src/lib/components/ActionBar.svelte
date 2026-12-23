@@ -148,9 +148,15 @@
     return Object.entries(sc.slots).some(([lv, x]) => Number(lv) >= sp.level && x.max - x.used > 0)
   }
 
+  /** An effect stops it from casting (Wild Shape before Beast Spells): no spells in the bar. */
+  const noCasting = $derived.by(() => {
+    void store.objectsVersion
+    return ((token.props.effects ?? []) as Effect[]).some((e) => e.modifiers.some((m) => m.kind === 'cant' && (m.types ?? []).includes('cast')))
+  })
+
   const slots = $derived.by<Slot[]>(() => {
     if (!sheet) return []
-    const spells = sheet.spells.filter((sp) => sp.prepared && sp.on !== 'hit' && (sp.damage || sp.effects?.length))
+    const spells = (noCasting ? [] : sheet.spells).filter((sp) => sp.prepared && sp.on !== 'hit' && (sp.damage || sp.effects?.length))
     const leveled = spells.filter((sp) => sp.level > 0).sort((a, b) => a.level - b.level)
     const cantrips = spells.filter((sp) => sp.level === 0)
     const multi: Slot[] = sheet.multiattack?.length
@@ -243,7 +249,7 @@
   }
 
   /** Features used from the bar (Rage, Action Surge); those used on a card stay off. */
-  const features = $derived((sheet?.features ?? []).filter((f) => f.use && !f.use.on))
+  const features = $derived((sheet?.features ?? []).filter((f) => f.use && !f.use.on && (f.use.kind !== 'unshape' || !!sheet?.form)))
   /** Items with a use (a Potion of Healing): drunk or given from the bar too. */
   const items = $derived((sheet?.inventory ?? []).filter((i) => i.use && !i.use.on && i.qty > 0))
   const potionCost = $derived(store.option<string>('potion_action') === 'action' ? 'action' : 'bonus')
@@ -270,7 +276,7 @@
 
   const allSpells = $derived(
     // Smites are cast from the card of a hit.
-    (sheet?.spells ?? []).filter((sp) => (sp.prepared || sp.level === 0) && sp.on !== 'hit').sort((a, b) => a.level - b.level),
+    (noCasting ? [] : (sheet?.spells ?? [])).filter((sp) => (sp.prepared || sp.level === 0) && sp.on !== 'hit').sort((a, b) => a.level - b.level),
   )
   let spellsOpen = $state(false)
 

@@ -284,7 +284,11 @@ class FlowMixin(ServerBase):
             }
             if pcs:
                 ids = ",".join(sorted(pcs))
-                fields.append(["", L("[🏆 Award XP](!award {xp} {ids})", xp=xp, ids=ids)])
+                if self.option_or("advancement", "free") == "milestone":
+                    # Levels come from the GM, not from XP.
+                    fields.append(["", L("[🏆 Give rewards](!award 0 {ids})", ids=ids)])
+                else:
+                    fields.append(["", L("[🏆 Award XP](!award {xp} {ids})", xp=xp, ids=ids)])
         template = {"name": "default", "title": L("Combat over"), "fields": fields}
         await self._post_chat(
             player, "Frolls", "", {"main": None, "inline": [], "template": template}
@@ -361,6 +365,37 @@ class FlowMixin(ServerBase):
         await self._turn_divider()
         for e in self._active_entries():
             await self._on_turn_start(e)
+
+    async def _previous_turn(self) -> None:
+        """Back to the creature (or side) that acted before this one, with what it had used:
+        only the tracker moves, what the start and end of the turns did stays."""
+        assert self.game is not None and self.capture is not None
+        order = [dict(e) for e in self.game.turn_order]
+        round_ = self.game.settings.get("round", 0)
+        if not order or round_ < 1:
+            raise GameError("combat has not started")
+        head = self.game.settings.get("round_head")
+        if head not in {e["id"] for e in order}:
+            head = _round_head(order)
+            self._set_round_head(head)
+        skip = self.option_or("skip_defeated", True)
+        for _ in range(len(order)):
+            if any(e["id"] == head for e in order[: self._active_count(order)]):
+                round_ -= 1
+            if round_ < 1:
+                raise GameError("this is the first turn of the combat")
+            back = 1
+            if self.option_or("initiative_mode", "grouped") == "sides" and order[-1].get("side"):
+                side = order[-1]["side"]
+                while back < len(order) and order[-back - 1].get("side") == side:
+                    back += 1
+            order = order[-back:] + order[:-back]
+            first = self.objects.get(order[0].get("object_id") or "")
+            if not (skip and self._defeated(first)):
+                break
+        summary = f'back to the turn of "{order[0]["name"]}"'
+        await self._save_turns("turn.back", summary, order, round_)
+        await self._turn_divider()
 
     async def _reroll(self, order: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """House rule: everyone rolls initiative again at the start of a round."""

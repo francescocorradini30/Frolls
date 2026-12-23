@@ -774,6 +774,18 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 
 ## Next
 
+**Stage 17b done (v0.16.0)**: second playtest closed (B61, B62, B65, B66).
+`rules5e/lookup.py` `sheet_value(raw, name, use_max)` = the 5e sheet's values for macros
+(`wis` modifier, `wisdom` score, `wis_save`, skills, AC, HP, resources by name…, Italian names
+too), used by `MacroResolver.attribute` after the free attributes. Builder labels and errors
+are `L(...)`, written per reader by `_said` in `server/characters.py`; `LocalizedError`
+accepts a `Msg`. `test_i18n.py` now sees `macros.MacroError(...)` and refuses f-strings.
+`turn.back` (GM) → `_previous_turn` in `flow.py`: only the tracker moves, no turn hooks run.
+`with_hp_rolls`: previews and rebuilds keep the rolled hit points (a rebuild lost them).
+Rests name only what the character has. Client: `JournalText.svelte` ([Name] links in bios,
+handouts and what the GM shows), kg in metric games (1 lb = 0.5 kg), pins below tokens in
+`stackZ`, spells hidden in the bar while an effect forbids casting.
+
 **Stage 17a done (v0.15.1)**: second playtest, rules and imports (B54–B59, B64).
 `EffectDef.escape_with` ("athletics" / "acrobatics"): the only skill that escapes an effect;
 without a written `escape_dc` the DC is the creator's (Web, Entangle, Black Tentacles,
@@ -788,7 +800,7 @@ Magic Initiate's Shield; `_reaction_spell` resolves it back). "Make it a hit" of
 (`build.on_spell_list`), warns the GM, and its successful check is a note on the card.
 `derived.saves` / `skills` / passives include flat passive bonuses (`_shown_bonus`); rolls still
 add them on their own. Tests: `FROLLS_TEST_DB` picks the database, so parts of the suite can run
-side by side; `CHROME_ARGS` for the e2e. **Next: stage 17b** (B61, B62, B65, B66) on the owner's
+side by side; `CHROME_ARGS` for the e2e. Stage 17b followed, on the owner's
 go.
 
 **Stage 15d done (v0.14.10)**: Weapon Mastery as data (B35). Class choice `<class>:mastery`

@@ -84,8 +84,8 @@
     try {
       const m = await store.request({ type: 'defs.get', kind: k, key }, 'defs.entry')
       show({ kind: m.kind, key: m.key, name: m.name, data: m.data, srd: m.srd, edited: m.edited, homebrew: m.homebrew, visible: m.visible, preview: m.preview })
-    } catch (e) {
-      store.toast((e as Error).message, 'error')
+    } catch {
+      /* the error toast says why */
     }
   }
 
@@ -188,8 +188,8 @@
       dirty = false
       await open(current.kind, m.key)
       void list(kind, query)
-    } catch (e) {
-      store.toast((e as Error).message, 'error')
+    } catch {
+      /* the error toast says why */
     } finally {
       busy = false
     }

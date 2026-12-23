@@ -112,7 +112,7 @@ def apply(
     h.temp -= absorbed
     rest = amount - absorbed
     if absorbed:
-        out.notes.append(f"{absorbed} absorbed by temporary hit points")
+        out.notes.append(L("{n} absorbed by temporary hit points", n=absorbed))
     if rest == 0:
         return out
 
@@ -120,12 +120,12 @@ def apply(
         # Already at 0 HP: damage is a failed death save, two on a critical hit;
         # damage at least equal to the hit point maximum kills outright.
         if rest >= h.max:
-            _die(out, "massive damage")
+            _die(out, L("massive damage"))
         elif h.pc:
             h.failures = min(3, h.failures + (2 if critical else 1))
             out.notes.append(L("death save failures") if critical else L("death save failure"))
             if h.failures >= 3:
-                _die(out, "three failed death saves")
+                _die(out, L("three failed death saves"))
         return out
 
     h.current -= rest
@@ -135,13 +135,13 @@ def apply(
     h.current = 0
     out.dropped = True
     if excess >= h.max:
-        _die(out, "instant death: the remaining damage equals the hit point maximum")
+        _die(out, L("instant death: the remaining damage equals the hit point maximum"))
     elif h.pc:
         h.successes = h.failures = 0
         out.added |= {"unconscious", "prone"}
         out.notes.append(L("falls unconscious and starts making death saves"))
     else:
-        _die(out, "drops to 0 hit points")
+        _die(out, L("drops to 0 hit points"))
     return out
 
 
@@ -202,7 +202,7 @@ def death_save(health: Health, natural: int, total: int | None = None) -> Outcom
         h.failures = min(3, h.failures + (2 if natural == 1 else 1))
         out.notes.append(L("natural 1: two failures") if natural == 1 else L("failure"))
         if h.failures >= 3:
-            _die(out, "three failed death saves")
+            _die(out, L("three failed death saves"))
     return out
 
 

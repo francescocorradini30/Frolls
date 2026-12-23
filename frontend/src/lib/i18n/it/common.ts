@@ -16,4 +16,5 @@ export const common: typeof en = {
   'common.name': 'Nome',
   'common.restore': 'Ripristina',
   'common.archive': 'Archivia',
+  'common.dismiss': 'Chiudi avviso',
 }

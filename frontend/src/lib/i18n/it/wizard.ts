@@ -116,4 +116,5 @@ export const wizard: typeof en = {
   'origin.writeBackground': '＋ Scrivi il tuo background',
   'origin.writeSubclass': '＋ Scrivi la tua sottoclasse',
   'origin.writeFeat': '＋ Scrivi il tuo talento',
+  'wiz.beforeScores': 'L\'aumento del background; i punteggi si scelgono nel passo successivo',
 }

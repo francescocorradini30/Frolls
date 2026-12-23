@@ -142,4 +142,7 @@ export const inventory: typeof en = {
   'inv.dexMax': 'Destrezza massima',
   'inv.bonusAc': 'Bonus alla CA',
   'inv.needsAttune': 'Richiede sintonia',
+  'inv.kg': (p) => `${p.n} kg`,
+  'inv.lb': (p) => `${p.n} lb`,
+  'inv.weightKg': 'Peso (kg)',
 }

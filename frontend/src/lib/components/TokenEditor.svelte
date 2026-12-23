@@ -252,8 +252,7 @@
     {/each}
   {:else if tab === 'sides'}
     <p class="muted hint">
-      A multi-sided token switches between these pictures: a coin, a door open or shut, a creature that
-      changes shape. Right-click the token to pick a side or a random one.
+      {t('token.sidesHint')}
     </p>
     <div class="sides">
       {#each sides as side, i (i)}

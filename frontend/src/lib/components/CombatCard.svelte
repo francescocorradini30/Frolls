@@ -150,7 +150,7 @@
 
 <div class="card" class:undone={stale} class:hidden={card.hidden}>
   <header>
-    <button class="title" onclick={() => (open = !open)} aria-expanded={open} title={t('card.showDice')}>
+    <button class="title" onclick={() => (open = !open)} aria-expanded={open} title={`${heading} · ${card.action}\n${t('card.showDice')}`}>
       <span class="dot" style:background={msg.color}></span>
       <span class="who">{heading}</span>
       <span class="action">· {card.action}</span>
@@ -261,7 +261,7 @@
       {#if damageText(r)}<span class="dmg" class:applied={r.taken != null}>{damageText(r)}</span>{/if}
       {#if health(r)}<span class="hp">{health(r)}</span>{/if}
       {#each r.added ?? [] as s (s)}<span class="status" title={statusLabel(s)}>{icon(s)}</span>{/each}
-      {#if r.conc}<span class="conc" title={t('card.concentration')}>◎ {r.conc}</span>{/if}
+      {#if r.conc}<span class="conc" title={t('card.concentration')}>◎ {r.conc === 'kept' ? t('card.concKept') : t('card.concLost')}</span>{/if}
       {#if mine && !stale && r.token_id && (r.outcome === 'hit' || r.outcome === 'critical hit')}
         {#if adding === r.token_id}
           <form class="extra" onsubmit={(e) => (e.preventDefault(), submitExtra(r))}>

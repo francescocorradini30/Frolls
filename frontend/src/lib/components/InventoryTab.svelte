@@ -170,7 +170,10 @@
   }
 
   const baseName = (key: string) => key.replace(/^srd-2024_/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  const weight = (n: number) => (n ? `${num(Math.round(n * 10) / 10)} lb` : '')
+  /** Weights are stored in pounds; a metric game reads kilograms (1 lb = 0.5 kg, as 5 ft = 1.5 m). */
+  const metric = $derived(store.measurement === 'metric')
+  const units = (lb: number) => (metric ? lb / 2 : lb)
+  const weight = (n: number) => (n ? (metric ? t('inv.kg', { n: num(units(n)) }) : t('inv.lb', { n: num(n, 1) })) : '')
 
   $effect(() => {
     if (picking) search()
@@ -182,7 +185,7 @@
     <span class="icon" aria-hidden="true">{ICON[item.kind]}</span>
     <button class="name" onclick={() => expand(item)} title={t('inv.details')}>
       {item.name}{#if item.qty > 1}<small> ×{item.qty}</small>{/if}
-      {#if item.rarity}<small class="rarity">{item.rarity}</small>{/if}
+      {#if item.rarity}<small class="rarity">{lookup(`rarity.${item.rarity}`) ?? item.rarity}</small>{/if}
       {#if item.automation}<span class="auto {item.automation}" title={t(`comp.auto.${item.automation}`)}>{AUTO[item.automation]}</span>{/if}
     </button>
     {#if item.charges}
@@ -265,8 +268,8 @@
         <div class="custom" data-testid="custom-item">
           <label>{t('s5.kind')} <select value={item.kind} onchange={(e) => setKind(item.id, e.currentTarget.value as SheetItem['kind'])}>
             {#each KINDS as k (k)}<option value={k}>{lookup(`itemKind.${k}`) ?? k}</option>{/each}</select></label>
-          <label>{t('inv.weight')} <input type="number" min="0" step="0.5" value={item.weight}
-            onchange={(e) => setItem(item.id, (i) => (i.weight = Math.max(0, Math.min(9999, Number(e.currentTarget.value) || 0))))} /></label>
+          <label>{metric ? t('inv.weightKg') : t('inv.weight')} <input type="number" min="0" step={metric ? 0.25 : 0.5} value={units(item.weight)}
+            onchange={(e) => setItem(item.id, (i) => (i.weight = Math.max(0, Math.min(9999, (Number(e.currentTarget.value) || 0) * (metric ? 2 : 1)))))} /></label>
           {#if item.weapon}
             <label>{t('inv.category')} <select value={item.weapon.category} onchange={(e) => setItem(item.id, (i) => i.weapon && (i.weapon.category = e.currentTarget.value as 'simple' | 'martial'))}>
               <option value="simple">{t('inv.simple')}</option><option value="martial">{t('inv.martial')}</option></select></label>
@@ -339,7 +342,7 @@
     {#if encumbrance && d?.carrying}
       <span class="load" class:warn={overloaded} title={t('inv.load')}>
         <span class="bar"><i style={`width:${Math.min(100, (d.carrying[0] / Math.max(1, d.carrying[1])) * 100)}%`}></i></span>
-        {d.carrying[0]}/{d.carrying[1]} lb
+        {num(units(d.carrying[0]), 1)} / {weight(d.carrying[1])}
       </span>
     {/if}
   </div>

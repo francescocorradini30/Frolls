@@ -71,4 +71,6 @@ export const dialogs: typeof en = {
   'award.givenTo': 'Dato a',
   'award.reasonPlaceholder': 'Motivo (facoltativo)',
   'award.reason': 'Motivo',
+  'award.each': 'a testa',
+  'award.share': (p) => `${p.xp} PE a testa`,
 }

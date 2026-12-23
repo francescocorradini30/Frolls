@@ -20,4 +20,5 @@ export const compendium = {
   'upload.image': 'Image',
   'upload.unreadable': 'Could not read the image',
   'upload.stampFailed': 'Could not create the token image',
+  'comp.dragHint': 'drag onto the map',
 }

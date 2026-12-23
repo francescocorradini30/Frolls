@@ -32,6 +32,8 @@ class LocalizedError(Exception):
     """An error shown to a player: an English template plus its values."""
 
     def __init__(self, text: str, /, **params: Any) -> None:
+        if isinstance(text, Msg):
+            text, params = text.text, {**text.params, **params}
         self.text = text
         self.params = params
         super().__init__(text.format(**params) if params else text)

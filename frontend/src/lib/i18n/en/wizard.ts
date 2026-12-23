@@ -114,4 +114,5 @@ export const wizard = {
   'origin.writeBackground': '＋ Write your own background',
   'origin.writeSubclass': '＋ Write your own subclass',
   'origin.writeFeat': '＋ Write your own feat',
+  'wiz.beforeScores': 'The background increase; the scores come in the next step',
 }

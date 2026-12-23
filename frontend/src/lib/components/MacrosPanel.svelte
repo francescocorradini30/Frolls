@@ -27,6 +27,7 @@
     <code>@&#123;target|hp&#125;</code> · <code>%&#123;Character|Ability&#125;</code> ·
     <code>?&#123;Question|default&#125;</code>
   </p>
+  <p class="hint muted">{t('macros.sheetHint')}</p>
   <button class="btn small primary" onclick={add}>{t('macros.add')}</button>
 
   <ul>

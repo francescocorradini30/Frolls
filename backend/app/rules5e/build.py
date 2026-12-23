@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app import compendium
+from app.i18n import L
 from app.rules5e import class_rules as rules
 from app.rules5e import defs, forms, inventory, monster_rules
 from app.rules5e.data import ABILITIES, ABILITY_NAMES, SKILLS, modifier, proficiency_for_level
@@ -285,24 +286,25 @@ def choices(build: Build) -> list[Choice]:
         if i == 0:
             sk = data["skills"]
             out.append(
-                Choice(f"{key}:skills", "pick", f"{data['name']} skills", 1, sk["count"],
+                Choice(f"{key}:skills", "pick", L("{name} skills", name=data["name"]), 1,
+                       sk["count"],
                        _skill_opts(sk["options"]))
             )  # fmt: skip
         if cl.level >= 3 and data["subclasses"]:
             out.append(
-                Choice(f"{key}:subclass", "pick", f"{data['name']} subclass", 3, 1,
+                Choice(f"{key}:subclass", "pick", L("{name} subclass", name=data["name"]), 3, 1,
                        [_opt(s["key"], s["name"]) for s in data["subclasses"]])
             )  # fmt: skip
         style_at = FIGHTING_STYLE_AT.get(key)
         if style_at and cl.level >= style_at:
             out.append(
-                Choice(f"{key}:style", "pick", "Fighting Style", style_at, 1,
+                Choice(f"{key}:style", "pick", L("Fighting Style"), style_at, 1,
                        _feats("fighting_style"))
             )  # fmt: skip
         for lv in EXPERTISE_AT.get(key, []):
             if cl.level >= lv:
                 out.append(
-                    Choice(f"{key}:expertise:{lv}", "pick", "Expertise", lv, 2,
+                    Choice(f"{key}:expertise:{lv}", "pick", L("Expertise"), lv, 2,
                            _expertise_opts(build, f"{key}:expertise:{lv}", list(SKILLS)))
                 )  # fmt: skip
         for rule in rules.CLASS_CHOICES.get(key, []):
@@ -310,13 +312,13 @@ def choices(build: Build) -> list[Choice]:
                 continue
             if rule.proficiency:
                 out.append(
-                    Choice(f"{key}:{rule.id}", "pick", rule.label, rule.level, rule.count,
+                    Choice(f"{key}:{rule.id}", "pick", L(rule.label), rule.level, rule.count,
                            _skill_opts(list(rule.skills)))
                 )  # fmt: skip
                 continue
             if rule.skills:
                 out.append(
-                    Choice(f"{key}:expertise:{rule.level}", "pick", rule.label, rule.level, 1,
+                    Choice(f"{key}:expertise:{rule.level}", "pick", L(rule.label), rule.level, 1,
                            _expertise_opts(build, f"{key}:expertise:{rule.level}",
                                            list(rule.skills)))
                 )  # fmt: skip
@@ -334,23 +336,24 @@ def choices(build: Build) -> list[Choice]:
                     for o in _class_options(data, rule, cl.level)
                 ]
             )
-            out.append(Choice(f"{key}:{rule.id}", "pick", rule.label, rule.level, count, opts))
+            out.append(Choice(f"{key}:{rule.id}", "pick", L(rule.label), rule.level, count, opts))
         for lv in rules.asi_levels(key):
             if cl.level >= lv:
                 out.append(
-                    Choice(f"asi:{key}:{lv}", "asi_or_feat", "Ability Score Improvement or feat",
+                    Choice(f"asi:{key}:{lv}", "asi_or_feat", L("Ability Score Improvement or feat"),
                            lv, 2, _asi_feats(build, lv))
                 )  # fmt: skip
         if cl.level >= 19:
             out.append(
-                Choice(f"{key}:boon", "pick", "Epic Boon", 19, 1, _feats("epic_boon", build, 19))
+                Choice(f"{key}:boon", "pick", L("Epic Boon"), 19, 1, _feats("epic_boon", build, 19))
             )
         cantrips = _count(data["table"], "Cantrips", cl.level)
         everything = {k for keys in picked.values() for k in keys}
         cantrips += len(everything & rules.EXTRA_CANTRIP_OPTIONS) if cantrips else 0
         if cantrips:
             out.append(
-                Choice(f"{key}:cantrips", "pick", f"{data['name']} cantrips", 1, cantrips,
+                Choice(f"{key}:cantrips", "pick", L("{name} cantrips", name=data["name"]), 1,
+                       cantrips,
                        _spell_opts(data["name"], 0))
             )  # fmt: skip
         prepared = _count(data["table"], "Prepared Spells", cl.level)
@@ -360,18 +363,21 @@ def choices(build: Build) -> list[Choice]:
                 top = (rules.pact(cl.level) or (1, 1))[1]
             options = [o for lv in range(1, top + 1) for o in _spell_opts(data["name"], lv)]
             out.append(
-                Choice(f"{key}:spells", "pick", f"{data['name']} prepared spells", 1, prepared,
+                Choice(f"{key}:spells", "pick", L("{name} prepared spells", name=data["name"]),
+                       1, prepared,
                        options)
             )  # fmt: skip
     species = entry("species", build.species) if build.species else None
     if species and species["lineages"]:
         out.append(
-            Choice("species:lineage", "pick", f"{species['name']} lineage", 1, 1,
+            Choice("species:lineage", "pick", L("{name} lineage", name=species["name"]), 1, 1,
                    [_opt(lin["key"], lin["name"], lin["notes"]) for lin in species["lineages"]])
         )  # fmt: skip
     if species and short(species["key"]) == "human":
-        out.append(Choice("human:skill", "pick", "Skillful", 1, 1, _skill_opts(list(SKILLS))))
-        out.append(Choice("human:feat", "pick", "Versatile: origin feat", 1, 1, _feats("origin")))
+        out.append(Choice("human:skill", "pick", L("Skillful"), 1, 1, _skill_opts(list(SKILLS))))
+        out.append(
+            Choice("human:feat", "pick", L("Versatile: origin feat"), 1, 1, _feats("origin"))
+        )
     out += [c for _, _, c in _feat_increases(build)]
     feat_asks = [(a, c) for _, _, a, c in _feat_asks(build) if c is not None]
     out += [c for _, c in feat_asks]
@@ -421,10 +427,10 @@ def pending(build: Build) -> list[dict[str, Any]]:
         if (asi_state(c.picked) != "done" if c.kind == "asi_or_feat" else len(c.picked) < c.count)
     ]
     if build.background and not build.bg_increase:
-        out.append(Choice("background:increase", "abilities", "Background ability increase",
+        out.append(Choice("background:increase", "abilities", L("Background ability increase"),
                           1, 3).as_dict())  # fmt: skip
     if build.base_scores is None:
-        out.append(Choice("abilities", "abilities", "Ability scores", 1, 6).as_dict())
+        out.append(Choice("abilities", "abilities", L("Ability scores"), 1, 6).as_dict())
     return out
 
 
@@ -434,16 +440,16 @@ def validate(build: Build, buy: tuple[int, int] = (15, 27)) -> list[dict[str, st
     errors: list[dict[str, str]] = []
     for cl in build.classes:
         if class_data(cl.key) is None:
-            errors.append({"choice_id": "class", "message": f"unknown class {cl.key}"})
+            errors.append({"choice_id": "class", "message": L("unknown class {key}", key=cl.key)})
     if len({c.key for c in build.classes}) != len(build.classes):
-        errors.append({"choice_id": "class", "message": "a class can appear only once"})
+        errors.append({"choice_id": "class", "message": L("a class can appear only once")})
     if sum(c.level for c in build.classes) > 20:
-        errors.append({"choice_id": "class", "message": "the total level is at most 20"})
+        errors.append({"choice_id": "class", "message": L("the total level is at most 20")})
     if build.species and entry("species", build.species) is None:
-        errors.append({"choice_id": "species", "message": "unknown species"})
+        errors.append({"choice_id": "species", "message": L("unknown species")})
     background = entry("background", build.background) if build.background else None
     if build.background and background is None:
-        errors.append({"choice_id": "background", "message": "unknown background"})
+        errors.append({"choice_id": "background", "message": L("unknown background")})
     if background and build.bg_increase:
         values = sorted(build.bg_increase.values())
         if values not in ([1, 2], [1, 1, 1]) or not set(build.bg_increase) <= set(
@@ -451,18 +457,20 @@ def validate(build: Build, buy: tuple[int, int] = (15, 27)) -> list[dict[str, st
         ):
             errors.append(
                 {"choice_id": "background:increase",
-                 "message": "+2 and +1, or +1 three times, to the background's abilities"}
+                 "message": L("+2 and +1, or +1 three times, to the background's abilities")}
             )  # fmt: skip
     if build.base_scores is not None and build.method == "buy":
         scores = list(build.base_scores.model_dump().values())
         top, budget = buy
-        if any(not 8 <= v <= top for v in scores) or sum(POINT_COST_HIGH[v] for v in scores) > budget:
-            errors.append(
-                {"choice_id": "abilities", "message": f"point buy: {budget} points, 8 to {top}"}
-            )
+        if (
+            any(not 8 <= v <= top for v in scores)
+            or sum(POINT_COST_HIGH[v] for v in scores) > budget
+        ):
+            text = L("point buy: {budget} points, 8 to {top}", budget=budget, top=top)
+            errors.append({"choice_id": "abilities", "message": text})
     if build.base_scores is not None and build.method == "array":
         if sorted(build.base_scores.model_dump().values(), reverse=True) != STANDARD_ARRAY:
-            errors.append({"choice_id": "abilities", "message": "use each standard value once"})
+            errors.append({"choice_id": "abilities", "message": L("use each standard value once")})
     for c in choices(build):
         keys = {o["key"] for o in c.options}
         if c.kind == "asi_or_feat":
@@ -470,12 +478,13 @@ def validate(build: Build, buy: tuple[int, int] = (15, 27)) -> list[dict[str, st
             if state == "wrong" or (
                 state == "done" and len(c.picked) == 1 and c.picked[0] not in keys
             ):
-                errors.append({"choice_id": c.id, "message": "two ability increases or one feat"})
+                text = L("two ability increases or one feat")
+                errors.append({"choice_id": c.id, "message": text})
             continue
         if len(c.picked) > c.count:
-            errors.append({"choice_id": c.id, "message": f"pick at most {c.count}"})
+            errors.append({"choice_id": c.id, "message": L("pick at most {n}", n=c.count)})
         if any(p not in keys for p in c.picked):
-            errors.append({"choice_id": c.id, "message": "not an option here"})
+            errors.append({"choice_id": c.id, "message": L("not an option here")})
     # A feat taken more than once (Magic Initiate): a different spell list each time.
     lists: dict[str, set[str]] = {}
     for key, origin, ask, _ in _feat_asks(build):
@@ -483,7 +492,7 @@ def validate(build: Build, buy: tuple[int, int] = (15, 27)) -> list[dict[str, st
         if ask.kind == "spell_list" and value:
             if value in lists.setdefault(key, set()):
                 errors.append({"choice_id": f"{origin}:{ask.id}",
-                               "message": "a different spell list each time"})  # fmt: skip
+                               "message": L("a different spell list each time")})  # fmt: skip
             lists[key].add(value)
     return errors
 
@@ -669,7 +678,7 @@ def _feat_asks(build: Build) -> list[tuple[str, str, FeatAsk, Choice | None]]:
                     continue
                 found = {o["key"]: o for c in classes if c for o in _spell_opts(c, ask.level)}
                 opts = list(found.values())
-            label = f"{_feat_name(key)}: {ask.label or ask.id}"
+            label = L("{feat}: {what}", feat=_feat_name(key), what=L(ask.label or ask.id))
             out.append((key, origin, ask, Choice(f"{origin}:{ask.id}", "pick", label, level,
                                                  ask.count, opts)))  # fmt: skip
     return out
@@ -706,7 +715,8 @@ def _feat_increases(build: Build) -> list[tuple[str, str, Choice]]:
         level = _origin_level(origin)
         options = [_opt(a, ABILITY_NAMES[a]) for a in (inc.abilities or ABILITIES)]
         out.append(
-            (key, origin, Choice(f"{origin}:ability", "pick", f"{name}: ability score increase",
+            (key, origin, Choice(f"{origin}:ability", "pick",
+                                 L("{feat}: ability score increase", feat=name),
                                  level, 1, options))
         )  # fmt: skip
     return out

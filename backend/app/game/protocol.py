@@ -325,6 +325,12 @@ class TurnNext(_Msg):
     type: Literal["turn.next"]
 
 
+class TurnBack(_Msg):
+    """GM: back to the previous turn (Next pressed by mistake)."""
+
+    type: Literal["turn.back"]
+
+
 class TurnSort(_Msg):
     type: Literal["turn.sort"]
     descending: bool = True
@@ -1269,6 +1275,7 @@ ClientMessage = Annotated[
     | TurnUpdate
     | TurnRemove
     | TurnNext
+    | TurnBack
     | TurnSort
     | Undo
     | Redo

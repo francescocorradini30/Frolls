@@ -163,6 +163,9 @@
         >{t('tracker.clear')}</button
       >
     {/if}
+    {#if store.isGm}
+      <button class="btn small" title={t('turn.back')} aria-label={t('turn.backShort')} disabled={!order.length} onclick={() => store.send({ type: 'turn.back' })}>◀</button>
+    {/if}
     <button
       class="btn primary small next"
       onclick={() => store.send({ type: 'turn.next' })}

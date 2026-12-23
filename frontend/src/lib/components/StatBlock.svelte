@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityShort, num, sizeName, skillName, t } from '../i18n/index.svelte'
+  import { abilityShort, damageType, num, sizeName, skillName, t } from '../i18n/index.svelte'
   import type { AbilityKey, Character, SheetAttack, SheetRollKind } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
@@ -66,7 +66,7 @@
         {:else if a.save}
           <span class="hit">{t('card.dc', { dc: da?.dc ?? 0 })} {abilityShort(a.save)}</span>
         {/if}
-        {#if da?.damage}<span class="dmg">{da.damage} {a.damage_type}</span>{/if}
+        {#if da?.damage}<span class="dmg">{da.damage} {damageType(a.damage_type)}</span>{/if}
         {#if a.notes}<span class="notes">{a.notes}</span>{/if}
       </p>
     {/each}

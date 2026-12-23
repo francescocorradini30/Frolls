@@ -16,21 +16,36 @@ def _fields(text: str) -> set[str]:
     return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
 
+def _called(node: ast.Call) -> str:
+    """"GameError" for GameError(…) and base.GameError(…)."""
+    return node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+
+
 def test_every_player_error_has_an_italian_text() -> None:
     missing = []
     for path in APP.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id in ERRORS
-                and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[0].value, str)
-                and node.args[0].value not in IT
+            if not isinstance(node, ast.Call) or _called(node) not in ERRORS or not node.args:
+                continue
+            text = node.args[0]
+            # An f-string can never be found in the catalog: use a template and its values.
+            if isinstance(text, ast.JoinedStr):
+                missing.append(f"{path.name}:{node.lineno} f-string")
+            elif (
+                isinstance(text, ast.Constant)
+                and isinstance(text.value, str)
+                and text.value not in IT
             ):
-                missing.append(f"{path.name}:{node.lineno} {node.args[0].value}")
+                missing.append(f"{path.name}:{node.lineno} {text.value}")
     assert not missing, missing
+
+
+def test_every_build_choice_has_an_italian_title() -> None:
+    from app.rules5e.class_rules import CLASS_CHOICES, FEAT_ASKS
+
+    labels = {r.label for rules in CLASS_CHOICES.values() for r in rules}
+    labels |= {a["label"] for asks in FEAT_ASKS.values() for a in asks}
+    assert labels - CATALOGS["it"].keys() == set()
 
 
 def _literals(node: ast.expr) -> list[str]:

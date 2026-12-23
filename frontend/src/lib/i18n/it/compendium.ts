@@ -22,4 +22,5 @@ export const compendium: typeof en = {
   'upload.image': 'Immagine',
   'upload.unreadable': "Impossibile leggere l'immagine",
   'upload.stampFailed': "Impossibile creare l'immagine del token",
+  'comp.dragHint': 'trascina sulla mappa',
 }

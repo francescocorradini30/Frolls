@@ -417,7 +417,8 @@
   }
   .pin-note {
     position: fixed;
-    z-index: 40;
+    /* Below the pause cover (35). */
+    z-index: 30;
     width: 280px;
     max-height: 60vh;
     overflow-y: auto;

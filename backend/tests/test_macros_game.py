@@ -90,7 +90,7 @@ def test_players_cannot_read_characters_they_do_not_play(client: TestClient) -> 
         pl.send_json({"type": "chat.send", "text": "@{Strahd|ac}"})
         assert recv(pl, "error")["detail"] == 'no character named "Strahd"'
         pl.send_json({"type": "chat.send", "text": "@{target|ac}", "target_id": "t1"})
-        assert recv(pl, "error")["detail"] == 'no character named "target"'
+        assert recv(pl, "error")["detail"] == "you can't read that character"
         # Token fields everyone sees are fine.
         assert say(pl, "@{target|token_name}", target_id="t1")["content"] == "Goblin"
 

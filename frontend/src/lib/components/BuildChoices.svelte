@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { abilityName, masteryName, t } from '../i18n/index.svelte'
+  import { abilityName, abilityShort, masteryName, skillName, SKILLS, t } from '../i18n/index.svelte'
   import type { AbilityKey, BuildChoice } from '../net/protocol'
   import { store } from '../state/game.svelte'
   import { minimd } from '../util/minimd'
@@ -38,7 +38,11 @@
   /** Weapon Mastery: the options are kinds of weapons, the hint their mastery property. */
   const isMastery = (c: BuildChoice) => c.id.endsWith(':mastery')
   const masteryKey = (hint: string) => `srd-2024_mastery-${hint.toLowerCase()}`
-  const hintOf = (c: BuildChoice, hint: string | undefined) => (hint && isMastery(c) ? masteryName(hint) : hint)
+  const hintOf = (c: BuildChoice, hint: string | undefined) =>
+    !hint ? hint : isMastery(c) ? masteryName(hint) : ABILITIES.includes(hint.toLowerCase() as AbilityKey) ? abilityShort(hint.toLowerCase()) : hint
+  /** An option in the reader's language: abilities and skills (the rest is SRD content). */
+  const nameOf = (o: { key: string; name: string }) =>
+    ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key) : SKILLS.includes(o.key) ? skillName(o.key) : o.name
 
   function show(c: BuildChoice, key: string) {
     focus = { ...focus, [c.id]: key }
@@ -123,7 +127,7 @@
       <div class="chips">
         {#each c.options as o (o.key)}
           <button class="chip" class:on={picked.includes(o.key)} class:shown={shown === o.key} title={hintOf(c, o.hint)}
-            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{ABILITIES.includes(o.key as AbilityKey) ? abilityName(o.key as AbilityKey) : o.name}{#if isMastery(c) && o.hint}<small class="muted"> · {masteryName(o.hint)}</small>{/if}</button>
+            onclick={() => toggle(c, o.key)} onmouseenter={() => show(c, o.key)}>{nameOf(o)}{#if isMastery(c) && o.hint}<small class="muted"> · {masteryName(o.hint)}</small>{/if}</button>
         {/each}
         {#if canWrite && c.id.endsWith(':subclass')}
           <button class="chip write" data-testid="write-subclass" onclick={() => (writing = { kind: 'subclass', choice: c })}>{t('origin.writeSubclass')}</button>
@@ -133,7 +137,7 @@
     {#if option && !ABILITIES.includes(option.key as AbilityKey) && (c.kind !== 'asi_or_feat' || isFeat(picked))}
       {@const sub = c.id.endsWith(':subclass') ? catalogSubclass(option.key) : undefined}
       <div class="details" data-testid="choice-details">
-        <b>{#if option.key.startsWith('hb-')}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{option.name}</b>{#if option.hint}<small class="muted"> · {hintOf(c, option.hint)}</small>{/if}
+        <b>{#if option.key.startsWith('hb-')}<span title={t('wiz.homebrew')}>🏠 </span>{/if}{nameOf(option)}</b>{#if option.hint}<small class="muted"> · {hintOf(c, option.hint)}</small>{/if}
         {#if isMastery(c) && option.hint && store.ruleTexts[masteryKey(option.hint)]}<div class="md">{@html minimd(store.ruleTexts[masteryKey(option.hint)])}</div>{/if}
         {#if sub?.features?.length}
           <ul>{#each sub.features as f (f.key)}<li><small class="muted">{t('wiz.levelN', { n: f.level })}</small> {f.name}</li>{/each}</ul>

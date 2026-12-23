@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from app.i18n import L
+from app.i18n import L, join
 
 Roll = Callable[[str], dict[str, Any]]
 
@@ -19,12 +19,18 @@ def short_rest(data: dict[str, Any]) -> list[list[Any]]:
             r["used"] = 0
         elif r.get("short_regain") == "one":
             r["used"] = max(0, r["used"] - 1)
+    back = [L("resources")]
     if data["spellcasting"].get("pact"):
         data["spellcasting"]["pact"]["used"] = 0
-    for item in data["inventory"]:
-        if item.get("charges") and item["charges"]["reset"] == "short":
-            item["charges"]["used"] = 0
-    return [[L("Restored"), L("resources, Pact Magic slots and charges of a short rest")]]
+        back.append(L("Pact Magic slots"))
+    charged = [
+        i for i in data["inventory"] if i.get("charges") and i["charges"]["reset"] == "short"
+    ]
+    for item in charged:
+        item["charges"]["used"] = 0
+    if charged:
+        back.append(L("item charges"))
+    return [[L("Restored"), join(back, ", ")]]
 
 
 def long_rest(data: dict[str, Any], roll: Roll) -> tuple[list[list[Any]], list[dict[str, Any]]]:
@@ -34,7 +40,8 @@ def long_rest(data: dict[str, Any], roll: Roll) -> tuple[list[list[Any]], list[d
     data["hp"]["current"], data["hp"]["temp"] = data["hp"]["max"], 0
     data["hit_dice"]["spent"] = 0
     data["death_saves"] = {"successes": 0, "failures": 0}
-    data["exhaustion"] = max(0, data["exhaustion"] - 1)
+    tired = data["exhaustion"]
+    data["exhaustion"] = max(0, tired - 1)
     for slot in data["spellcasting"]["slots"].values():
         slot["used"] = 0
     for r in data["resources"]:
@@ -43,8 +50,10 @@ def long_rest(data: dict[str, Any], roll: Roll) -> tuple[list[list[Any]], list[d
     if data["spellcasting"].get("pact"):
         data["spellcasting"]["pact"]["used"] = 0
     fields: list[list[Any]] = [
-        [L("Restored"), L("hit points, hit point dice, spell slots and resources; exhaustion −1")]
+        [L("Restored"), L("hit points, hit point dice, spell slots and resources")]
     ]
+    if tired:
+        fields.append([L("Exhaustion level"), f"{tired} → {tired - 1}"])
     rolls: list[dict[str, Any]] = []
     for item in data["inventory"]:
         ch = item.get("charges")

@@ -54,4 +54,5 @@ export const journal: typeof en = {
   'hand.playUp': 'Gioca scoperta',
   'hand.playDown': 'Gioca coperta',
   'hand.discard': 'Scarta',
+  'macros.sheetHint': 'Dalla scheda 5e, es. @{Nome|sag}: sag (modificatore), saggezza (punteggio), sag_ts, abilità (furtività), ca, pf, pf_temp, bc, livello, iniziativa, velocità, cd_incantesimi, attacco_incantesimi, percezione_passiva, monete (gp) e risorse per nome; |max per i massimi.',
 }
