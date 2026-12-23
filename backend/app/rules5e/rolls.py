@@ -55,10 +55,12 @@ def d20_test(
     extra_fail: str | None = None,
     roll: Roll | None = None,
     sides: tuple[Side, Side] | None = None,
+    no_adv: str | None = None,
 ) -> D20Test:
     """Mode of a d20 test from the request, the conditions of actor and target, and other
     reasons (effects) passed in `extra_adv` / `extra_dis`. `roll` details the roll for the
-    condition blocks (attack tags, skill); `sides` names the two creatures."""
+    condition blocks (attack tags, skill); `sides` names the two creatures; `no_adv`: what
+    keeps the roll from having Advantage (Elusive)."""
     adv: list[str] = [L("advantage: chosen")] if requested == "advantage" else []
     dis: list[str] = [L("disadvantage: chosen")] if requested == "disadvantage" else []
     adv += extra_adv or []
@@ -80,6 +82,9 @@ def d20_test(
         adv += against.adv
         dis += against.dis
 
+    blocked = [L("no Advantage: {source}", source=no_adv)] if adv and no_adv else []
+    if blocked:
+        adv = []
     if adv and dis:
         mode: Mode = "normal"
         reasons = [*adv, *dis, L("advantage and disadvantage cancel out")]
@@ -89,7 +94,7 @@ def d20_test(
         mode, reasons = "disadvantage", dis
     else:
         mode, reasons = "normal", []
-    return D20Test(mode, reasons, auto_fail)
+    return D20Test(mode, reasons + blocked, auto_fail)
 
 
 def exhaustion_penalty(level: int) -> int:
@@ -140,6 +145,67 @@ def attack_outcome(nat: int | None, total: int, ac: int | None, crit: bool) -> s
     if total >= ac:
         return "critical hit" if crit else "hit"
     return "miss"
+
+
+def _breakdown(result: dict) -> str:
+    """A roll's breakdown written again from its dice terms, after they changed."""
+    groups = iter(
+        "(" + "+".join(str(d["value"]) if d.get("kept") else f"~~{d['value']}~~"
+                       for d in t["dice"]) + ")"
+        for t in result.get("terms", [])
+        if t.get("sides")
+    )  # fmt: skip
+    return re.sub(
+        r"\([^()]*\)", lambda _m: next(groups, _m.group(0)), result.get("breakdown") or ""
+    )
+
+
+def raise_d20(result: dict, floor: int) -> bool:
+    """The kept d20 of a roll dict counts as `floor` if it is lower (Reliable Talent); the
+    dict is changed in place. Whether it was."""
+    for term in result.get("terms", []):
+        if term.get("sides") != 20:
+            continue
+        die = next((d for d in term["dice"] if d["kept"]), None)
+        if die is None or die["value"] >= floor:
+            return False
+        more = floor - die["value"]
+        die["value"] = floor
+        term["total"] += more
+        result["total"] += more
+        result["breakdown"] = _breakdown(result)
+        return True
+    return False
+
+
+def drop_dice(
+    result: dict, count: int, critical_: bool = False, rule: str = "double"
+) -> tuple[dict, str] | None:
+    """Extra damage of dice only ("3d6") without its last `count` dice (Cunning Strike), as if
+    they were never rolled: the roll dict updated and its new formula ("" = none left), or
+    None if it has fewer. On a critical hit a die counts with its double or its maximum."""
+    out = copy.deepcopy(result)
+    term = next((t for t in out.get("terms", []) if t.get("sides")), None)
+    if term is None:
+        return None
+    each = 2 if critical_ and rule != "max" else 1
+    left = len(term["dice"]) // each - count
+    if left < 0:
+        return None
+    gone = term["dice"][left * each :]
+    term["dice"] = term["dice"][: left * each]
+    lost = sum(d["value"] for d in gone if d.get("kept"))
+    term["total"] -= lost
+    out["total"] -= lost
+    base = f"{left}d{term['sides']}"
+    term["notation"] = f"{left * each}d{term['sides']}"
+    if critical_ and rule == "max":
+        out["total"] -= count * term["sides"]
+    formula = (critical(base, rule) if critical_ else base) if left else ""
+    out["expression"] = formula or "0"
+    top = left * term["sides"] if critical_ and rule == "max" else 0
+    out["breakdown"] = _breakdown({**out, "breakdown": "()" + (f"+{top}" if top else "")})
+    return out, formula
 
 
 def empower(result: dict, count: int) -> tuple[dict, int]:

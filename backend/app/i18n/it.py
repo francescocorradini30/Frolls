@@ -273,4 +273,6 @@ IT: dict[str, str] = {
     "combat has not started": "il combattimento non è iniziato",
     "select a token first": "seleziona prima un token",
     "the hit points of that creature are hidden": "i punti ferita di quella creatura sono nascosti",
+    "{name} only before moving this turn": "{name}: solo prima di muoversi in questo turno",
+    "not enough dice of {name} left": "non restano abbastanza dadi di {name}",
 }

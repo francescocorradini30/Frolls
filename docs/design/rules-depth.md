@@ -770,9 +770,37 @@ all / gm / off. Client: `store.auras` (cleared on a page snapshot), event `auras
 | 11 | Items and resources ✅ (11a hit point maximum, weapons, armor, gear ✅; 11b wondrous items ✅; 11c wands, staffs, rods, consumables, rest rules ✅) | Charges, attunement, magic item bonuses as modifiers, rest recovery rules. |
 | 12 | Follow-ups (12a auras on the map ✅) | Auras drawn on the map; the remaining manual items and spells as new blocks. |
 | 13 | Bug backlog (13a combat, map, history ✅; 13b creation and level up ✅; 13c ability calculator, hand-made sheet ✅; 13d GM subclasses, species, backgrounds, feats ✅) | Bugs B01–B31 from the owner's tests (dev log backlog). |
+| 18 | Class features III (18a martial classes ✅; 18b casters) | The features stages 4 and 5 left out. |
 | 15 | Campaign playtest fixes (15a high ✅; 15b medium ✅; 15c low ✅; 15d Weapon Mastery ✅; 15e B54–B66) | Bugs B32–B66 from the 2026-12-18 playtests. |
 
 ## Next
+
+**Stage 18a done (v0.16.1)**: the martial features stages 4 and 5a left out, as data in
+`class_rules.py`. Rogue: Steady Aim, Cunning / Improved / Devious Strikes, Reliable Talent,
+Slippery Mind, Elusive. Monk: Uncanny Metabolism, Heightened Focus, Self-Restoration, Deflect
+Energy, Disciplined Survivor, Perfect Focus, Superior Defense, Open Hand Technique, Wholeness of
+Body, Stunning Strike's half Speed. Barbarian: Feral Instinct, Persistent Rage (the uses back),
+Frenzy, Mindless Rage, Retaliation, Intimidating Presence. Fighter: Studied Attacks, Remarkable
+Athlete, Survivor. Paladin: Sacred Weapon. Ranger: Nature's Veil, Relentless / Precise Hunter,
+Hunter's Prey, Defensive Tactics, Superior Hunter's Defense.
+Blocks: `Use.trade` (dice of a once-per-turn damage given up: `DamageRoll.source`,
+`rolls.drop_dice`, `_trade_dice`), `Use.group` / `group_max` (alternatives on one hit),
+`adds_tag` (Flurry's attacks), `also_heal` / `also_temp`, `push_ft`, `unmoved`, `full_damage`
+(Horde Breaker, also after a miss), kind `strike` on "damaged" (Retaliation), `Use.auto` on
+"hit_by"; `EffectDef.while_effects` (a passive that works only under other presets: Frenzy);
+`Trigger.cures`; modifiers `save_proficiency`, `no_advantage`, `keep_concentration`,
+`no_opportunity` (Disengage is now this); filters `hurt`, `proficient`; `d20_min` on any d20 test;
+Advantage on initiative from effects. Auras with the same name don't add up (`_best_auras`).
+Fixes found on the way: "Make it a hit" keeps the dice's rolls and names, so features work on it;
+`other: source` filters also apply to the bearer's own rolls (Multiattack Defense).
+Simplified: Sacred Weapon works on every melee weapon and keeps the weapon's damage type; Daze is
+only a mark on the token; the longer Rage of Persistent Rage, Survivor's 18–20 on death saves,
+Horde Breaker's "not attacked yet" and the poisoner's kit are by hand. Not yet: Tactical Mind,
+Tactical Shift, Tactical Master, Brutal Strike, Relentless Rage, Heroic Warrior, Fleet Step,
+Quivering Palm, Holy Nimbus, Superior Hunter's Prey, Stroke of Luck.
+**Next: 18b (casters)**, on the owner's go: Divine Intervention, Sculpt Spells, Overchannel,
+Sorcery Incarnate, Arcane Apotheosis, Careful / Heightened targets and the other leftovers named
+in the "Not yet" of stages 5b–5d.
 
 **Stage 17b done (v0.16.0)**: second playtest closed (B61, B62, B65, B66).
 `rules5e/lookup.py` `sheet_value(raw, name, use_max)` = the 5e sheet's values for macros

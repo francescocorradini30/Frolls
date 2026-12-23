@@ -36,6 +36,8 @@ class Combatant:
     effects: list[effects5e.Effect]
     conditions: frozenset[str]
     box: geometry.Box
+    # Missing any of its hit points (Colossus Slayer).
+    hurt: bool = False
 
 
 @dataclass
@@ -62,6 +64,8 @@ class DamageRoll:
     formula: str
     type: str
     roll: dict[str, Any]
+    # The once-per-turn feature it comes from (Sneak Attack).
+    source: str = ""
 
     @property
     def total(self) -> int:
@@ -173,14 +177,17 @@ def attack(
     ability = attack_.ability if attack_.ability in sheet5e.ABILITIES else None
     roll_ = mods5e.attack_roll(ability, melee, attack_.ability == "spell", near, attack_.tags)
     item = next((i.ref for i in sheet.inventory if attack_.source and i.id == attack_.source), "")
-    roll_ = replace(roll_, item=item)
+    roll_ = replace(roll_, item=item, hurt=target.hurt)
     if ctx.spell:
         roll_ = replace(roll_, **ctx.spell)
     # Known before the d20: an ally of the attacker next to the target (Pack Tactics).
     roll_ = replace(
         roll_, ally_near=any(geometry.gap(a, target.box, ctx.cell) == 0 for a in ctx.allies)
     )
-    own = effects5e.roll_mods(actor.effects, replace(roll_, other_type=_type(target)))
+    # The attacker's effects, those on whoever gave them too (Multiattack Defense).
+    own = mods5e.roll_mods(
+        effects5e.toward(actor.effects, target.id), replace(roll_, other_type=_type(target))
+    )
     # The target's effects on attacks against it; those of a mark only for its source.
     toward = effects5e.toward(target.effects, actor.id)
     against = mods5e.against_mods(toward, replace(roll_, other_type=_type(actor)))
@@ -200,6 +207,7 @@ def attack(
         own.dis + against.dis + extra_dis,
         roll=roll_,
         sides=(me, them),
+        no_adv=mods5e.no_advantage(effects5e.sourced(target.effects), roll_),
     )
     bonus = (
         sheet5e.attack_bonus(sheet, attack_)
@@ -261,6 +269,7 @@ def attack(
         )
         # Extra damage against the target: Hunter's Mark when whoever marked it hits it.
         extra += mods5e.damage_extra(toward, rolled, attack_.damage_type, ctx.spent, True)
+        plain = len(parts)
         if parts:
             parts = [*parts, *((formula, type_) for formula, type_, _, _ in extra)]
             if outcome != "miss":
@@ -272,6 +281,8 @@ def attack(
             hit_once, once = once, []
         else:
             damage = roll_parts(parts, outcome == "critical hit", ctx.crit_rule, ctx.roll)
+            for dealt, (_, _, _, name) in zip(damage[plain:], extra, strict=False):
+                dealt.source = name
             twice = mods5e.damage_twice(effects5e.sourced(actor.effects), rolled, ctx.spent)
             if damage and twice:
                 again = roll_parts(parts[:1], outcome == "critical hit", ctx.crit_rule, ctx.roll)

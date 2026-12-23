@@ -103,9 +103,13 @@ SPELL_FIXES: dict[str, dict] = {
         "effects": [{"to": "targets", "effect": {
             "name": "Hunter's Mark", "duration": "1 hour", "rounds": 600, "concentration": True,
             "modifiers": [{"kind": "damage_dice", "dice": "1d{die}", "types": ["force"],
-                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}}],
+                           "against": True, "filter": {"rolls": ["attack"], "other": "source"}},
+                          # Precise Hunter (Ranger 17): Advantage against the marked creature.
+                          {"kind": "advantage", "scale": "precise", "against": True,
+                           "filter": {"rolls": ["attack"], "other": "source"}}],
             # Foe Slayer (Ranger 20): a d10.
-            "vars": {"die": {"of": "ranger", "steps": {0: 6, 20: 10}}}}}],
+            "vars": {"die": {"of": "ranger", "steps": {0: 6, 20: 10}},
+                     "precise": {"of": "ranger", "steps": {0: 0, 17: 1}}}}}],
     },
     "Hex": {
         "attack": False, "damage": "", "damage_type": "",

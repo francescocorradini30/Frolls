@@ -482,6 +482,15 @@ class Form(BaseModel):
     saved: Saved | None = None
 
 
+class Trade(BaseModel):
+    """Dice of extra damage given up for something else (Cunning Strike: 1d6 of Sneak
+    Attack)."""
+
+    # Name of the feature whose damage pays ("Sneak Attack").
+    source: Annotated[str, Field(min_length=1, max_length=60)]
+    dice: Annotated[int, Field(ge=1, le=20)] = 1
+
+
 class Use(BaseModel):
     """What a consumable or a feature does when used (a potion, Second Wind, Rage): the
     feature's definition. With `on`, it is offered on a combat card instead of the action
@@ -592,6 +601,25 @@ class Use(BaseModel):
     auto: bool = False
     # Only creatures of this size or smaller (push).
     max_size: Size | None = None
+    # On a hit: dice of the hit's extra damage given up for this use (Cunning Strike).
+    trade: Trade | None = None
+    # On a hit: one use of the features of the same group per hit (Open Hand Technique), or
+    # as many as `group_max` says (Improved Cunning Strike: 2).
+    group: Annotated[str, Field(max_length=40)] = ""
+    group_max: LevelTable | None = None
+    # kind "attacks": this tag on the attacks made (Flurry of Blows: "flurry").
+    adds_tag: AttackTag | Literal[""] = ""
+    # The user also regains hit points, or gains temporary ones (Uncanny Metabolism,
+    # Patient Defense from Monk 10).
+    also_heal: Formula = ""
+    also_temp: Formula = ""
+    # kind "save" on a hit: who fails is also pushed this many feet (Open Hand Technique).
+    push_ft: Feet = 0
+    # Only if the user hasn't moved this turn (Steady Aim).
+    unmoved: bool = False
+    # follow_up: the attack deals its whole damage, also after a miss, at the weapon's own
+    # range (Horde Breaker).
+    full_damage: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -936,11 +964,12 @@ class Sheet(BaseModel):
 
 def class_levels(sheet: Sheet) -> dict[str, int]:
     """What effect variables are read from: class levels ("fighter"), "level", the
-    proficiency bonus ("pb"), the ability modifiers ("cha") and the spellcasting ability
-    modifier ("spell")."""
+    proficiency bonus ("pb"), the sheet's Speed ("speed"), the ability modifiers ("cha") and
+    the spellcasting ability modifier ("spell")."""
     out = {c.key.removeprefix("srd-2024_"): c.level for c in sheet.build.classes}
     out["level"] = sheet.level
     out["pb"] = proficiency(sheet)
+    out["speed"] = sheet.speed
     out |= {a: ability_mod(sheet, a) for a in ABILITIES}
     if sheet.spellcasting.ability:
         out["spell"] = out[sheet.spellcasting.ability]
@@ -1021,6 +1050,18 @@ def item_hp(sheet: Sheet) -> int:
             # A fixed number: dice would change the maximum at every rebuild.
             total += sum(int(x) for x in re.findall(r"[+-]?\d+", text) if "d" not in text)
     return total
+
+
+def save_proficiencies(sheet: Sheet) -> list[str]:
+    """Abilities whose saves its features make it proficient in (Slippery Mind)."""
+    return [
+        a
+        for f in sheet.features
+        if f.passive is not None
+        for m in f.passive.modifiers
+        if m.kind == "save_proficiency"
+        for a in (m.filter.abilities or ABILITIES)
+    ]
 
 
 def ability_floors(sheet: Sheet) -> dict[str, int]:
@@ -1166,7 +1207,7 @@ def _shown_bonus(sheet: Sheet) -> tuple[dict[str, int], dict[str, int]]:
     from app.rules5e.effects import sourced
     from app.rules5e.modifiers import Roll, roll_mods
 
-    always = sourced(passive_effects(sheet))
+    always = sourced([e for e in passive_effects(sheet) if not e.while_effects])
     saves = {a: save_bonus(sheet, a) + roll_mods(always, Roll("save", a)).bonus for a in ABILITIES}
     skills = {
         s: skill_bonus(sheet, s) + roll_mods(always, Roll("check", a, s)).bonus
@@ -1184,7 +1225,7 @@ def initiative(sheet: Sheet) -> int:
     only = [
         e
         for e in passive_effects(sheet)
-        if any("initiative" in m.filter.rolls for m in e.modifiers)
+        if not e.while_effects and any("initiative" in m.filter.rolls for m in e.modifiers)
     ]
     extra = roll_mods(only, Roll("initiative", "dex")).bonus if only else 0
     return ability_mod(sheet, "dex") + sheet.initiative_bonus + extra

@@ -19,9 +19,11 @@ from app.game.server.base import Connection, GameError, ServerBase
 from app.game.server.capture import captured
 from app.i18n import L
 from app.models import MapObject, Player
+from app.rules5e import effects as effects5e
 from app.rules5e import rolls as rolls5e
 from app.rules5e import sheet as sheet5e
 from app.rules5e.data import CR_XP
+from app.rules5e.modifiers import Roll
 
 SIDE_NAMES = {"party": L("The party"), "hostile": L("The foes"), "neutral": L("Others")}
 
@@ -72,12 +74,15 @@ class FlowMixin(ServerBase):
         sheet = self._sheet_for_token(obj) if obj else None
         conditions = frozenset(obj.props.get("statuses") or []) if obj else frozenset()
         extra_dis = ["disadvantage: surprised"] if surprised else []
+        # Feral Instinct: Advantage on Initiative.
+        mods = effects5e.roll_mods(self._modded(obj, sheet), Roll("initiative", "dex"))
         test = rolls5e.d20_test(
             "initiative",
             mode,
             None,
             conditions,
-            extra_dis=extra_dis,  # type: ignore[arg-type]
+            extra_adv=mods.adv,
+            extra_dis=[*extra_dis, *mods.dis],  # type: ignore[arg-type]
         )
         bonus = sheet5e.initiative(sheet) if sheet else 0
         return chat.roll_to_dict(dice_roll(test.formula(bonus)))

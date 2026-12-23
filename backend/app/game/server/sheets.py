@@ -136,7 +136,13 @@ class SheetsMixin(ServerBase):
             skill = key if msg.roll == "skill" else None
             # Initiative is a Dexterity check; a skill check uses the skill's ability.
             used = ability or (SKILLS[key] if skill else "dex")
-            mods = effects5e.roll_mods(self._modded(actor, sheet), Roll(effect_kind, used, skill))
+            own = self._modded(actor, sheet)
+            about = Roll(effect_kind, used, skill, proficient=bool(skill and sheet.skills.get(key)))
+            mods = effects5e.roll_mods(own, about)
+            if msg.roll == "initiative":
+                # Feral Instinct: only Initiative (flat bonuses are in the sheet's number).
+                only = effects5e.roll_mods(own, Roll("initiative", "dex"))
+                mods.adv, mods.dis = only.adv, only.dis
             dice, flat = mods.dice, mods.bonus
             test = rolls5e.d20_test(
                 kind,
@@ -151,6 +157,9 @@ class SheetsMixin(ServerBase):
                 fields.append([L("Result"), test.auto_fail])
             else:
                 marker, result = inline(test.formula(bonus + penalty + flat, dice))
+                floor, why = mods5e.d20_min(effects5e.sourced(own), about)
+                if rolls5e.raise_d20(result, floor):
+                    test.reasons.append(L("the roll counts as {n}: {source}", n=floor, source=why))
                 fields.append([_mode_label(test.mode), marker])
                 nat = rolls5e.natural(result)
                 if nat in (1, 20):

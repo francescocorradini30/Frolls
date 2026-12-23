@@ -25,10 +25,12 @@ Ability = Literal["str", "dex", "con", "int", "wis", "cha"]
 # What the attack is: melee or ranged, weapon or spell (an Unarmed Strike is neither), and
 # the weapon's properties; "monk": a Monk weapon or an Unarmed Strike of a Monk; the weapon's
 # mastery property, only for a wielder who has mastered that kind of weapon ("sap"…);
-# "light_extra": the extra attack of the Light property.
+# "light_extra": the extra attack of the Light property; "flurry": an attack of a feature that
+# marks its attacks (Flurry of Blows); "opportunity": an attack made with the reaction.
 AttackTag = Literal[
     "melee", "ranged", "weapon", "spell", "finesse", "light", "thrown", "unarmed", "monk",
     "cleave", "graze", "nick", "push", "sap", "slow", "topple", "vex", "light_extra",
+    "flurry", "opportunity",
 ]  # fmt: skip
 # Weapon mastery properties (SRD 5.2), as attack tags.
 MASTERIES = ("cleave", "graze", "nick", "push", "sap", "slow", "topple", "vex")
@@ -128,6 +130,15 @@ ModKind = Literal[
     # Reads Spell Scrolls of spells not on its class's list, with Intelligence; above level 1
     # an Intelligence (Arcana) check comes first (the Thief's Use Magic Device).
     "any_scroll",
+    # The bearer is proficient in saves of the filter's abilities (Slippery Mind); only on a
+    # feature of a built character.
+    "save_proficiency",
+    # Attack rolls of the filter against the bearer can't have Advantage (Elusive).
+    "no_advantage",
+    # Damage can't break the bearer's concentration on the filter's spells (Relentless Hunter).
+    "keep_concentration",
+    # The bearer provokes no opportunity attacks (Disengage, Withdraw).
+    "no_opportunity",
 ]
 # "heal": can't regain hit points (Chill Touch); "opportunity": can't make opportunity
 # attacks (Shocking Grasp).
@@ -167,6 +178,10 @@ class Roll:
     death: bool = False
     # The compendium key of the item the attack is made with ("" = none).
     item: str = ""
+    # The other creature is missing hit points.
+    hurt: bool = False
+    # An ability check the bearer adds its proficiency to.
+    proficient: bool = False
 
 
 class Filter(BaseModel):
@@ -207,6 +222,10 @@ class Filter(BaseModel):
     death: bool = False
     # Only attacks made with one of these items (compendium keys: Flame Tongue's flames).
     items: Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=40)] = []
+    # Only against a creature missing any of its hit points (Colossus Slayer).
+    hurt: bool = False
+    # Only ability checks with a skill the bearer is proficient in (Reliable Talent).
+    proficient: bool = False
 
     def matches(self, roll: Roll) -> bool:
         kinds = self.rolls
@@ -235,6 +254,8 @@ class Filter(BaseModel):
             )
             and (not self.death or roll.death)
             and (not self.items or roll.item in self.items)
+            and (not self.hurt or roll.hurt)
+            and (not self.proficient or roll.proficient)
         )
 
 
@@ -314,6 +335,8 @@ class Trigger(BaseModel):
     # Its healing brings the bearer back from 0 hit points, dead included (the Troll: it dies
     # only if it starts its turn at 0 HP and doesn't regenerate).
     revive: bool = False
+    # Ends one of these conditions on the bearer, the first it has (Self-Restoration).
+    cures: Annotated[list[Name], Field(max_length=14)] = []
 
 
 Sourced = list[tuple[str, Modifier]]
@@ -536,6 +559,17 @@ def damage_extra(
 def zone_immune(mods: Sourced, roll: Roll) -> bool:
     """Whether the bearer ignores the area of this spell (Web Walker)."""
     return any(m.kind == "zone_immunity" and m.filter.matches(roll) for _, m in mods)
+
+
+def no_advantage(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what keeps attack rolls against the bearer from having Advantage (Elusive)."""
+    return next((n for n, m in mods if m.kind == "no_advantage" and m.filter.matches(roll)), None)
+
+
+def keeps_concentration(mods: Sourced, roll: Roll) -> str | None:
+    """Name of what keeps damage from breaking the concentration on this spell."""
+    found = (n for n, m in mods if m.kind == "keep_concentration" and m.filter.matches(roll))
+    return next(found, None)
 
 
 def any_scroll(mods: Sourced) -> str | None:

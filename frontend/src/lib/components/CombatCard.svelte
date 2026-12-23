@@ -222,9 +222,9 @@
       {/if}
       {#if !stale && r.outcome === 'miss' && r.options?.length}
         {#each r.options.filter((o) => canUse(o.by)) as o (o.id)}
-          <button class="lr" title={t('card.missOptionTitle', { name: o.name })}
+          <button class="lr" title={o.on === 'follow_up' ? t('card.hitOptionTitle', { name: o.name }) : t('card.missOptionTitle', { name: o.name })}
             onclick={() => r.token_id && store.send({ type: 'combat.option', card_id: msg.id, target_id: r.token_id, feature_id: o.id, row: i })}
-            >↻ {o.name}</button
+            >{o.on === 'follow_up' ? '✦' : '↻'} {o.name}</button
           >
         {/each}
       {/if}

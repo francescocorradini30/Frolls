@@ -199,6 +199,36 @@ RESOURCES: dict[str, ResourceRule] = {
         short_regain="one",
         feature="fighter_second-wind",
     ),
+    "uncanny_metabolism": ResourceRule(
+        "Uncanny Metabolism",
+        lambda c: c.lv("monk") >= 2,
+        lambda c: 1,
+        feature="monk_uncanny-metabolism",
+    ),
+    "wholeness_of_body": ResourceRule(
+        "Wholeness of Body",
+        lambda c: "warrior-of-the-open-hand" in c.subclasses and c.lv("monk") >= 6,
+        lambda c: max(1, c.mod("wis")),
+        feature="monk_warrior-of-the-open-hand_wholeness-of-body",
+    ),
+    "persistent_rage": ResourceRule(
+        "Persistent Rage",
+        lambda c: c.lv("barbarian") >= 15,
+        lambda c: 1,
+        feature="barbarian_persistent-rage",
+    ),
+    "intimidating_presence": ResourceRule(
+        "Intimidating Presence",
+        lambda c: "path-of-the-berserker" in c.subclasses and c.lv("barbarian") >= 14,
+        lambda c: 1,
+        feature="path-of-the-berserker_intimidating-presence",
+    ),
+    "natures_veil": ResourceRule(
+        "Nature's Veil",
+        lambda c: c.lv("ranger") >= 14,
+        lambda c: max(1, c.mod("wis")),
+        feature="ranger_natures-veil",
+    ),
     "action_surge": ResourceRule(
         "Action Surge",
         lambda c: c.lv("fighter") >= 2,
@@ -367,6 +397,10 @@ def hp_bonus(ctx: Ctx) -> int:
     return bonus
 
 
+# The Monk's Martial Arts die, for formulas.
+_MARTIAL_DIE = {"of": "monk", "steps": {1: 6, 5: 8, 11: 10, 17: 12}}
+
+
 # --- Feature uses (what clicking the feature does) --------------------------------------------
 # Feature key without prefix -> Use dict (rules5e.sheet.Use) and the resource it spends.
 FEATURE_USES: dict[str, tuple[dict, str]] = {
@@ -424,6 +458,10 @@ FEATURE_USES: dict[str, tuple[dict, str]] = {
                  "rounds": 1, "when": "start",
                  "modifiers": [{"kind": "advantage", "filter": {"rolls": ["attack"]},
                                 "against": True}]}},
+             {"to": "saved", "effect": {
+                 "name": "Half Speed", "duration": "until the start of your next turn",
+                 "rounds": 1, "when": "start",
+                 "modifiers": [{"kind": "speed_mult", "value": 50}]}},
          ]},
         "focus_points",
     ),
@@ -575,9 +613,208 @@ FEAT_ASKS: dict[str, list[dict]] = {
     "skilled": [{"id": "skills", "kind": "skills", "label": "skills", "count": 3}],
 }  # fmt: skip
 
+
+def _strikes(group: dict, effect: dict) -> dict:
+    """A use offered on the bearer's hit, one of a group."""
+    return {"cost": "other", "on": "hit", **group, **effect}
+
+
+# Cunning Strike: dice of Sneak Attack traded for an effect, one per hit (two from level 11).
+_CUNNING = {"group": "cunning_strike", "dc_ability": "dex", "half_on_save": False,
+            "group_max": {"of": "rogue", "steps": {5: 1, 11: 2}}}  # fmt: skip
+# Open Hand Technique: one effect per hit of Flurry of Blows.
+_OPEN_HAND = {"group": "open_hand", "dc_ability": "wis", "half_on_save": False,
+              "attack": {"attacks": ["flurry"]}}  # fmt: skip
+
+
+def _sneak(dice: int) -> dict:
+    return {"source": "Sneak Attack", "dice": dice}
+
+
+def _repeat(ability: str) -> list[dict]:
+    """The save repeated at the end of each of the bearer's turns."""
+    return [{"on": "turn_end", "save": {"ability": ability}, "end_on_save": True}]
+
+
+# Martial classes (stage 18a).
+FEATURE_USES |= {
+    # Steady Aim: before moving, Advantage on the next attack this turn; Speed 0.
+    "rogue_steady-aim": (
+        {"kind": "effect", "cost": "bonus", "target": "self", "unmoved": True, "effects": [
+            {"to": "self", "effect": {
+                "name": "Steady Aim", "duration": "this turn: your next attack roll",
+                "rounds": 1, "when": "end", "ends_on": "bearer",
+                "modifiers": [{"kind": "advantage", "spent": True,
+                               "filter": {"rolls": ["attack"]}}]}},
+            {"to": "self", "effect": {
+                "name": "Steadied", "duration": "until the end of this turn",
+                "rounds": 1, "when": "end", "ends_on": "bearer",
+                "modifiers": [{"kind": "speed_set", "value": 0}]}},
+        ]},
+        "",
+    ),
+    # Uncanny Metabolism: when rolling Initiative, every Focus Point back and some healing.
+    "monk_uncanny-metabolism": (
+        {"kind": "recover", "resource": "focus_points", "formula": "@monk", "cost": "other",
+         "target": "self", "also_heal": "1d{die}+@monk", "vars": {"die": _MARTIAL_DIE}},
+        "uncanny_metabolism",
+    ),
+    "monk_warrior-of-the-open-hand_wholeness-of-body": (
+        {"kind": "heal", "formula": "1d{die}+@wis", "cost": "bonus", "target": "self",
+         "vars": {"die": _MARTIAL_DIE}},
+        "wholeness_of_body",
+    ),
+    # Deflect Energy: Deflect Attacks against the other damage types.
+    "monk_deflect-energy": (
+        {"kind": "reduce", "formula": "1d10+@dex+@monk", "cost": "reaction", "on": "hit_by",
+         "types": ["acid", "cold", "fire", "force", "lightning", "necrotic", "poison", "psychic",
+                   "radiant", "thunder"]},
+        "",
+    ),
+    # Disciplined Survivor: a failed save rolled again for 1 Focus Point.
+    "monk_disciplined-survivor": (
+        {"kind": "reroll", "cost": "other", "on": "save_failed"},
+        "focus_points",
+    ),
+    "monk_superior-defense": (
+        {"kind": "effect", "cost": "other", "target": "self", "amount": 3, "effects": [
+            {"to": "self", "effect": {
+                "name": "Superior Defense", "duration": "1 minute", "rounds": 10,
+                "ends_if": ["incapacitated"],
+                "modifiers": [{"kind": "resist", "types": [
+                    "acid", "bludgeoning", "cold", "fire", "lightning", "necrotic", "piercing",
+                    "poison", "psychic", "radiant", "slashing", "thunder"]}]}}]},
+        "focus_points",
+    ),
+    # Retaliation: a melee attack against a creature within 5 feet that damaged you.
+    "path-of-the-berserker_retaliation": (
+        {"kind": "strike", "cost": "reaction", "on": "damaged", "range_ft": 5},
+        "",
+    ),
+    "path-of-the-berserker_intimidating-presence": (
+        {"kind": "save", "save": "wis", "dc_ability": "str", "cost": "bonus", "range_ft": 30,
+         "half_on_save": False,
+         "effects": [{"to": "targets", "effect": {
+             "name": "Intimidating Presence", "duration": "1 minute", "rounds": 10,
+             "modifiers": [{"kind": "condition", "types": ["frightened"]}],
+             "triggers": _repeat("wis")}}]},
+        "intimidating_presence",
+    ),
+    # Persistent Rage: when rolling Initiative, every use of Rage back.
+    "barbarian_persistent-rage": (
+        {"kind": "recover", "resource": "rage", "formula": "20", "cost": "other",
+         "target": "self"},
+        "persistent_rage",
+    ),
+    # Studied Attacks: a miss gives Advantage on the next attack against that creature.
+    "fighter_studied-attacks": (
+        {"kind": "effect", "cost": "other", "on": "miss", "auto": True, "effects": [
+            {"to": "targets", "effect": {
+                "name": "Studied", "duration": "until the end of the attacker's next turn",
+                "rounds": 1, "when": "end",
+                "modifiers": [{"kind": "advantage", "against": True, "spent": True,
+                               "filter": {"rolls": ["attack"], "other": "source"}}]}}]},
+        "",
+    ),
+    # Sacred Weapon: + Charisma to attack rolls with a melee weapon for 10 minutes.
+    "paladin_oath-of-devotion_sacred-weapon": (
+        {"kind": "effect", "cost": "other", "target": "self", "effects": [
+            {"to": "self", "effect": {
+                "name": "Sacred Weapon", "duration": "10 minutes", "rounds": 100,
+                "modifiers": [{"kind": "roll_bonus", "value": 1, "scale": "cha",
+                               "filter": {"rolls": ["attack"], "attacks": ["melee", "weapon"]}}],
+                "vars": {"cha": {"of": "cha", "min": 1}}}}]},
+        "channel_divinity",
+    ),
+    "ranger_natures-veil": (
+        {"kind": "effect", "cost": "bonus", "target": "self", "effects": [
+            {"to": "self", "effect": {
+                "name": "Nature's Veil", "duration": "until the end of your next turn",
+                "rounds": 1, "when": "end",
+                "modifiers": [{"kind": "condition", "types": ["invisible"]}]}}]},
+        "natures_veil",
+    ),
+    # Hunter's options (CLASS_CHOICES).
+    "ranger_horde-breaker": (
+        {"kind": "follow_up", "on": "hit", "once": "turn", "cost": "other", "range_ft": 5,
+         "full_damage": True, "attack": {"attacks": ["weapon"]}},
+        "",
+    ),
+    "ranger_multiattack-defense": (
+        {"kind": "effect", "on": "hit_by", "auto": True, "cost": "other", "effects": [
+            {"to": "targets", "effect": {
+                "name": "Multiattack Defense", "duration": "until the end of this turn",
+                "rounds": 1, "when": "end", "ends_on": "bearer",
+                "modifiers": [{"kind": "disadvantage",
+                               "filter": {"rolls": ["attack"], "other": "source"}}]}}]},
+        "",
+    ),
+    # Superior Hunter's Defense: Resistance to the damage of the hit.
+    "ranger_hunter_superior-hunters-defense": (
+        {"kind": "halve", "cost": "reaction", "on": "hit_by"},
+        "",
+    ),
+}
+
 # Feature key without prefix -> more uses it gives, each one more feature on the sheet:
 # (name, Use dict, resource).
 FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
+    "rogue_cunning-strike": [
+        ("Cunning Strike: Poison (1d6)", _strikes(_CUNNING, {
+            "kind": "save", "save": "con", "trade": _sneak(1),
+            "effects": [{"to": "targets", "effect": {
+                "name": "Poisoned", "duration": "1 minute", "rounds": 10,
+                "modifiers": [{"kind": "condition", "types": ["poisoned"]}],
+                "triggers": _repeat("con")}}]}), ""),
+        ("Cunning Strike: Trip (1d6)", _strikes(_CUNNING, {
+            "kind": "save", "save": "dex", "trade": _sneak(1), "max_size": "large",
+            "effects": [{"to": "targets", "effect": {
+                "name": "Tripped", "rounds": None, "statuses": ["prone"]}}]}), ""),
+        ("Cunning Strike: Withdraw (1d6)", _strikes(_CUNNING, {
+            "kind": "effect", "trade": _sneak(1),
+            "effects": [{"to": "self", "effect": {
+                "name": "Withdraw", "duration": "this turn: half your Speed more",
+                "rounds": 1, "when": "end", "ends_on": "bearer",
+                "modifiers": [{"kind": "no_opportunity"},
+                              {"kind": "speed_bonus", "scale": "half"}],
+                "vars": {"half": {"of": "speed", "steps": {
+                    n * 10: n * 5 for n in range(1, 13)}}}}}]}), ""),
+    ],
+    "rogue_devious-strikes": [
+        ("Devious Strike: Daze (2d6)", _strikes(_CUNNING, {
+            "kind": "save", "save": "con", "trade": _sneak(2),
+            "effects": [{"to": "targets", "effect": {
+                "name": "Dazed (one of: move, action, Bonus Action)",
+                "duration": "its next turn", "rounds": 1, "when": "end",
+                "ends_on": "bearer"}}]}), ""),
+        ("Devious Strike: Knock Out (6d6)", _strikes(_CUNNING, {
+            "kind": "save", "save": "con", "trade": _sneak(6),
+            "effects": [{"to": "targets", "effect": {
+                "name": "Knocked out", "duration": "1 minute or until it takes damage",
+                "rounds": 10, "broken_by": ["hurt"],
+                "modifiers": [{"kind": "condition", "types": ["unconscious"]}],
+                "triggers": _repeat("con")}}]}), ""),
+        ("Devious Strike: Obscure (3d6)", _strikes(_CUNNING, {
+            "kind": "save", "save": "dex", "trade": _sneak(3),
+            "effects": [{"to": "targets", "effect": {
+                "name": "Obscured", "duration": "until the end of its next turn",
+                "rounds": 1, "when": "end", "ends_on": "bearer",
+                "modifiers": [{"kind": "condition", "types": ["blinded"]}]}}]}), ""),
+    ],
+    "monk_warrior-of-the-open-hand_open-hand-technique": [
+        ("Open Hand: Addle", _strikes(_OPEN_HAND, {
+            "kind": "effect",
+            "effects": [{"to": "targets", "effect": {
+                "name": "Addled", "duration": "until the start of its next turn",
+                "rounds": 1, "when": "start", "ends_on": "bearer",
+                "modifiers": [{"kind": "cant", "types": ["opportunity"]}]}}]}), ""),
+        ("Open Hand: Push", _strikes(_OPEN_HAND, {
+            "kind": "save", "save": "str", "push_ft": 15}), ""),
+        ("Open Hand: Topple", _strikes(_OPEN_HAND, {
+            "kind": "save", "save": "dex",
+            "effects": [{"to": "targets", "effect": {
+                "name": "Toppled", "rounds": None, "statuses": ["prone"]}}]}), ""),
+    ],
     "paladin_lay-on-hands": [
         ("Lay on Hands: cure poison",
          {"kind": "cure", "types": ["poisoned"], "amount": 5, "cost": "bonus"},
@@ -585,11 +822,14 @@ FEATURE_EXTRAS: dict[str, list[tuple[str, dict, str]]] = {
     ],
     "monk_monks-focus": [
         ("Flurry of Blows",
-         {"kind": "attacks", "formula": "2", "with_tag": "unarmed", "cost": "bonus"},
+         {"kind": "attacks", "formula": "{n}", "vars": {"n": {"of": "monk",
+                                                              "steps": {1: 2, 10: 3}}},
+          "with_tag": "unarmed", "adds_tag": "flurry", "cost": "bonus"},
          "focus_points"),
         ("Patient Defense",
          {"kind": "standard", "actions": ["disengage", "dodge"], "cost": "bonus",
-          "target": "self"},
+          "target": "self", "also_temp": "{n}d{die}",
+          "vars": {"n": {"of": "monk", "steps": {10: 2}}, "die": _MARTIAL_DIE}},
          "focus_points"),
         ("Step of the Wind",
          {"kind": "standard", "actions": ["disengage", "dash"], "cost": "bonus",
@@ -656,6 +896,95 @@ FEATURE_PASSIVES: dict[str, dict] = {
                                   "needs": ["advantage", "ally_near_target"]}}],
         "vars": {"dice": {"of": "rogue", "steps": {1: 1, 3: 2, 5: 3, 7: 4, 9: 5, 11: 6,
                                                     13: 7, 15: 8, 17: 9, 19: 10}}},
+    },
+    # Martial classes (stage 18a).
+    "rogue_reliable-talent": {
+        "name": "Reliable Talent",
+        "rounds": None,
+        "modifiers": [{"kind": "d20_min", "value": 10,
+                       "filter": {"rolls": ["check"], "proficient": True}}],
+    },
+    "rogue_slippery-mind": {
+        "name": "Slippery Mind",
+        "rounds": None,
+        "modifiers": [{"kind": "save_proficiency", "filter": {"abilities": ["wis", "cha"]}}],
+    },
+    "rogue_elusive": {
+        "name": "Elusive",
+        "rounds": None,
+        "modifiers": [{"kind": "no_advantage", "filter": {"rolls": ["attack"]}}],
+        "unless": ["incapacitated"],
+    },
+    "monk_disciplined-survivor": {
+        "name": "Disciplined Survivor",
+        "rounds": None,
+        "modifiers": [{"kind": "save_proficiency"}],
+    },
+    # Self-Restoration: at the end of each turn, one of these conditions ends.
+    "monk_self-restoration": {
+        "name": "Self-Restoration",
+        "rounds": None,
+        "triggers": [{"on": "turn_end", "cures": ["frightened", "charmed", "poisoned"]}],
+    },
+    "monk_perfect-focus": {
+        "name": "Perfect Focus",
+        "rounds": None,
+        "triggers": [{"on": "initiative", "regain": "focus_points", "up_to": 4}],
+    },
+    "barbarian_feral-instinct": {
+        "name": "Feral Instinct",
+        "rounds": None,
+        "modifiers": [{"kind": "advantage", "filter": {"rolls": ["initiative"]}}],
+    },
+    # Frenzy: Reckless Attack while raging, d6s equal to the Rage damage once per turn.
+    "path-of-the-berserker_frenzy": {
+        "name": "Frenzy",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "{dice}d6", "once": "turn",
+                       "filter": {"rolls": ["attack"], "abilities": ["str"]}}],
+        "vars": {"dice": {"of": "barbarian", "steps": {1: 2, 9: 3, 16: 4}}},
+        "while_effects": ["rage", "reckless_attack"],
+    },
+    "path-of-the-berserker_mindless-rage": {
+        "name": "Mindless Rage",
+        "rounds": None,
+        "modifiers": [{"kind": "condition_immunity", "types": ["charmed", "frightened"]}],
+        "while_effects": ["rage"],
+    },
+    "fighter_champion_remarkable-athlete": {
+        "name": "Remarkable Athlete",
+        "rounds": None,
+        "modifiers": [{"kind": "advantage", "filter": {"rolls": ["initiative"]}},
+                      {"kind": "advantage",
+                       "filter": {"rolls": ["check"], "skills": ["athletics"]}}],
+    },
+    # Survivor: Advantage on death saves, 5 + Constitution hit points back while Bloodied.
+    "fighter_champion_survivor": {
+        "name": "Survivor",
+        "rounds": None,
+        "bloodied": True,
+        "modifiers": [{"kind": "advantage", "filter": {"rolls": ["save"], "death": True}}],
+        "triggers": [{"on": "turn_start", "heal": "5+{con}", "needs_hp": True}],
+        "vars": {"con": {"of": "con", "min": 0}},
+    },
+    "ranger_relentless-hunter": {
+        "name": "Relentless Hunter",
+        "rounds": None,
+        "modifiers": [{"kind": "keep_concentration",
+                       "filter": {"spells": ["srd-2024_hunters-mark"]}}],
+    },
+    # Hunter's options (CLASS_CHOICES).
+    "ranger_colossus-slayer": {
+        "name": "Colossus Slayer",
+        "rounds": None,
+        "modifiers": [{"kind": "damage_dice", "dice": "1d8", "once": "turn",
+                       "filter": {"rolls": ["attack"], "attacks": ["weapon"], "hurt": True}}],
+    },
+    "ranger_escape-the-horde": {
+        "name": "Escape the Horde",
+        "rounds": None,
+        "modifiers": [{"kind": "disadvantage", "against": True,
+                       "filter": {"rolls": ["attack"], "attacks": ["opportunity"]}}],
     },
     # Use Magic Device: any Spell Scroll.
     "rogue_thief_use-magic-device": {
@@ -1097,6 +1426,31 @@ class ChoiceRule:
 
 
 CLASS_CHOICES: dict[str, list[ChoiceRule]] = {
+    "ranger": [
+        ChoiceRule("prey", "Hunter's Prey", 3, (
+            OptionRule("srd-2024_ranger_colossus-slayer", "Colossus Slayer",
+                       "Once per turn, +1d8 against a creature missing hit points",
+                       "Your tenacity can wear down even the most resilient foes. When you hit "
+                       "a creature with a weapon, the weapon deals an extra 1d8 damage to the "
+                       "target if it's missing any of its Hit Points. You can deal this extra "
+                       "damage only once per turn."),
+            OptionRule("srd-2024_ranger_horde-breaker", "Horde Breaker",
+                       "Once per turn, one more attack against a creature next to the target",
+                       "Once on each of your turns when you make an attack with a weapon, you "
+                       "can make another attack with the same weapon against a different "
+                       "creature that is within 5 feet of the original target, that is within "
+                       "the weapon's range, and that you haven't attacked this turn."),
+        ), subclass="hunter", recommended=("srd-2024_ranger_colossus-slayer",)),
+        ChoiceRule("tactics", "Defensive Tactics", 7, (
+            OptionRule("srd-2024_ranger_escape-the-horde", "Escape the Horde",
+                       "Opportunity Attacks have Disadvantage against you",
+                       "Opportunity Attacks have Disadvantage against you."),
+            OptionRule("srd-2024_ranger_multiattack-defense", "Multiattack Defense",
+                       "Who hits you has Disadvantage on its other attacks against you this turn",
+                       "When a creature hits you with an attack roll, that creature has "
+                       "Disadvantage on all other attack rolls against you this turn."),
+        ), subclass="hunter", recommended=("srd-2024_ranger_multiattack-defense",)),
+    ],
     "cleric": [
         ChoiceRule("order", "Divine Order", 1, (
             OptionRule("srd-2024_cleric_protector", "Protector",

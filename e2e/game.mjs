@@ -2293,6 +2293,42 @@ check('a refused level up shows one toast', await pl.evaluate(() => window.__sto
 await pl.evaluate(() => { window.__store.openCharacterId = null })
 await gm.evaluate(() => window.__store.send({ type: 'game.options', patch: { advancement: 'free' } }))
 
+// 60l. Cunning Strike (stage 18a): a hit offers it, and it costs a die of Sneak Attack.
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  const base = { abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 10, cha: 10 } }
+  s.send({ type: 'char.create', id: 'cs-rogue', character: { name: 'Vex', player_id: ariaId, sheet: { kind: 'pc', ...base, hp: { current: 30, max: 30, temp: 0 },
+    attacks: [{ id: 'rap', name: 'Fine Rapier', ability: 'none', to_hit: 30, damage: '4', damage_type: 'piercing', add_modifier: false, tags: ['weapon', 'melee', 'finesse'] }],
+    features: [
+      { id: 'sneak', name: 'Sneak Attack', passive: { name: 'Sneak Attack', modifiers: [{ kind: 'damage_dice', dice: '3d6', filter: { rolls: ['attack'] }, once: 'turn' }] } },
+      { id: 'trip', name: 'Trip them', use: { kind: 'save', on: 'hit', cost: 'other', target: 'creature', save: 'dex', dc: 30, group: 'cunning', trade: { source: 'Sneak Attack', dice: 1 }, effects: [{ to: 'targets', effect: { name: 'Tripped', statuses: ['prone'] } }] } },
+    ] } } })
+  s.send({ type: 'char.create', id: 'cs-gob', character: { name: 'Cunning Goblin', sheet: { kind: 'npc', ...base, ac: 5, hp: { current: 90, max: 90, temp: 0 } } } })
+}, ariaId)
+await gm.waitForFunction(() => window.__store.characters.some((c) => c.id === 'cs-gob'), null, { timeout: 3000 }).catch(() => {})
+await gm.evaluate((ariaId) => {
+  const s = window.__store
+  const t = (id, x, props) => ({ id, page_id: s.page.id, kind: 'token', layer: 'objects', x, y: 2205, width: 70, height: 70, rotation: 0, props })
+  s.createObjects([t('cs-r', 1505, { name: 'Vex', represents: 'cs-rogue', controlled_by: [ariaId] }), t('cs-g', 1575, { name: 'Cunning Goblin', represents: 'cs-gob' })])
+}, ariaId)
+await pl.waitForFunction(() => window.__store.objects.has('cs-g'), null, { timeout: 4000 }).catch(() => {})
+await pl.evaluate(() => window.__store.send({ type: 'combat.act', actor_id: 'cs-r', action: { kind: 'attack', id: 'rap' }, targets: [{ id: 'cs-g' }] }))
+const csRow = () => gm.evaluate(() => window.__store.chat.findLast((m) => m.roll?.card?.action === 'Fine Rapier')?.roll.card.rows[0])
+await gm.waitForFunction(() => window.__store.chat.some((m) => m.roll?.card?.action === 'Fine Rapier'), null, { timeout: 4000 }).catch(() => {})
+// A natural 1 misses: the GM turns it into a hit.
+if ((await csRow())?.outcome.includes('miss')) await gm.evaluate(() => window.__store.send({ type: 'combat.override', card_id: window.__store.chat.findLast((m) => m.roll?.card?.action === 'Fine Rapier').id, target_id: 'cs-g', flip: true }))
+await pl.keyboard.press('Alt+1')
+const cunning = pl.locator('.card', { hasText: 'Fine Rapier' }).last().getByRole('button', { name: 'Trip them' })
+await cunning.waitFor({ timeout: 4000 }).catch(() => {})
+check('a hit offers the Cunning Strike to the player', (await cunning.count()) === 1)
+const sneakBefore = (await csRow())?.damage.at(-1)?.formula
+await cunning.click({ timeout: 3000 }).catch(() => {})
+await gm.waitForFunction(() => window.__store.objects.get('cs-g')?.props.statuses?.includes('prone'), null, { timeout: 4000 }).catch(() => {})
+const sneakAfter = await csRow()
+check('it knocks the goblin prone and costs dice of Sneak Attack', parseInt(sneakAfter?.damage.at(-1)?.formula) < parseInt(sneakBefore) && (await gm.evaluate(() => window.__store.objects.get('cs-g').props.statuses?.includes('prone'))), `${sneakBefore} -> ${JSON.stringify(sneakAfter)}`)
+check('…and is not offered twice on the same hit', (await cunning.count()) === 0)
+await pl.screenshot({ path: `${OUT}/pl-cunning-strike.png` })
+
 // 60k. Handout links and the previous turn (B66).
 await gm.evaluate(([h, id]) => window.__store.updateHandout(h, { text: `Ask [${window.__store.character(id).name}] about it.`, shared_with: ['all'] }), [handoutId, miraId])
 await pl.waitForFunction((h) => window.__store.handouts.find((x) => x.id === h)?.text.startsWith('Ask ['), handoutId, { timeout: 3000 }).catch(() => {})

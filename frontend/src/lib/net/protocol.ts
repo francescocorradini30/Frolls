@@ -312,7 +312,7 @@ export interface CardOption {
   by?: string
   cost?: string
   slots?: number[]
-  on?: 'hit_by' | 'damaged' | 'cast_near' | 'hit_near' | 'attacked_near' | 'ally_hit' | 'disengage'
+  on?: 'hit_by' | 'damaged' | 'cast_near' | 'hit_near' | 'attacked_near' | 'ally_hit' | 'disengage' | 'follow_up'
   /** A critical hit from the dice: more AC (Shield, Parry) doesn't stop it. */
   no_stop?: boolean
   /** A Shield-like spell that stops the damage of the spell that hit. */

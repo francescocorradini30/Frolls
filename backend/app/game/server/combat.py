@@ -276,7 +276,9 @@ class CombatMixin(ServerBase):
         and what its features always do, without those its conditions switch off."""
         sheet = sheet or (self._sheet_for_token(obj) if obj else None)
         effects = [*self._effects(obj), *(sheet5e.passive_effects(sheet) if sheet else [])]
-        effects += [*self._auras(obj), *self._zone_inside(obj)] if obj else []
+        if obj:
+            effects += [*_best_auras(self._auras(obj), effects), *self._zone_inside(obj)]
+        presets = {e.preset for e in self._effects(obj) if e.preset}
         conditions = set(cond5e.expand(obj.props.get("statuses") or [])) if obj else set()
         bloodied = bool(obj) and any(e.bloodied for e in effects) and self._bloodied(obj)
         # Cloak of Displacement: off once hurt, until the bearer's next turn.
@@ -287,6 +289,7 @@ class CombatMixin(ServerBase):
             if not conditions & set(e.unless)
             and (bloodied or not e.bloodied)
             and not (hurt and e.off_when_hurt)
+            and set(e.while_effects) <= presets
         ]
 
     def _bloodied(self, obj: MapObject | None) -> bool:
@@ -308,8 +311,13 @@ class CombatMixin(ServerBase):
         passive = sheet5e.passive_effects(sheet, obj.id) if sheet else []
         conditions = set(cond5e.expand(obj.props.get("statuses") or []))
         bloodied = any(e.bloodied for e in passive) and self._bloodied(obj)
+        presets = {e.preset for e in self._effects(obj) if e.preset}
         passive = [
-            e for e in passive if not conditions & set(e.unless) and (bloodied or not e.bloodied)
+            e
+            for e in passive
+            if not conditions & set(e.unless)
+            and (bloodied or not e.bloodied)
+            and set(e.while_effects) <= presets
         ]
         return [*self._effects(obj), *passive], {e.id for e in passive}
 
@@ -390,6 +398,7 @@ class CombatMixin(ServerBase):
         """A d20 test of a token ("save", "check" of an ability, or "skill"): its sheet,
         conditions, effects and exhaustion. (success or None without a DC, text, roll)."""
         sheet = self._sheet_for_token(obj)
+        proficient = roll == "skill" and bool(sheet and sheet.skills.get(key))
         if roll == "skill":
             ability = None
             bonus = sheet5e.skill_bonus(sheet, key) if sheet else 0
@@ -404,16 +413,16 @@ class CombatMixin(ServerBase):
         kind = "save" if roll == "save" else "check"
         penalty = rolls5e.exhaustion_penalty(sheet.exhaustion) if sheet else 0
         skill = key if roll == "skill" else None
-        mods = effects5e.roll_mods(
-            self._modded(obj, sheet),
-            Roll(
-                kind,
-                SKILLS.get(key) if skill else ability,
-                skill,
-                concentration=concentration,
-                **{k: v for k, v in (spell or {}).items() if k in SPELL_FIELDS},
-            ),
+        effects = self._modded(obj, sheet)
+        about = Roll(
+            kind,
+            SKILLS.get(key) if skill else ability,
+            skill,
+            concentration=concentration,
+            proficient=proficient,
+            **{k: v for k, v in (spell or {}).items() if k in SPELL_FIELDS},
         )
+        mods = effects5e.roll_mods(effects, about)
         dice, flat = mods.dice, mods.bonus
         conditions = frozenset(obj.props.get("statuses") or [])
         test = rolls5e.d20_test(
@@ -428,6 +437,7 @@ class CombatMixin(ServerBase):
         if test.auto_fail:
             return (False if dc is not None else None), test.auto_fail, None
         result = chat.roll_to_dict(dice_roll(test.formula(bonus + flat + penalty + extra, dice)))
+        rolls5e.raise_d20(result, mods5e.d20_min(effects5e.sourced(effects), about)[0])
         total = int(result["total"])
         mode = L("advantage") if test.mode == "advantage" else L("disadvantage")
         if dc is None:
@@ -599,9 +609,26 @@ class CombatMixin(ServerBase):
                 name = status_name(breaking) if breaking in cond5e.CONDITIONS else breaking
                 await self._end_concentration(obj, name)
 
+    def _steady(self, obj: MapObject) -> str | None:
+        """What keeps damage from breaking its concentration on this spell (Relentless
+        Hunter: Hunter's Mark)."""
+        mods = effects5e.sourced(self._modded(obj))
+        if not any(m.kind == "keep_concentration" for _, m in mods):
+            return None
+        name = (obj.props.get("concentrating") or {}).get("name")
+        sheet = self._sheet_for_token(obj)
+        spell = next((s for s in sheet.spells if s.name == name), None) if sheet else None
+        if spell is None:
+            return None
+        about = Roll("save", "con", concentration=True, **self._spell_info(spell))
+        return mods5e.keeps_concentration(mods, about)
+
     async def _concentration_save(self, obj: MapObject, damage: int) -> None:
         """Damage to a concentrating creature: Constitution save or the concentration ends."""
         if not obj.props.get("concentrating") or damage <= 0:
+            return
+        kept = self._steady(obj)
+        if kept:
             return
         dc = effects5e.concentration_dc(damage)
         success, text, result = self._roll_save(obj, "con", dc, concentration=True)
@@ -724,6 +751,17 @@ class CombatMixin(ServerBase):
             changes[t.id] = patch
         names = ", ".join(t.props.get("name") or "Token" for t in targets)
         await self._set_props(changes, "effect.apply", f"{base.name} on {names}")
+        if base.preset:
+            # Mindless Rage: entering a Rage ends the conditions it makes the bearer immune to.
+            for t in targets:
+                mine = [
+                    e
+                    for e in self._modded(self.objects[t.id])
+                    if base.preset in e.while_effects
+                ]
+                gone = mods5e.types_of(effects5e.sourced(mine), "condition_immunity")
+                if gone:
+                    await self._cure(self.objects[t.id], sorted(gone), base.name)
         for t in targets:
             if base.drops_concentration and self.objects[t.id].props.get("concentrating"):
                 await self._end_concentration(self.objects[t.id], base.name)
@@ -917,6 +955,12 @@ class CombatMixin(ServerBase):
                     await self._write_health(obj, out, f'{e.name} on "{name}"')
                     healed = L("{n} healed", n=total)
                     parts.append(join(out.notes) if defenses.no_heal else healed)
+                if t.cures:
+                    has = effects5e.conditions(self._effects(self.objects[obj.id]))
+                    has |= set(self.objects[obj.id].props.get("statuses") or [])
+                    if has & {c.lower() for c in t.cures}:
+                        row = await self._cure(self.objects[obj.id], t.cures, e.name, 1)
+                        parts.append(row["effect"])
                 if fired.end and e.id in passive:
                     fired.end = False
                 if fired.end:
@@ -1143,6 +1187,27 @@ class CombatMixin(ServerBase):
             await self._save_turns(
                 "turn.prune", "removed deleted tokens from the turn tracker", order
             )
+
+
+def _best_auras(
+    auras: list[effects5e.Effect], own: list[effects5e.Effect]
+) -> list[effects5e.Effect]:
+    """Auras of the same name don't add up (two Paladins' Aura of Protection): only the
+    strongest counts, the creature's own included."""
+
+    def strength(e: effects5e.Effect) -> int:
+        return sum(m.value for m in e.modifiers)
+
+    best: dict[str, effects5e.Effect] = {}
+    for e in auras:
+        rival = best.get(e.name)
+        if rival is None or strength(e) > strength(rival):
+            best[e.name] = e
+    mine: dict[str, int] = {}
+    for e in own:
+        if e.aura:
+            mine[e.name] = max(mine.get(e.name, -1000), strength(e))
+    return [e for e in best.values() if e.name not in mine or strength(e) > mine[e.name]]
 
 
 def _base_name(name: str) -> str:

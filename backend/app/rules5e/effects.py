@@ -58,6 +58,8 @@ class Effect(BaseModel):
         default_factory=lambda: str(uuid.uuid4())
     )
     name: Annotated[str, Field(min_length=1, max_length=60)]
+    # The preset it was made from ("rage"), for what works only with it (`while_effects`).
+    preset: Annotated[str, Field(max_length=80)] = ""
     # Token that created it (the grappler, the caster): conditions filtered on their source.
     source: Annotated[str, Field(max_length=36)] | None = None
     # Token that concentrates on it: if its concentration ends, so does the effect.
@@ -69,6 +71,9 @@ class Effect(BaseModel):
     triggers: Annotated[list[Trigger], Field(max_length=10)] = []
     # Does nothing while the bearer has one of these conditions (Danger Sense: Incapacitated).
     unless: Annotated[list[Name], Field(max_length=10)] = []
+    # Works only while the bearer has an effect of each of these presets (Mindless Rage:
+    # "rage"; Frenzy: "rage" and "reckless_attack").
+    while_effects: Annotated[list[Name], Field(max_length=4)] = []
     # Ends when the bearer gets one of these conditions (Rage: Incapacitated).
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
     aura: Aura | None = None
@@ -273,6 +278,7 @@ class EffectDef(BaseModel):
     triggers: Annotated[list[Trigger], Field(max_length=10)] = []
     vars: Annotated[dict[str, LevelTable], Field(max_length=8)] = {}
     unless: Annotated[list[Name], Field(max_length=10)] = []
+    while_effects: Annotated[list[Name], Field(max_length=4)] = []
     ends_if: Annotated[list[Name], Field(max_length=10)] = []
     aura: Aura | None = None
     choose: Choose | None = None
@@ -379,6 +385,7 @@ def instantiate(
         )
     return Effect(
         name=fill(name, values)[:60],
+        preset=defn.preset,
         duration=fill(defn.duration, values)[:60],
         source=source,
         concentration_of=source if defn.concentration and concentrating else None,
@@ -386,6 +393,7 @@ def instantiate(
         modifiers=modifiers,
         triggers=triggers,
         unless=defn.unless,
+        while_effects=defn.while_effects,
         ends_if=defn.ends_if,
         form=defn.form,
         statuses=defn.statuses,
@@ -468,7 +476,8 @@ PRESETS: dict[str, EffectDef] = {d.preset: d for d in [
     _preset("frightened", "Frightened", "1 minute", modifiers=[_cond("frightened")],
             triggers=[REPEAT_WIS]),
     # Standard actions.
-    _preset("disengage", "Disengage", "this turn: no opportunity attacks", 1),
+    _preset("disengage", "Disengage", "this turn: no opportunity attacks", 1,
+            modifiers=[{"kind": "no_opportunity"}]),
     # Rage (2024): resistance to bludgeoning, piercing and slashing; advantage on Strength
     # checks and saves; extra damage by Barbarian level on attacks using Strength; no spells
     # and no concentration. Up to 10 minutes; it ends at the end of a turn in which the

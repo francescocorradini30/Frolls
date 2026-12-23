@@ -29,7 +29,8 @@ def test_quick_build_every_class(cls: str, level: int) -> None:
     data = compendium.get("class", f"srd-2024_{cls}")
     assert data is not None
     assert sheet.level == level and sheet.classes == f"{data['name']} {level}"
-    assert sheet.save_proficiencies == rules.SAVES[cls]
+    # The class's two; Slippery Mind and Disciplined Survivor add more.
+    assert sheet.save_proficiencies[:2] == rules.SAVES[cls]
     # Hit points: max die, then the average, plus Constitution each level.
     die = data["hit_die"]
     con = modifier(sheet.abilities.con)

@@ -49,6 +49,17 @@ TAGS = {
     "thrown": L("thrown"),
     "unarmed": L("unarmed"),
     "monk": L("Monk"),
+    "cleave": L("Mastery: Cleave"),
+    "graze": L("Mastery: Graze"),
+    "nick": L("Mastery: Nick"),
+    "push": L("Mastery: Push"),
+    "sap": L("Mastery: Sap"),
+    "slow": L("Mastery: Slow"),
+    "topple": L("Mastery: Topple"),
+    "vex": L("Mastery: Vex"),
+    "light_extra": L("Light extra attack"),
+    "flurry": L("Flurry of Blows"),
+    "opportunity": L("Opportunity Attack"),
 }
 DID = {"attack": L("attack"), "save": L("force a saving throw")}
 
@@ -129,6 +140,10 @@ def _only(f: Filter) -> list[Msg]:
         out.append(L("only death saves"))
     if f.items:
         out.append(L("only with this item"))
+    if f.hurt:
+        out.append(L("only against a creature missing hit points"))
+    if f.proficient:
+        out.append(L("only with a skill the bearer is proficient in"))
     return out
 
 
@@ -283,6 +298,17 @@ def modifier(m: Modifier, chosen: str = "ability") -> Msg:
         text = L("A critical hit against the bearer is a normal hit")
     elif k == "zone_immunity":
         text = L("The areas of these spells don't affect the bearer")
+    elif k == "save_proficiency":
+        if not f.abilities:
+            return L("Proficient in every saving throw")
+        return L("Proficient in saving throws: {abilities}",
+                 abilities=_list([_ability(a) for a in f.abilities]))  # fmt: skip
+    elif k == "no_advantage":
+        text = L("Attack rolls against the bearer can't have Advantage")
+    elif k == "keep_concentration":
+        text = L("Damage can't break concentration on these spells")
+    elif k == "no_opportunity":
+        return L("Moving provokes no opportunity attacks")
     elif k == "any_scroll":
         return L("Can read any Spell Scroll, with Intelligence")
     elif k == "ability_set":
@@ -344,6 +370,8 @@ def trigger(t: Trigger) -> Msg:
             if t.up_to
             else L("{resource} back", resource=t.regain)
         )
+    if t.cures:
+        parts.append(L("ends one of: {conditions}", conditions=_conditions(t.cures)))
     if t.end_on_save:
         parts.append(L("a success ends the effect"))
     if t.end:
@@ -437,6 +465,8 @@ def effect(d: EffectDef, depth: int = 0) -> Lines:
         )
     if d.unless:
         add(L("Does nothing while the bearer is {conditions}", conditions=_conditions(d.unless)))
+    if d.while_effects:
+        add(L("Works only while the bearer has: {list}", list=_list(d.while_effects)))
     if d.ends_if:
         add(L("Ends if the bearer is {conditions}", conditions=_conditions(d.ends_if)))
     if d.form:
@@ -752,6 +782,12 @@ def use(u: Use, depth: int = 0) -> Lines:
         add(L("An opportunity attack against that creature, with the user's melee attack"))
     elif k == "succeed":
         add(L("The failed saving throw succeeds instead"))
+    elif k == "push":
+        add(L("Pushes the creature hit {formula} feet away", formula=formula))
+    elif k == "follow_up":
+        add(L("One more attack with the same weapon at a creature next to the first")
+            if u.full_damage
+            else L("One more attack with the same weapon at a creature next to the first, without the modifier to its damage"))  # fmt: skip
     else:  # unshape
         add(L("Back to the user's own form"))
     if u.save and k in ("save", "effect", "damage"):
@@ -771,6 +807,18 @@ def use(u: Use, depth: int = 0) -> Lines:
         add(L("Only creatures of these types: {list}", list=_list(u.creature_types)))
     if u.once:
         add(L("Once per turn"))
+    if u.trade:
+        add(L("Costs {n} dice of {name}", n=u.trade.dice, name=u.trade.source))
+    if u.group:
+        add(L("One use per hit among those of the group {group}", group=u.group))
+    if u.also_heal:
+        add(L("The user also regains {formula} hit points", formula=u.also_heal))
+    if u.also_temp:
+        add(L("The user also gains {formula} temporary hit points", formula=u.also_temp))
+    if u.push_ft:
+        add(L("Who fails is pushed {distance}", distance=Feet(u.push_ft)))
+    if u.unmoved:
+        add(L("Only before moving this turn"))
     if u.pool:
         add(L("The user picks how many points to spend"))
     elif u.consume and u.amount > 1:

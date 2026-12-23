@@ -491,4 +491,8 @@ IT_GAME: dict[str, str] = {
     "two ability increases or one feat": "due aumenti di caratteristica oppure un talento",
     "pick at most {n}": "scegline al massimo {n}",
     "a different spell list each time": "ogni volta una lista di incantesimi diversa",
+    # Martial class features (2026-12-23)
+    "no Advantage: {source}": "niente vantaggio: {source}",
+    "Hunter's Prey": "Preda del cacciatore",
+    "Defensive Tactics": "Tattiche difensive",
 }

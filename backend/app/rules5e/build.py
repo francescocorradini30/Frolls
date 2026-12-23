@@ -39,6 +39,7 @@ from app.rules5e.sheet import (
     ability_bonuses,
     ability_floors,
     item_hp,
+    save_proficiencies,
     speed_floor,
 )
 
@@ -1117,6 +1118,8 @@ def _built(sheet: Sheet) -> Sheet:
         f for f in data["features"] if not f.get("auto")
     ]
     data["features"] = data["features"][:150]
+    more = save_proficiencies(Sheet.model_validate(data))
+    data["save_proficiencies"] = list(dict.fromkeys([*data["save_proficiencies"], *more]))
 
     # Spells: lineage spells follow the level; chosen spells are added once.
     sheet_now = Sheet.model_validate(data)

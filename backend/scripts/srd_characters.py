@@ -227,7 +227,7 @@ def features(raw: list[dict]) -> list[dict]:
         out.append(
             {
                 "key": f["key"],
-                "name": f["name"],
+                "name": f["name"].replace("Studdied", "Studied"),  # Open5e's typo
                 "level": levels[0],
                 "levels": levels,
                 "text": clean(f["desc"]),
